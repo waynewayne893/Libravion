@@ -1,6 +1,13 @@
-const MAX_FILE_BYTES = 8192
-const MAX_DRAFT_UNITS = 10000
-const MAX_DRAFT_BYTES = 32768
+import {
+  COMPOSER_FILE_BYTES,
+  DRAFT_BUDGET,
+  DRAFT_BYTES,
+  quoteWhole,
+} from './referenceFormat.ts'
+
+const MAX_FILE_BYTES = COMPOSER_FILE_BYTES
+const MAX_DRAFT_UNITS = DRAFT_BUDGET
+const MAX_DRAFT_BYTES = DRAFT_BYTES
 const textTypes = /\.(?:txt|md|csv|json|ya?ml|log)$/i
 const hiddenControls = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u
 
@@ -48,9 +55,11 @@ export function projectFileReference(value: string): string {
 
 export function appendCodexContext(draft: string, part: FileContext): string {
   if (part.kind === 'text') checkFileText(part.name, part.text)
+  // The same heading as every other reference. The body is the file itself:
+  // a file is not a quotation, and quoting it would cost twice the room.
   const addition = part.kind === 'reference'
-    ? '项目文件路径（未附内容）：' + part.path
-    : '文件文本：' + part.name + '\n' + part.text
+    ? quoteWhole('项目文件路径（未附内容）', part.path)
+    : quoteWhole(part.name, part.text)
   const next = draft + (draft.length ? '\n\n' : '') + addition
   if (next.length > MAX_DRAFT_UNITS || new TextEncoder().encode(next).length > MAX_DRAFT_BYTES) {
     throw new Error('加入后会超过消息长度，请缩短草稿或换小一点的文件。')

@@ -1,0 +1,204 @@
+{
+  "generatedAt": "2026-12-30T22:01:40.257Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "launcher.agents": [
+      {
+        "text": "Codex\nCLI",
+        "disabled": false,
+        "title": null
+      },
+      {
+        "text": "DeepSeek Harness\nCLI",
+        "disabled": false,
+        "title": null
+      },
+      {
+        "text": "Antigravity\nCLI",
+        "disabled": false,
+        "title": null
+      },
+      {
+        "text": "MiniMax Code\nCLI",
+        "disabled": false,
+        "title": null
+      },
+      {
+        "text": "Grok Build\nCursor 运行时 · 暂不可用",
+        "disabled": true,
+        "title": "本机连接与安全隔离尚未验证，暂不可用。"
+      },
+      {
+        "text": "系统终端",
+        "disabled": false,
+        "title": null
+      }
+    ],
+    "cloud.receipts": {
+      "opened": true,
+      "receipts": [
+        {
+          "status": "accepted",
+          "label": "已受理",
+          "source": "local_receipt_store",
+          "locked": false,
+          "text": "GitHub Actions\n已受理\n本地回执台账\nexample/demo\n环境 github-actions\n分支 main\n目标 发布\n任务 #run-r-accepted\n\n合成回执 · accepted\n\n查询远端状态\n查看日志\n"
+        },
+        {
+          "status": "running",
+          "label": "运行中",
+          "source": "local_receipt_store",
+          "locked": false,
+          "text": "GitHub Actions\n运行中\n本地回执台账\nexample/demo\n环境 github-actions\n分支 main\n目标 发布\n任务 #run-r-running\n\n合成回执 · running\n\n查询远端状态\n查看日志\n引用"
+        },
+        {
+          "status": "succeeded",
+          "label": "已完成",
+          "source": "local_receipt_store",
+          "locked": false,
+          "text": "GitHub Actions\n已完成\n本地回执台账\nexample/demo\n环境 github-actions\n分支 main\n目标 发布\n任务 #run-r-succeeded\n\n合成回执 · succeeded\n\n查询远端状态\n查看日"
+        },
+        {
+          "status": "submission_outcome_unknown",
+          "label": "提交结果未知（防重发已锁定）",
+          "source": "local_receipt_store",
+          "locked": true,
+          "text": "GitHub Actions\n提交结果未知（防重发已锁定）\n本地回执台账\nexample/demo\n环境 github-actions\n分支 main\n目标 发布\n任务 #run-r-unknown\n\n合成回执 · submission_o"
+        },
+        {
+          "status": "failed",
+          "label": "失败",
+          "source": "local_receipt_store",
+          "locked": false,
+          "text": "GitHub Actions\n失败\n本地回执台账\nexample/demo\n环境 github-actions\n分支 main\n目标 发布\n任务 #run-r-failed\n\n合成回执 · failed\n\n查询远端状态\n查看日志\n引用回执"
+        },
+        {
+          "status": "permission_denied",
+          "label": "权限不足",
+          "source": "local_receipt_store",
+          "locked": false,
+          "text": "GitHub Actions\n权限不足\n本地回执台账\nexample/demo\n环境 github-actions\n分支 main\n目标 发布\n任务 #run-r-denied\n\n合成回执 · permission_denied\n\n查询远端"
+        }
+      ]
+    },
+    "preview.notes.ts": {
+      "found": true,
+      "image": false,
+      "table": false,
+      "alert": null,
+      "text": "notes.ts\n0.0 KiB\n\n引用正文\nexport const answer = 42\n"
+    },
+    "preview.table.csv": {
+      "found": true,
+      "image": false,
+      "table": true,
+      "alert": null,
+      "text": "table.csv\n0.0 KiB\n\nCSV · 前 200 行、40 列\n\n引用正文\n季度\t收入\n一季度\t1200\n"
+    },
+    "preview.report.pdf": {
+      "found": true,
+      "image": false,
+      "table": false,
+      "alert": null,
+      "text": "report.pdf\n0.5 KiB\n\nPDF 文本层 · 1 / 1 页\n\n引用正文\nLibravion PDF preview"
+    },
+    "preview.letter.docx": {
+      "found": true,
+      "image": false,
+      "table": false,
+      "alert": null,
+      "text": "letter.docx\n0.3 KiB\n\nWord 正文摘录\n\n引用正文\nLibravion 文档正文"
+    },
+    "preview.sheet.xlsx": {
+      "found": true,
+      "image": false,
+      "table": true,
+      "alert": null,
+      "text": "sheet.xlsx\n0.8 KiB\n\n工作表 1 · 前 200 行、40 列，使用存储值，未计算公式或转换日期\n\n引用正文\n季度\t收入\n一季度\t1200"
+    },
+    "preview.shot.png": {
+      "found": true,
+      "image": true,
+      "table": false,
+      "alert": null,
+      "text": "shot.png\n0.1 KiB\n\n本地预览仅保留图片像素。\n\n在 Codex CLI 中附图"
+    },
+    "preview.broken.bin": {
+      "alert": "Error: 此二进制格式暂不支持，请选择 UTF-8、PDF、DOCX 或 XLSX",
+      "text": "broken.bin\n0.0 KiB\n\nError: 此二进制格式暂不支持，请选择 UTF-8、PDF、DOCX 或 XLSX\n\n重试预览"
+    },
+    "guard.marked": {
+      "tabs": [
+        "新建",
+        "⇡ notes.ts",
+        "",
+        "⇡ table.csv",
+        "",
+        "⇡ report.pdf",
+        "",
+        "⇡ letter.docx",
+        "",
+        "⇡ sheet.xlsx",
+        "",
+        "⇡ shot.png",
+        "",
+        "⇡ broken.bin",
+        "",
+        "⇡ kept.csv",
+        ""
+      ]
+    },
+    "guard.confirm": {
+      "clicked": true,
+      "present": true,
+      "text": "「kept.csv」里还有 1 个附件没有加入对话，关闭会丢失它们。\n放弃并关闭\n继续查看"
+    },
+    "restart.tabs": {
+      "tabs": [
+        "新建",
+        "↻ notes.ts",
+        "",
+        "↻ table.csv",
+        "",
+        "↻ report.pdf",
+        "",
+        "↻ letter.docx",
+        "",
+        "↻ sheet.xlsx",
+        "",
+        "↻ shot.png",
+        "",
+        "↻ broken.bin",
+        "",
+        "↻ kept.csv",
+        ""
+      ],
+      "panes": [
+        "附件不会跨启动保留\n\n这个标签上次退出前有 1 个文件：notes.ts。文件本身没有被保存，请重新拖入或选择。\n\n关闭这个标签",
+        "附件不会跨启动保留这个标签上次退出前有 1 个文件：table.csv。文件本身没有被保存，请重新拖入或选择。关闭这个标签",
+        "附件不会跨启动保留这个标签上次退出前有 1 个文件：report.pdf。文件本身没有被保存，请重新拖入或选择。关闭这个标签",
+        "附件不会跨启动保留这个标签上次退出前有 1 个文件：letter.docx。文件本身没有被保存，请重新拖入或选择。关闭这个标签",
+        "附件不会跨启动保留这个标签上次退出前有 1 个文件：sheet.xlsx。文件本身没有被保存，请重新拖入或选择。关闭这个标签",
+        "附件不会跨启动保留这个标签上次退出前有 1 个文件：shot.png。文件本身没有被保存，请重新拖入或选择。关闭这个标签",
+        "附件不会跨启动保留这个标签上次退出前有 1 个文件：broken.bin。文件本身没有被保存，请重新拖入或选择。关闭这个标签",
+        "附件不会跨启动保留这个标签上次退出前有 1 个文件：kept.csv。文件本身没有被保存，请重新拖入或选择。关闭这个标签"
+      ],
+      "stored": true
+    }
+  },
+  "screenshots": [
+    "launcher-shared-agent-state.png",
+    "cloud-receipt-states.png",
+    "preview-notes-ts.png",
+    "preview-table-csv.png",
+    "preview-report-pdf.png",
+    "preview-letter-docx.png",
+    "preview-sheet-xlsx.png",
+    "preview-shot-png.png",
+    "guard-unquoted-attachment.png",
+    "restart-restored-tabs.png"
+  ]
+}

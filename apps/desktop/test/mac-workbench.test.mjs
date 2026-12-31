@@ -131,6 +131,22 @@ function Identity({ offline = false }) {
   return React.createElement(IdentityPage, { controls: { ...current, macHost: true }, offline })
 }
 
+test('desktop import asks the host to pick a file and cancellation keeps the public ID draft', async () => {
+  const view = { status: 'not_configured' }
+  handler = (command, args) => {
+    if (command === 'google_identity_status') return view
+    if (command === 'google_client_preferences') return { editable: true, changed: false, view }
+    throw Error('unexpected login or agent operation')
+  }
+  const root = await mount(Identity)
+  await act(async () => root.findByType('input').props.onChange({ currentTarget: { value: id } }))
+  await click(buttonByText(root, '从 Google 桌面应用 JSON 导入公开 ID…'))
+  assert.deepEqual(calls.at(-1), ['google_client_preferences', { request: { op: 'importDesktop' } }])
+  assert.equal(root.findByType('input').props.value, id)
+  assert.match(textOf(root), /已取消/)
+  assert.equal(calls.length, 3)
+})
+
 test('Google setup accepts only the public Desktop identifier and never starts OAuth or a Provider on save', async () => {
   let view = { status: 'not_configured' }
   const saved = Promise.withResolvers()

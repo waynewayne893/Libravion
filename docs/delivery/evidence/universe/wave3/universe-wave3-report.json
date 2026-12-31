@@ -1,0 +1,114 @@
+{
+  "generatedAt": "2026-12-31T18:33:14.531Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "polished": {
+      "pods": 4,
+      "podWidth": 248,
+      "podHeight": 112,
+      "footText": "默认模型 未连会话",
+      "summaries": [
+        "产出接口与数据结构方案",
+        "演示事件：实现完成，接口与数据结构已落库",
+        "演示事件：正在复核，一致性检查进行中",
+        "汇总为交付说明"
+      ],
+      "marks": [
+        "规",
+        "",
+        "",
+        "协"
+      ],
+      "lead": 2,
+      "leadRim": "1",
+      "threadAnimation": "uni-pod-thread"
+    },
+    "spill": {
+      "found": true,
+      "overflow": "hidden",
+      "threadWidth": 78,
+      "threadLeft": -87,
+      "rimWidth": 229,
+      "busy": [],
+      "region": {
+        "x": 380,
+        "y": 474,
+        "width": 120,
+        "height": 8
+      },
+      "cardOverflow": "visible",
+      "markAbove": true
+    },
+    "spillPixels": {
+      "stable": true
+    },
+    "ghost": {
+      "layer": true,
+      "pods": 3,
+      "clipped": 0,
+      "links": 2,
+      "roles": 3,
+      "dots": 3,
+      "realOpacity": 0.38,
+      "ghosting": true
+    },
+    "ghostClosed": {
+      "layer": false,
+      "realOpacity": 1
+    },
+    "pill": {
+      "text": "1 个节点等待人工确认 · 1 个节点失败 · 点击定位",
+      "tone": "failed"
+    },
+    "focused": {
+      "drawer": true,
+      "cockpit": "设计复核",
+      "selected": "planet-3",
+      "status": "awaiting"
+    },
+    "confirm": {
+      "open": true,
+      "text": "确认「接受结果」？ 确认 取消",
+      "buttons": [
+        "确认",
+        "取消"
+      ]
+    },
+    "sent": {
+      "text": "已转交",
+      "notice": "人工干预 accept · planet-3"
+    },
+    "runPill": {
+      "visible": true,
+      "text": "1 个节点等待人工确认 · 1 个节点失败 · 点击定位"
+    },
+    "runFocused": {
+      "cockpit": true,
+      "command": false,
+      "cockpitName": "设计复核"
+    },
+    "light": {
+      "canvas": "rgb(245, 247, 251)",
+      "podBackground": "rgba(255, 255, 255, 0.88)",
+      "footText": "默认模型 未连会话",
+      "podHeight": 112
+    },
+    "narrow": {
+      "found": true,
+      "frameWidth": 820,
+      "barHeight": 44,
+      "podWidth": 248,
+      "overflow": false
+    }
+  },
+  "screenshots": [
+    "01-wave3-polished-dark-1280x720.png",
+    "02-wave3-ghost-unclipped-dark-1280x720.png",
+    "03-wave3-attention-pill-and-confirm-dark-1280x720.png",
+    "04-wave3-polished-light-1280x720.png"
+  ],
+  "console": []
+}

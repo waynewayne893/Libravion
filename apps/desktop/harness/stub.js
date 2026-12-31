@@ -54,6 +54,15 @@ const PERF = (() => {
 // conversation, which needs the session directory the host always reports.
 const VIEW = new URLSearchParams(window.location.search).get('view') === 'session' ? 'session' : 'home'
 
+// Dev-only: names that are too long for their row. A long title has to be
+// truncated on screen, and the reader still has to be able to read all of
+// it. Opt-in and inert by default, so the delivered visual matrix stays
+// reproducible.
+const LONG_NAMES = new URLSearchParams(window.location.search).get('long') === '1'
+const LONG_PROJECT_NAME = '2026 年度个人研究：跨供应商对话协议、证据链与可复现的交付口径（第二稿）'
+const LONG_SESSION_NAME = '把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据'
+const LONG_FILE_NAME = 'cross-vendor-evidence-index-2026-q4.md'
+
 // The provider transport delivers { provider, event } frames. The older
 // command names deliver the event itself.
 function providerChannel(channel, provider) {
@@ -235,13 +244,16 @@ const rememberedProject = (() => {
 const workspace = {
   project: rememberedProject,
   projects: [
-    { id: 1, name: 'Libravion' },
-    { id: 2, name: 'Q1 个人研究笔记' },
+    // Dev-only: the filing evidence of a project. The real host reports
+    // whether a project is archived and a revision that moves with it; the
+    // interface refuses to archive a project whose evidence is missing.
+    { id: 1, name: LONG_NAMES ? LONG_PROJECT_NAME : 'Libravion', archived: false, archiveRevision: 0 },
+    { id: 2, name: 'Q1 个人研究笔记', archived: false, archiveRevision: 0 },
   ],
   session: 11,
   sessions: [
-    { id: 11, name: '梳理 Alpha.2 统一工作台边界' },
-    { id: 12, name: '审阅接口契约设计' },
+    { id: 11, name: LONG_NAMES ? LONG_SESSION_NAME : '梳理 Alpha.2 统一工作台边界' },
+    { id: 12, name: LONG_NAMES ? '审阅接口契约设计：跨供应商协议差异与回退口径的第二稿复核' : '审阅接口契约设计' },
   ],
   resources: [{ id: 5, name: '设计规范', text: 'LIBRAVION-UX-001 交付规范' }],
   turns: [
@@ -498,6 +510,11 @@ if (WIDE_CONTENT) {
 // by default, so the delivered visual matrix stays reproducible.
 const MATH_CONTENT = new URLSearchParams(window.location.search).get('math') === '1'
 
+// Dev-only: a turn that stays running, so the stop control and the cancel
+// path are on screen. Opt-in and inert by default, so the delivered visual
+// matrix stays reproducible.
+const RUNNING_TURN = new URLSearchParams(window.location.search).get('running') === '1'
+
 if (MATH_CONTENT) {
   workspace.turns.push({
     id: 190001,
@@ -526,6 +543,50 @@ if (MATH_CONTENT) {
     turnId: 'turn-harness-math',
     state: 'completed',
   })
+
+  workspace.turns.push({
+    id: 190002,
+    prompt: '把金额和公式放在一起看看',
+    reply: [
+      '本期成本 $12,000-$15,000，单价 $250。成本记作 $C = c + v$。',
+      '',
+      '金额不会被当成公式：$5-$10、US$100 与 $250 都按原样读。',
+    ].join('\n'),
+    model: 'gpt-6.3-astra',
+    requestedEffort: 'high',
+    effectiveEffort: 'high',
+    runtimeId: catalog.runtimeId,
+    requestId: 'req-harness-money',
+    threadId: 'thread-harness-1',
+    turnId: 'turn-harness-money',
+    state: 'completed',
+  })
+}
+
+// Dev-only: the lifecycle of a session in the harness — renamed, archived,
+// moved, restored. The real host owns this state and reports it; the
+// fixture answers with the same fields so the shell can be exercised.
+const sessionLife = new Map()
+// Dev-only: the GitHub read-only binding per project.
+const githubBindings = new Map()
+function lifeOf(id) {
+  if (!sessionLife.has(id)) sessionLife.set(id, { archived: false, revision: 1, projectId: workspace.project })
+  return sessionLife.get(id)
+}
+function refreshSessionDirectory() {
+  workspace.sessionDirectory = workspace.sessions.map(row => {
+    const life = lifeOf(row.id)
+    return {
+      id: row.id,
+      name: row.name,
+      projectId: life.projectId ?? workspace.project,
+      archived: life.archived,
+      lifecycleRevision: life.revision,
+      turnCount: row.id === workspace.session ? workspace.turns.length : 0,
+      needsReview: false,
+      lifecycleBlocked: false,
+    }
+  })
 }
 
 // The host always reports the session directory
@@ -536,16 +597,77 @@ if (VIEW === 'session') {
   // then has to restore the conversation from its own hint, which is the
   // path a preview session takes.
   if (new URLSearchParams(window.location.search).get('free') === '1') workspace.session = null
-  workspace.sessionDirectory = workspace.sessions.map(row => ({
-    id: row.id,
-    name: row.name,
-    projectId: workspace.project,
-    archived: false,
-    lifecycleRevision: 1,
-    turnCount: row.id === workspace.session ? workspace.turns.length : 0,
-    needsReview: false,
-    lifecycleBlocked: false,
-  }))
+  refreshSessionDirectory()
+}
+
+// Dev-only: the inventory of the local resource library. The real list comes
+// from a native scan of the shared directory and the agent directories; the
+// fixture answers with a small list so the page has something to read in
+// development. The shapes are the ones the committed tests use, so the page
+// is exercised with the same payload the unit tests check.
+//
+// Opt-in and inert by default, so the delivered visual matrix stays
+// reproducible: without it the page keeps telling the truth, that the scan
+// has not finished.
+const RESOURCE_INVENTORY = new URLSearchParams(window.location.search).get('resources') === '1'
+const resourceSkill = {
+  id: '1'.repeat(64), revision: '2'.repeat(64), name: 'docs', kind: 'skill',
+  source: 'shared', bytes: 100, modifiedAt: 1800000000,
+}
+resourceSkill.name = LONG_NAMES ? LONG_FILE_NAME : resourceSkill.name
+const resourceMcp = {
+  ...resourceSkill, id: '3'.repeat(64), name: 'mcp.json', source: 'cursor', kind: 'mcp',
+  bytes: 240, modifiedAt: 1800003600,
+}
+const resourceServer = {
+  id: '4'.repeat(64), name: 'notes', transport: 'command', disabled: null,
+  tools: ['read_notes'], excludedTools: ['edit_notes'],
+}
+const resourceInventory = { items: [resourceSkill, resourceMcp], partial: false }
+
+// Dev-only: a task relay card. The real cards come from a repository the
+// native side reads; the fixture answers with the same envelope the
+// committed panel test uses, so the card is read with the same payload the
+// unit tests check.
+//
+// Opt-in and inert by default, so the delivered visual matrix stays
+// reproducible: without it the card keeps telling the truth, that the
+// relay record cannot be read.
+const RELAY_RECORDS = new URLSearchParams(window.location.search).get('relay') === '1'
+const relayTopic = {
+  issue: 'https://github.com/example/demo/issues/42', title: '核对布局', inputSha: 'a'.repeat(40),
+  goal: '检查菜单', criteria: '提供证据', limits: '离线', next: '核对宽度',
+  issuer: 'alice', receiver: 'bob', ttlMinutes: 60,
+}
+const relayCard = { uid: 'c'.repeat(32), created: 1700000000000, topic: relayTopic, events: [] }
+const relayInfo = {
+  uid: relayCard.uid, revision: 1, title: relayTopic.title, issue: relayTopic.issue,
+  updatedAt: 1700000000000, actor: 'bob', issuer: false, expired: false,
+  status: {
+    state: 'offered', receiver: 'bob', attempt: 1, until: 1700000000000 + 60 * 60_000,
+    confirmed: false, uncertain: false, complete: false,
+  },
+}
+const relayDigest = 'e'.repeat(64)
+const relayPacket = JSON.stringify({ protocol: 'libravion.task.v1', card: relayCard, digest: relayDigest })
+const relayPreview = {
+  info: relayInfo, card: relayCard, digest: relayDigest, inspected: 1700000000000,
+  review: 'f'.repeat(64), new: true,
+}
+const relayRecord = {
+  info: relayInfo, card: relayCard, digest: relayDigest, version: '1'.repeat(64),
+  allowed: ['claim'], first: 1, packet: relayPacket,
+}
+const relayList = { repository: 'example/demo', binding: 'd'.repeat(64), paused: false, items: [] }
+
+function relayRequest(request) {
+  if (request.op === 'list') return JSON.parse(JSON.stringify(relayList))
+  if (request.op === 'inspect') return JSON.parse(JSON.stringify(relayPreview))
+  if (request.op === 'import') return JSON.parse(JSON.stringify(relayRecord))
+  if (request.op === 'read') return JSON.parse(JSON.stringify(relayRecord))
+  if (request.op === 'change') return JSON.parse(JSON.stringify(relayRecord))
+  if (request.op === 'export') return { digest: relayDigest, revision: 1, packet: relayPacket }
+  throw '暂时无法处理接续卡，请刷新列表。'
 }
 
 const capabilities = {
@@ -610,6 +732,41 @@ function applyEdit(edit) {
     workspace.session = id
     try { localStorage.setItem(HOST_PROJECT_KEY, String(workspace.project ?? '')) } catch (error) { /* the host keeps it in memory */ }
   }
+  if (edit.kind === 'projectArchive') {
+    const project = workspace.projects.find(item => item.id === Number(edit.id))
+    if (!project) throw '未找到该项目。'
+    if (project.name !== edit.expectedName) throw '项目已变化，请重新打开后再试。'
+    if (project.archiveRevision !== edit.expectedRevision) throw '项目已变化，请重新打开后再试。'
+    project.archived = edit.archived === true
+    project.archiveRevision = edit.expectedRevision + 1
+  }
+  if (edit.kind === 'renameSession') {
+    const id = Number(edit.id)
+    const row = workspace.sessions.find(item => item.id === id)
+    if (!row) throw '未找到该会话。'
+    const life = lifeOf(id)
+    const expected = edit.expected || {}
+    if (typeof expected.revision === 'number' && life.revision !== expected.revision) {
+      throw '会话已变化，请重新打开后再试。'
+    }
+    row.name = edit.name
+    life.revision += 1
+    refreshSessionDirectory()
+  }
+  if (edit.kind === 'sessionLifecycle') {
+    const id = Number(edit.id)
+    const row = workspace.sessions.find(item => item.id === id)
+    if (!row) throw '未找到该会话。'
+    const life = lifeOf(id)
+    if (typeof edit.expectedRevision === 'number' && life.revision !== edit.expectedRevision) {
+      throw '会话已变化，请重新打开后再试。'
+    }
+    if (edit.action === 'archive') life.archived = true
+    else if (edit.action === 'restore') life.archived = false
+    else if (edit.action === 'move') life.projectId = edit.projectId ?? null
+    life.revision += 1
+    refreshSessionDirectory()
+  }
   if (edit.kind === 'note') {
     turnId += 1
     workspace.turns.push({
@@ -628,7 +785,7 @@ function applyEdit(edit) {
   }
 }
 
-function runtimeEvent(kind, data, sessionId, requestId) {
+function runtimeEvent(kind, data, sessionId, requestId, turnId) {
   seq += 1
   return {
     version: 1,
@@ -638,13 +795,21 @@ function runtimeEvent(kind, data, sessionId, requestId) {
     sessionId: sessionId ?? null,
     requestId: requestId ?? null,
     threadId: 'thread-harness-1',
-    turnId: 'turn-harness-' + seq,
+    // The events of one turn carry one turn id. A turn that is bound to
+    // something else cannot be stopped: the binding and the running turn
+    // would name two different turns.
+    turnId: turnId ?? ('turn-harness-' + seq),
     data: data ?? null,
   }
 }
 
 window.__harness = {
   failNewSession: false,
+  // The packet a person would receive from another agent. The checks read it
+  // from here, so there is one copy of it.
+  relayPacket() {
+    return RELAY_RECORDS ? relayPacket : ''
+  },
   transport() {
     return { providerTransport: PROVIDER_TRANSPORT, connected: !!lastChannel }
   },
@@ -712,6 +877,10 @@ window.__TAURI_INTERNALS__ = {
     if (cmd === 'workflow_request') {
       const request = options.request || {}
       const projectId = Number(options.projectId)
+      if (request.op === 'relay') {
+        if (!RELAY_RECORDS) throw '暂时无法读取接续卡，请刷新列表。'
+        return relayRequest(request.request || {})
+      }
       if (request.op === 'list') return JSON.parse(JSON.stringify(workflowFixtures(projectId)))
       if (request.op === 'read') {
         const flow = workflowFlowFixture(projectId, Number(request.id))
@@ -723,6 +892,66 @@ window.__TAURI_INTERNALS__ = {
       throw '暂时无法读取工作流，请刷新列表。'
     }
     if (cmd === 'adapter') return adapter
+    // Dev-only: the GitHub read-only binding of a project. The real host
+    // keeps it and reads through the machine's GitHub CLI; the harness keeps
+    // the binding and has neither the CLI nor the network, so a read has to
+    // fail honestly instead of inventing a list.
+    if (cmd === 'read_project_github_mcp') {
+      const binding = githubBindings.get(Number(options.projectId))
+      return binding ? { ...binding } : null
+    }
+    if (cmd === 'set_project_github_repository') {
+      const projectId = Number(options.projectId)
+      const repository = String(options.repository || '').trim().toLowerCase()
+      const binding = { projectId, repository, readOnlyEnabled: false, updatedAtMs: 1700000000000 }
+      githubBindings.set(projectId, binding)
+      return { ...binding }
+    }
+    if (cmd === 'set_project_github_mcp_enabled') {
+      const projectId = Number(options.projectId)
+      const current = githubBindings.get(projectId)
+      if (!current) throw 'not_bound'
+      const binding = {
+        ...current, readOnlyEnabled: options.enabled === true, updatedAtMs: current.updatedAtMs + 1,
+      }
+      githubBindings.set(projectId, binding)
+      return { ...binding }
+    }
+    if (cmd === 'github_mcp_call') {
+      // No GitHub CLI and no network here. The card has to say so.
+      throw 'github_auth_unavailable'
+    }
+    if (cmd === 'local_resources_snapshot') {
+      if (!RESOURCE_INVENTORY) throw '本机扫描尚未完成。'
+      return JSON.parse(JSON.stringify(resourceInventory))
+    }
+    if (cmd === 'reveal_local_resource') {
+      if (!RESOURCE_INVENTORY) return false
+      return true
+    }
+    if (cmd === 'local_resource_request') {
+      const request = options.request || {}
+      if (!RESOURCE_INVENTORY) throw '本机扫描尚未完成。'
+      if (request.op === 'preview') {
+        if (request.id === resourceSkill.id) {
+          return {
+            id: resourceSkill.id, revision: resourceSkill.revision, kind: 'skill',
+            name: 'writing', description: '整理需求，编写评审文档。',
+          }
+        }
+        if (request.id === resourceMcp.id) {
+          return {
+            id: resourceMcp.id, revision: resourceMcp.revision, kind: 'mcp', partial: false,
+            servers: [resourceServer, {
+              ...resourceServer, id: '5'.repeat(64), transport: 'endpoint', name: 'inactive', disabled: true,
+            }],
+          }
+        }
+        return null
+      }
+      if (request.op === 'list') return { projectId: Number(request.projectId), items: [] }
+      return null
+    }
     if (cmd === 'gui_test_mode') return { noProvider: false }
     if (cmd === 'connect') {
       lastChannel = options.events
@@ -734,6 +963,22 @@ window.__TAURI_INTERNALS__ = {
     if (cmd === 'cancel_turn') return null
     if (cmd === 'reconcile') return null
     if (cmd === 'send_text') {
+      // Dev-only: ?running=1 leaves the turn running. The reply never settles,
+      // so the stop control is on screen and the cancel path can be read the
+      // way a person reads it. Opt-in and inert by default, so the delivered
+      // visual matrix stays reproducible.
+      //
+      // The runtime pushes its events on the connected channel, not on the
+      // command that asked for the turn: that is how the shell learns that a
+      // turn is running at all. The events of one turn carry one turn id, or
+      // the binding and the running turn would name two different turns.
+      if (RUNNING_TURN) {
+        const channel = options.events || lastChannel
+        const runningTurnId = 'turn-harness-running'
+        deliver(channel, runtimeEvent('turn.started', { text: '原生轮次已开始' }, options.session, options.requestId, runningTurnId))
+        deliver(channel, runtimeEvent('text.delta', { text: '这是 Alpha.2 统一工作台返回的示例回复。' }, options.session, options.requestId, runningTurnId))
+        return new Promise(() => {})
+      }
       deliver(options.events, runtimeEvent('turn.started', { text: '原生轮次已开始' }, options.session, options.requestId))
       deliver(options.events, runtimeEvent('text.delta', { text: '这是 Alpha.2 统一工作台返回的示例回复。' }, options.session, options.requestId))
       deliver(options.events, runtimeEvent('turn.terminated', { text: '原生轮次已终结' }, options.session, options.requestId))

@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react'
 import Papa from 'papaparse'
 import { unzipSync, strFromU8 } from 'fflate'
 import type { Launch, Panel, Reference } from './model'
+import { ATTACHMENT_EXCERPT } from '../referenceFormat.ts'
 
 type Preview = { text: string; rows?: string[][]; image?: string; note?: string }
+// One reference stays inside the draft budget of the conversation.
+export const REFERENCE_LIMIT = ATTACHMENT_EXCERPT
 const xml = (data: Uint8Array) => {
   const doc = new DOMParser().parseFromString(strFromU8(data), 'application/xml')
   if (doc.querySelector('parsererror') || doc.doctype) throw Error('无法解析文档')
@@ -115,16 +118,20 @@ export function Attachments({
   panel,
   reference,
   launch,
+  onReferenced,
 }: {
   panel: Panel
   reference: Reference
   launch?: (label: string, options: Launch) => void
+  /** Reports a file whose content reached the draft. */
+  onReferenced?: (name: string) => void
 }) {
   const files = panel.files ?? []
   const [index, setIndex] = useState(0)
   const [view, setView] = useState<Preview>()
   const file = files[index]
   const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let stale = false
     setView(undefined)
@@ -141,7 +148,7 @@ export function Attachments({
     return () => {
       stale = true
     }
-  }, [file])
+  }, [file, attempt])
   const name = (f: File) => f.webkitRelativePath || f.name
   return (
     <div className="studio-page">
@@ -160,13 +167,21 @@ export function Attachments({
             </option>
           ))}
         </select>
+        {file && <span>{(file.size / 1024).toFixed(1)} KiB</span>}
         {files.length > 1 && (
           <button tabIndex={0} onClick={() => reference('目录清单', files.map(name).join('\n'))}>
             引用清单
           </button>
         )}
       </div>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <div className="studio-row">
+          <p role="alert">{error}</p>
+          <button tabIndex={0} onClick={() => setAttempt((n) => n + 1)}>
+            重试预览
+          </button>
+        </div>
+      )}
       {file && view && (
         <>
           <p>{view.note}</p>
@@ -193,9 +208,13 @@ export function Attachments({
               <button
                 tabIndex={0}
                 disabled={!view.text.trim()}
-                onClick={() => reference(name(file), view.text.slice(0, 7000))}
+                onClick={() => {
+                  reference(name(file), view.text.slice(0, REFERENCE_LIMIT))
+                  onReferenced?.(name(file))
+                }}
+                title={`最多引用 ${REFERENCE_LIMIT} 字，剩余内容请分段引用`}
               >
-                引用{view.text.length > 7000 ? '前 7,000 字' : '正文'}
+                引用{view.text.length > REFERENCE_LIMIT ? `前 ${REFERENCE_LIMIT.toLocaleString('zh-CN')} 字` : '正文'}
               </button>
               {view.rows ? (
                 <table>

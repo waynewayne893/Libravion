@@ -43,6 +43,10 @@ mod process_host;
 #[cfg(not(windows))]
 #[path = "process_host_unsupported.rs"]
 mod process_host;
+#[cfg(windows)]
+mod windows_process;
+#[cfg(windows)]
+mod windows_runtime;
 mod runtime;
 mod state_contract;
 mod stop;
@@ -416,7 +420,16 @@ async fn desktop_environment(window: tauri::WebviewWindow) -> Ipc<Value> {
             .await
             .map_err(|_| "本机检查未完成".into())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || -> Ipc<Value> {
+            let roots = windows_runtime::IsolatedRoots::from_env()?;
+            Ok(windows_runtime::snapshot(&roots))
+        })
+        .await
+        .map_err(|_| "本机检查未完成".to_owned())?
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     { Ok(Value::Null) }
 }
 
@@ -575,8 +588,21 @@ async fn download_and_launch(
 ) -> Ipc<Value> {
     let from = service.current_version().to_owned();
     let mut downloaded = 0u64;
-    let bytes = update
-        .download(
+    #[cfg(target_os = "macos")]
+    let cached = if updates::personal_build() {
+        if info.channel != updates::Channel::Personal { return Err("个人版只接受本地更新。".into()); }
+        let source = service.clone();
+        let pin = info.clone();
+        let file = tauri::async_runtime::spawn_blocking(move || source.local_bytes(&pin))
+            .await.map_err(|_| "读取个人更新中断".to_owned())??;
+        let _ = events.send(json!({ "phase": "verifying" }));
+        update.verify(&file).map_err(|_| "个人包签名或版本不匹配，请重新检查。".to_owned())?;
+        Some(file)
+    } else { None };
+    #[cfg(not(target_os = "macos"))]
+    let cached: Option<Vec<u8>> = None;
+    let bytes = if let Some(file) = cached { file } else {
+        update.download(
             |chunk, total| {
                 downloaded = downloaded.saturating_add(chunk as u64);
                 let _ = events.send(json!({
@@ -590,7 +616,8 @@ async fn download_and_launch(
             },
         )
         .await
-        .map_err(|_| "下载中断或更新包未通过签名校验。当前应用未更改，请检查网络后重新检查更新。".to_string())?;
+        .map_err(|_| "下载中断或更新包未通过签名校验。当前应用未更改，请检查网络后重新检查更新。".to_string())?
+    };
     updates::verify_downloaded_bytes(&bytes, &info.sha256).map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
     mac_update_bundle::verify_for_kind(
@@ -899,6 +926,8 @@ fn main() {
             #[cfg(target_os = "macos")]
             studio::document_request,
             #[cfg(target_os = "macos")]
+            studio::cloud_request,
+            #[cfg(target_os = "macos")]
             mac_settings::open_preferences,
             #[cfg(target_os = "macos")]
             mac_settings::preferences_action,
@@ -977,7 +1006,7 @@ fn main() {
             std::fs::create_dir_all(&base)
                 .map_err(|e| std::io::Error::other(format!("workspace directory: {e}")))?;
             let updates =
-                updates::Service::load(&data, env!("CARGO_PKG_VERSION")).map_err(std::io::Error::other)?;
+                updates::Service::load(&data, updates::running_version()).map_err(std::io::Error::other)?;
             let db_path = base.join("workspace.sqlite3");
             let (store, _) = updates::open_workspace_with_recovery(&updates, &db_path)
                 .map_err(std::io::Error::other)?;

@@ -410,3 +410,18 @@ test('the update blocker distinguishes an active check from an unsettled MCP pro
     await act(async () => view.unmount())
   }
 })
+
+test('Mac Personal names the offline source and provides no public channel switches', async () => {
+  const { api, calls } = makeApi({ channel: 'personal', currentBuild: '670' })
+  for (const mode of ['simple', 'diagnostics']) {
+    const view = await mount(api, mode, mode === 'simple')
+    assert.match(textOf(view.root), /Personal/)
+    assert.doesNotMatch(textOf(view.root), /Stable|Preview/)
+    assert.equal((textOf(view.root).match(/检查更新/g) ?? []).length, 2) // One action and one hint per panel.
+    await click(button(view.root, '检查更新'))
+    assert.equal(calls.check.at(-1), 'personal')
+    assert.deepEqual(calls.setChannel, [])
+    assert.deepEqual(calls.install, [])
+    await act(async () => view.unmount())
+  }
+})

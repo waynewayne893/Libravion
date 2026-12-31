@@ -1475,7 +1475,8 @@ export function Desktop() {
     disconnect: hostReady && previewConnected,
     reconcile: previewAllowed && previewConnected && !!activePreviewSession?.locked &&
       !!activePreviewSession.nativeSessionId && !!previewLastTurn?.request,
-    resume: editable && !!activePreviewSession?.nativeSessionId && !activePreviewSession.open,
+    resume: editable && !!activePreviewSession?.nativeSessionId && !activePreviewSession.open &&
+      !!previewState?.hello?.sessionList && !!(previewState.hello.sessionResume || previewState.hello.loadSession),
     recheck: previewAllowed && previewConnected && !unboundProduct && !previewUnknown && !!activePreviewSession?.configRecheckNeeded,
     select: editable && !!activePreviewSession?.open,
   }

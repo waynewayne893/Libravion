@@ -16,7 +16,7 @@ test('five product rows reuse cursor-agent only, without deriving a Grok account
   const state = { connected:true, blocked:false, safeToStart:true, install:{available:true, cliKind:'cursor-agent', verifiedProduct:'cursor-agent'} }
   const host = { noProviderMode:false, previewSnapshot:{agents:{'cursor-agent':state},sessions:[]}, manifests:[] }
   const view = previewQuota('grok-build',host,null,0)
-  assert.equal(view.connection,'已握手')
+  assert.equal(view.connection,'仅已握手')
   assert.equal(view.allowed,null)
   assert.equal(view.receipt,null)
   assert.match(view.source,/旧版 cursor-agent 账户/)

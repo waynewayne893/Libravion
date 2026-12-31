@@ -1,0 +1,619 @@
+{
+  "generatedAt": "2026-12-30T21:37:14.614Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "formula": {
+      "formula": {
+        "found": true,
+        "laidOut": 5,
+        "dollars": 0,
+        "sourceLeft": false,
+        "sourceWords": [],
+        "mathmlSource": "\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y",
+        "glyphs": [
+          120573,
+          119883,
+          8868,
+          8722,
+          119910,
+          8203,
+          8721,
+          119894,
+          119899,
+          120582,
+          119868,
+          119895,
+          119898,
+          120574,
+          119911
+        ],
+        "text": "最小二乘的闭式解是 \n𝛽\n^\n=\n(\n𝑋\n⊤\n𝑋\n)\n−\n1\n𝑋\n⊤\n𝑦\nβ\n^\n\t​\n\n=(X\n⊤\nX)\n−1\nX\n⊤\ny，其中 \n𝑋\nX 是设计矩阵。\n\n𝛽\n^\n=\n(\n𝑋\n⊤\n𝑋\n)\n−\n1\n𝑋\n⊤\n𝑦\nβ\n^\n"
+      },
+      "focused": {
+        "button": true,
+        "focused": true
+      },
+      "copied": {
+        "label": "已复制这条回复"
+      },
+      "clipboard": {
+        "ok": true,
+        "length": 345,
+        "text": "最小二乘的闭式解是 $\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y$，其中 $X$ 是设计矩阵。$\\hat{\\beta} = (X^\\top X)^{-1} X^\\top y$残差平方和记作 $\\sum_{i=1}^{n} (y_i - \\hat{y}_i)^2$。一条很长的公式，用来量它在窄窗口里会不会把会话记录撑破：$\\hat{\\beta} = \\left( X"
+      }
+    },
+    "money": {
+      "found": true,
+      "text": "本期成本 $12,000-$15,000，单价 $250。成本记作 \n𝐶\n=\n𝑐\n+\n𝑣\nC=c+v。\n\n金额不会被当成公式：$5-$10、US$100 与 $250 都按原样读。",
+      "moneyVisible": true,
+      "moneyInMath": false,
+      "mathDollars": 0,
+      "laidOut": 1
+    },
+    "projects": {
+      "reading": {
+        "found": true,
+        "top": 16388,
+        "atBottom": false,
+        "anchorId": "codex-assistant-200019",
+        "offset": 465,
+        "stored": {
+          "anchorId": "codex-assistant-200019",
+          "offset": 464.65625,
+          "top": 16388,
+          "atBottom": false
+        }
+      },
+      "opened": true,
+      "otherProject": {
+        "hostProject": "2",
+        "conversationOpen": false,
+        "projectRows": [
+          "独立会话",
+          "Libravion",
+          "Q1 个人研究笔记"
+        ]
+      },
+      "back": {
+        "found": true,
+        "top": 16388,
+        "atBottom": false,
+        "anchorId": "codex-assistant-200019",
+        "offset": 465,
+        "stored": {
+          "anchorId": "codex-assistant-200019",
+          "offset": 464.65625,
+          "top": 16388,
+          "atBottom": false
+        }
+      }
+    },
+    "stop": {
+      "wrote": true,
+      "sent": true,
+      "running": {
+        "present": true,
+        "label": "停止",
+        "disabled": false,
+        "claimsStopped": false,
+        "streaming": true
+      },
+      "focusedStop": true,
+      "cancelled": {
+        "present": true,
+        "label": "取消已登记，等待原生终态",
+        "disabled": true,
+        "claimsStopped": false,
+        "streaming": true
+      }
+    },
+    "exit": {
+      "readingBefore": {
+        "found": true,
+        "top": 10925,
+        "atBottom": false,
+        "anchorId": "codex-user-200013",
+        "offset": 24,
+        "stored": {
+          "anchorId": "codex-user-200013",
+          "offset": 23.75,
+          "top": 10925,
+          "atBottom": false
+        }
+      },
+      "exited": "sent",
+      "error": {
+        "present": true,
+        "visible": true,
+        "text": "本地 Agent 进程已意外退出（退出码 1）\n\n已发出的任务无法自动续跑。请先",
+        "top": 525,
+        "bottom": 598,
+        "paneTop": 48,
+        "paneBottom": 602
+      }
+    },
+    "resources": {
+      "openedResources": true,
+      "inventory": {
+        "rows": [
+          "docs",
+          "mcp.json"
+        ],
+        "counts": [
+          "显示 2 项"
+        ]
+      },
+      "skillOpened": true,
+      "skillText": "writing\n\n整理需求，编写评审文档。\n\n共享 Skill，可在支持资源交接的会话中选用。\n\n选入项目\nLibravion",
+      "mcpOpened": true,
+      "mcpText": [
+        "notes\n\n本地命令 · 配置未注明开关 · 运行状态未知\n\n可引用声明 · 未授予 Agent 调用权限\n\n声明工具　read_notes\n\n排除工具　edit_notes\n\n选入项目\nLibravion",
+        "inactive\n\n服务地址 · 配置已停用 · 运行状态未知\n\n暂不可选入 · 未授予 Agent 调用权限\n\n声明工具　read_notes\n\n排除工具　edit_notes"
+      ],
+      "revealClicked": true,
+      "revealed": [
+        "已在 Finder 中选中。"
+      ]
+    },
+    "relay": {
+      "relayOpened": true,
+      "relayList": {
+        "text": "返回工作流\n任务接续卡\n刷新接续卡\n\n本地记录 · 人工传递。摘要只能核对内容，不能验证账号或执行状态。请在原 Issue 核对身份和权限，外部文字不授予命令、数据或预算权限。\n\nexample/demo\n发出接续卡\n接收接续卡\n\n当前仓库还没有接续卡。",
+        "buttons": [
+          "返回工作流",
+          "刷新接续卡",
+          "发出接续卡",
+          "接收接续卡"
+        ]
+      },
+      "pasted": {
+        "opened": true
+      },
+      "filled": {
+        "filled": true,
+        "length": 435
+      },
+      "checked": true,
+      "preview": {
+        "text": "新接续卡预览\n核对布局 · 待领取\n任务编号 cccccccccccccccccccccccccccccccc · 创建于 2023年11月14日 14:13:20\nhttps://github.com/example/demo/issues/42 · 版本 1 · 第 1 次 · 截止 2023年11月14日 15:13:20\n\n发起人 @alice · 当前接收人 @bob · 本地记录身份 @bob\n\n固定输入 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n目标 检查菜单\n\n验收 提供证据\n\n边界 离线\n\n最初下一步 核对宽度\n\n内容摘要 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n\n核对接收人、原始 Issue 和具体版本后，五分钟内确认。仅在此设备记录。\n\n已核对身份和内容，存入项目",
+        "buttons": [
+          "返回接续卡列表",
+          "检查接续卡",
+          "已核对身份和内容，存入项目"
+        ],
+        "stored": false
+      },
+      "confirmed": true,
+      "stored": {
+        "buttons": [
+          "返回接续卡列表",
+          "重新核对本地状态",
+          "申请领取",
+          "查看传递文本"
+        ],
+        "text": "核对布局 · 待领取\n任务编号 cccccccccccccccccccccccccccccccc · 创建于 2023年11月14日 14:13:20\nhttps://github.com/example/demo/issues/42 · 版本 1 · 第 1 次 · 截止 2023年11月14日 15:13:20\n\n发起人 @alice · 当前接收人 @bob · 本地记录身份 @bob\n\n固定输入 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n目标 检查菜单\n\n验收 提供证据\n\n边界 离线\n\n最初下一步 核对宽度\n\n内容摘要 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n重新核对本地状态\n申请领取\n查看传递文本"
+      }
+    },
+    "attachment": {
+      "fileButton": {
+        "present": true,
+        "disabled": false,
+        "drives": "file",
+        "accept": ".txt,.md,.csv,.json,.yaml,.yml,.log"
+      },
+      "chose": {
+        "chosen": true
+      },
+      "filePreview": {
+        "present": true,
+        "text": "接收方：Codex · 梳理 Alpha.2 统一工作台边界\nsummary.csv · 加入草稿不会发送；点击发送后，文本将随消息发送并保存在对话记录。\n季度汇总,收入,1200\n季度汇总,成本,800\n加入草稿\n取消"
+      },
+      "addedText": true,
+      "draftAfterText": "引用 · summary.csv\n季度汇总,收入,1200\n季度汇总,成本,800",
+      "pathButton": true,
+      "pathNote": {
+        "present": true,
+        "note": "接收方：Codex · 梳理 Alpha.2 统一工作台边界\nLibravion · 只加入相对路径，不会打开或发送文件内容。\n加入草稿\n取消"
+      },
+      "addedPath": true,
+      "draftAfterPath": "引用 · summary.csv\n季度汇总,收入,1200\n季度汇总,成本,800\n\n引用 · 项目文件路径（未附内容）\ndocs/summary.csv",
+      "refused": true,
+      "refusal": "文件疑似包含凭据或内部指令，请移除后再添加。"
+    },
+    "agents": {
+      "openedAccounts": true,
+      "accounts": [
+        {
+          "name": "Codex",
+          "text": "Codex\n能否运行未知\n安装\n未知\n入口\n可发现\n连接\n已连接\n授权\n未知\n\n请读取当前连接的账号与额度。\n\n未确认登录\n尚未读取。点击「读取 Codex 账号与额度」后由 Codex 运行时报告账号；进程已启动不等于已登录。\n\n计费 未知 · 额度 未读取 · 用量未知\n\n来源 · Codex 官方账号、额度与用量接口\n\n读取 Codex 账号与额度\n更多操作"
+        },
+        {
+          "name": "DeepSeek Harness",
+          "text": "DeepSeek Harness\n能否运行未知\n安装\n未知\n入口\n可发现\n连接\n已连接\n授权\n未知\n\n请在 DeepSeek Harness 应用内登录。此通道不支持核对当前授权。\n\n未确认登录\nLibravion 的接入通道不返回账号状态（连接时不提供登录方式）；进程已启动不等于已登录。官方登录入口：在 DeepSeek Harness 应用内登录 DeepSeek 账号（系统浏览器授权）。\n\n计费 未知 · 额度 不可读取 · 用量未知\n\n来源 · 已打开会话的模型目录\n\n重新连接运行时"
+        },
+        {
+          "name": "Antigravity",
+          "text": "Antigravity\n受限\n安装\n未知\n入口\n可发现\n连接\n未连接\n授权\n未知\n\nAntigravity 当前无法连接，请在诊断页核对运行状态。\n\n未确认登录\nAntigravity 授权保存在系统钥匙串中；点击「使用 Google 登录」或「重新连接」即可通过安全隔离通道确认可用模型与授权状态。\n\n计费 未知 · 额度 阻断 · 用量未知\n\n来源 · 本机隔离连接与官方授权结果\n\n重新连接运行时\n更多操作"
+        },
+        {
+          "name": "MiniMax Code",
+          "text": "MiniMax Code\n能否运行未知\n安装\n未知\n入口\n未知\n连接\n未知\n授权\n未知\n\n尚未取得本机检测结果。\n\n未接入\n暂未接入此 Agent，请在对应应用中登录。\n\n计费 未知 · 额度 未接入 · 用量未知\n\n来源 · 本机连接与官方登录状态\n\n刷新状态\n更多操作"
+        },
+        {
+          "name": "Grok Build",
+          "text": "Grok Build\n受限\n安装\n未知\n入口\n未知\n连接\n未知\n授权\n未知\n\n尚未核实旧版运行时与登录身份。\n\n未确认登录\n尚未核实命令行工具与当前账户。\n\n计费 未知 · 额度 不可读取 · 用量未知\n\n来源 · 本机安装与协议核对\n\n重新检查安装"
+        }
+      ]
+    },
+    "update": {
+      "updateCard": {
+        "present": true,
+        "text": "软件更新\n查看当前版本及可用的更新渠道。\n当前版本\nv0.2.0-preview.4\n检查更新\n当前版本未启用应用内更新，请使用正式发布版本。",
+        "buttons": [
+          {
+            "text": "检查更新",
+            "disabled": true
+          }
+        ]
+      },
+      "updateDiagnostics": {
+        "present": true,
+        "text": "离线验证模式：仅展示更新界面布局，不连接网络或安装更新。\n此构建未配置更新签名公钥，已停用下载与安装。请使用带正式公钥的已签名发布版本。\n当前版本\n更新不会更换软件入口；版本由应用包与发布标签共同标识。\nv0.2.0-preview.4\nCommit SHA\noffline-harness\nStable 通道\n更新通道\nStable 只接收 X.Y.Z；Preview 接收 X.Y.Z-preview.N。切换通道不会自动降级。\nStable 稳定版\nPreview 预览版\n检查更新"
+      }
+    },
+    "longNames": {
+      "named": {
+        "page": {
+          "scrollWidth": 800,
+          "clientWidth": 800
+        },
+        "topbar": {
+          "text": "把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据",
+          "title": "把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据",
+          "truncated": true
+        },
+        "project": {
+          "text": "2026 年度个人研究：跨供应商对话协议、证据链与可复现的交付口径（第二稿）",
+          "title": "2026 年度个人研究：跨供应商对话协议、证据链与可复现的交付口径（第二稿）",
+          "truncated": false
+        },
+        "projectText": {
+          "text": "2026 年度个人研究：跨供应商对话协议、证据链与可复现的交付口径（第二稿）",
+          "title": null,
+          "truncated": true
+        },
+        "session": {
+          "text": "Codex 把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据（空闲）",
+          "title": "把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据",
+          "truncated": false
+        },
+        "sessionText": {
+          "text": "把 Alpha.2 统一工作台的边界、门禁与交付口径逐条核对并留下可复核的证据",
+          "title": null,
+          "truncated": true
+        }
+      },
+      "fileName": {
+        "text": "cross-vendor-evidence-index-2026-q4.md共享目录 · Skill",
+        "title": "cross-vendor-evidence-index-2026-q4.md",
+        "clipped": false,
+        "scrollWidth": 800,
+        "clientWidth": 800
+      }
+    },
+    "workflow": {
+      "runOpened": true,
+      "runView": {
+        "present": true,
+        "text": "工作流\n运行详情\n返回列表\n刷新状态\n通用交付\n已启动\n#101 · 版本 3 · 更新于 2025年12月31日 16:03:00\n\n把交付物整理好，交给人工验收。\n\n已完成 1 / 3 个节点\nAgent 已用 1 / 8 轮\nAgent 并发上限 2 · 每节点重试上限 1 · 最多 4 层 · 截止 2025年12月31日 18:23:00\n暂停\n停止工作流\n复制为草稿\n暂停只阻止后续调度，不会中断已发出的请求。\n列表视图\n拓扑图\n第 1 层\n1. 整理交付物\nCodex\n已完成\n第 2 层\n2. 独立复核\n人工审批 · 依赖 1\n待批准\n第 3 层\n3. 验收交付物\n人工交付 · 依赖 2\n未开始\n独立复核\n待批准\nreview · 人工审批 · 优先级 3 · 尝试 0 次\n\n等待人工复核\n\n目标\n\n复核交付物是否达标\n\n验收标准\n\n复核意见明确\n\n上下文与工程引用\n上游交付\n整理交付物 · Codex\n已完成\n\n已交付 3 个文件\n\n产物清单\n审批意见（拒绝时必填）\n审批证据（可选）\n每行一条，最多 8 条。支持 GitHub Issue、PR、提交、Actions 运行或 Release 标签网址、40 位提交号、worktree:名称（1 到 64 位英数字、下划线或短横线）。\n批准\n拒绝并记录原因\n最近事件 · 4\n仅当前节点\n#4 · 2025年12月31日 16:03:00 · 独立复核\n待批准\n\n等待人工复核\n\n#3 · 2025年12月31日 16:02:00 · 整理交付物 · Codex · 第 1 次\n已完成\n\n交付物已整理\n\n查看本次结果\n产物清单\n#2 · 2025年12月31日 16:01:00 · 整理交付物 · Codex · 第 1 次\n运行中\n\n开始整理交付物\n\n#1 · 2025年12月31日 16:00:00 · 工作流\n草稿\n\n工作流已创建",
+        "layers": [
+          "第 1 层",
+          "第 2 层",
+          "第 3 层"
+        ],
+        "nodes": [
+          "1. 整理交付物\nCodex\n已完成",
+          "2. 独立复核\n人工审批 · 依赖 1\n待批准",
+          "3. 验收交付物\n人工交付 · 依赖 2\n未开始"
+        ]
+      },
+      "finishedNode": {
+        "text": "工作流\n运行详情\n返回列表\n刷新状态\n通用交付\n已启动\n#101 · 版本 3 · 更新于 2025年12月31日 16:03:00\n\n把交付物整理好，交给人工验收。\n\n已完成 1 / 3 个节点\nAgent 已用 1 / 8 轮\nAgent 并发上限 2 · 每节点重试上限 1 · 最多 4 层 · 截止 2025年12月31日 18:23:00\n暂停\n停止工作流\n复制为草稿\n暂停只阻止后续调度，不会中断已发出的请求。\n列表视图\n拓扑图\n第 1 层\n1. 整理交付物\nCodex\n已完成\n第 2 层\n2. 独立复核\n人工审批 · 依赖 1\n待批准\n第 3 层\n3. 验收交付物\n人工交付 · 依赖 2\n未开始\n整理交付物\n已完成\nprepare · Codex · 优先级 5 · 尝试 1 次\n执行者\n\n产物已整理\n\n目标\n\n整理本次交付的产物\n\n验收标准\n\n产物齐全且可读\n\n上下文与工程引用\n结果与证据\n\n已交付 3 个文件\n\n产物清单\n最近事件 · 4\n仅当前节点\n#4 · 2025年12月31日 16:03:00 · 独立复核\n待批准\n\n等待人工复核\n\n#3 · 2025年12月31日 16:02:00 · 整理交付物 · Codex · 第 1 次\n已完成\n\n交付物已整理\n\n查看本次结果\n产物清单\n#2 · 2025年12月31日 16:01:00 · 整理交付物 · Codex · 第 1 次\n运行中\n\n开始整理交付物\n\n#1 · 2025年12月31日 16:00:00 · 工作流\n草稿\n\n工作流已创建",
+        "evidence": [
+          "产物清单",
+          "产物清单"
+        ]
+      },
+      "approvalNode": {
+        "present": true,
+        "text": "工作流\n运行详情\n返回列表\n刷新状态\n通用交付\n已启动\n#101 · 版本 3 · 更新于 2025年12月31日 16:03:00\n\n把交付物整理好，交给人工验收。\n\n已完成 1 / 3 个节点\nAgent 已用 1 / 8 轮\nAgent 并发上限 2 · 每节点重试上限 1 · 最多 4 层 · 截止 2025年12月31日 18:23:00\n暂停\n停止工作流\n复制为草稿\n暂停只阻止后续调度，不会中断已发出的请求。\n列表视图\n拓扑图\n第 1 层\n1. 整理交付物\nCodex\n已完成\n第 2 层\n2. 独立复核\n人工审批 · 依赖 1\n待批准\n第 3 层\n3. 验收交付物\n人工交付 · 依赖 2\n未开始\n独立复核\n待批准\nreview · 人工审批 · 优先级 3 · 尝试 0 次\n\n等待人工复核\n\n目标\n\n复核交付物是否达标\n\n验收标准\n\n复核意见明确\n\n上下文与工程引用\n上游交付\n整理交付物 · Codex\n已完成\n\n已交付 3 个文件\n\n产物清单\n审批意见（拒绝时必填）\n审批证据（可选）\n每行一条，最多 8 条。支持 GitHub Issue、PR、提交、Actions 运行或 Release 标签网址、40 位提交号、worktree:名称（1 到 64 位英数字、下划线或短横线）。\n批准\n拒绝并记录原因\n最近事件 · 4\n仅当前节点\n#4 · 2025年12月31日 16:03:00 · 独立复核\n待批准\n\n等待人工复核\n\n#3 · 2025年12月31日 16:02:00 · 整理交付物 · Codex · 第 1 次\n已完成\n\n交付物已整理\n\n查看本次结果\n产物清单\n#2 · 2025年12月31日 16:01:00 · 整理交付物 · Codex · 第 1 次\n运行中\n\n开始整理交付物\n\n#1 · 2025年12月31日 16:00:00 · 工作流\n草稿\n\n工作流已创建",
+        "buttons": [
+          {
+            "text": "工作流运行详情",
+            "disabled": false
+          },
+          {
+            "text": "返回列表",
+            "disabled": false
+          },
+          {
+            "text": "刷新状态",
+            "disabled": false
+          },
+          {
+            "text": "暂停",
+            "disabled": false
+          },
+          {
+            "text": "停止工作流",
+            "disabled": false
+          },
+          {
+            "text": "复制为草稿",
+            "disabled": false
+          },
+          {
+            "text": "列表视图",
+            "disabled": false
+          },
+          {
+            "text": "拓扑图",
+            "disabled": false
+          },
+          {
+            "text": "1. 整理交付物Codex已完成",
+            "disabled": false
+          },
+          {
+            "text": "2. 独立复核人工审批 · 依赖 1待批准",
+            "disabled": false
+          },
+          {
+            "text": "3. 验收交付物人工交付 · 依赖 2未开始",
+            "disabled": false
+          },
+          {
+            "text": "整理交付物 · Codex已完成",
+            "disabled": false
+          },
+          {
+            "text": "批准",
+            "disabled": true
+          },
+          {
+            "text": "拒绝并记录原因",
+            "disabled": true
+          }
+        ]
+      }
+    },
+    "wording": {
+      "findings": [],
+      "diagnosticsLength": 4365
+    },
+    "sessionLife": {
+      "openedManage": true,
+      "enteredRename": true,
+      "typedName": {
+        "typed": true
+      },
+      "savedName": true,
+      "afterRename": {
+        "rows": [
+          "DeepSeek Harness\nDeepSeek Harness 跨厂商对话协议对比\n（需要你处理）",
+          "Codex\n把 Alpha.2 的边界与证据链核到第二稿\n（空闲）",
+          "Codex\n审阅接口契约设计\n（空闲）"
+        ],
+        "hasNew": true,
+        "hasOld": false
+      },
+      "enteredArchive": true,
+      "archiveNote": {
+        "text": "管理会话\n把 Alpha.2 的边界与证据链核到第二稿\nCodex · Libravion\n\n归档后会话将从侧栏隐藏。消息和项目归属都会保留，随时可在「已归档」中恢复。\n\n取消\n确认归档",
+        "hasConfirm": true
+      },
+      "confirmedArchive": true,
+      "afterArchive": {
+        "rows": [
+          "DeepSeek Harness\nDeepSeek Harness 跨厂商对话协议对比\n（需要你处理）",
+          "Codex\n审阅接口契约设计\n（空闲）"
+        ],
+        "hasNew": false
+      },
+      "openedArchive": true,
+      "archived": {
+        "rows": [
+          "把 Alpha.2 的边界与证据链核到第二稿\nLibravion · Codex\n恢复并打开"
+        ],
+        "hasNew": true
+      },
+      "searched": {
+        "searched": true
+      },
+      "found": {
+        "rows": [
+          "把 Alpha.2 的边界与证据链核到第二稿\nLibravion · Codex\n恢复并打开"
+        ],
+        "hasNew": true
+      },
+      "restored": true,
+      "afterRestore": {
+        "rows": [
+          "DeepSeek Harness\nDeepSeek Harness 跨厂商对话协议对比\n（需要你处理）",
+          "Codex\n把 Alpha.2 的边界与证据链核到第二稿\n（空闲）",
+          "Codex\n审阅接口契约设计\n（空闲）"
+        ],
+        "hasNew": true
+      }
+    },
+    "github": {
+      "unbound": {
+        "present": true,
+        "text": "GitHub MCP · 官方只读入口\n官方 GitHub MCP 的只读工具集；手动绑定并开启，默认关闭。仅开放仓库、Issue、PR、分支、提交读取。\n绑定仓库不等于 GitHub 授权。宿主在每次调用前核对项目、绑定仓库、工具白名单与参数范围。\n尚未绑定 GitHub 仓库。\nGitHub 仓库（owner/repo）\n保存仓库\n输入 owner/repo，或 github.com 仓库地址。更换仓库会关闭之前的只读开关。\n手动开启只读\n关闭时不会发出任何 GitHub MCP 调用。已保存的绑定：未绑定\n开启只读\n读取时宿主使用本机 GitHub CLI 登录（gh auth login）访问官方 GitHub MCP 远程只读端点；凭据仅在宿主内存中使用，不进入前端或日志，不写入 GitHub。\n按需实时读取\n先核对当前端点提供的工具，再调用一次选中的只读工具。不会自动轮询。\n查看仓库信息\n查看 Issue 列表\n查看 Pull Request\n查看分支\n查看提交",
+        "error": null,
+        "hasIssueSection": false,
+        "saysNoIssues": false
+      },
+      "typedRepo": {
+        "typed": true
+      },
+      "savedRepo": true,
+      "bound": {
+        "present": true,
+        "text": "GitHub MCP · 官方只读入口\n官方 GitHub MCP 的只读工具集；手动绑定并开启，默认关闭。仅开放仓库、Issue、PR、分支、提交读取。\n绑定仓库不等于 GitHub 授权。宿主在每次调用前核对项目、绑定仓库、工具白名单与参数范围。\n已绑定 example/demo · 尚未开启（默认关闭）\n只读未开启\nGitHub 仓库（owner/repo）\n保存仓库\n输入 owner/repo，或 github.com 仓库地址。更换仓库会关闭之前的只读开关。\n手动开启只读\n关闭时不会发出任何 GitHub MCP 调用。已保存的绑定：example/demo\n开启只读\n读取时宿主使用本机 GitHub CLI 登录（gh auth login）访问官方 GitHub MCP 远程只读端点；凭据仅在宿主内存中使用，不进入前端或日志，不写入 GitHub。\n按需实时读取\n先核对当前端点提供的工具，再调用一次选中的只读工具。不会自动轮询。\n查看仓库信息\n查看 Issue 列表\n查看 Pull Request\n查看分支\n查看提交\n将 Issue 关联到项目记录",
+        "error": null,
+        "hasIssueSection": false,
+        "saysNoIssues": false
+      },
+      "toggled": true,
+      "enabled": {
+        "present": true,
+        "text": "GitHub MCP · 官方只读入口\n官方 GitHub MCP 的只读工具集；手动绑定并开启，默认关闭。仅开放仓库、Issue、PR、分支、提交读取。\n绑定仓库不等于 GitHub 授权。宿主在每次调用前核对项目、绑定仓库、工具白名单与参数范围。\n已绑定 example/demo · 已开启只读（仅官方只读工具）\n只读已开启\nGitHub 仓库（owner/repo）\n保存仓库\n输入 owner/repo，或 github.com 仓库地址。更换仓库会关闭之前的只读开关。\n手动开启只读\n关闭时不会发出任何 GitHub MCP 调用。已保存的绑定：example/demo\n关闭只读\n读取时宿主使用本机 GitHub CLI 登录（gh auth login）访问官方 GitHub MCP 远程只读端点；凭据仅在宿主内存中使用，不进入前端或日志，不写入 GitHub。\n按需实时读取\n先核对当前端点提供的工具，再调用一次选中的只读工具。不会自动轮询。\n查看仓库信息\n查看 Issue 列表\n查看 Pull Request\n查看分支\n查看提交\n将 Issue 关联到项目记录\n核对同库证据",
+        "error": null,
+        "hasIssueSection": false,
+        "saysNoIssues": false
+      },
+      "readIssues": true,
+      "failed": {
+        "present": true,
+        "text": "GitHub MCP · 官方只读入口\n官方 GitHub MCP 的只读工具集；手动绑定并开启，默认关闭。仅开放仓库、Issue、PR、分支、提交读取。\n绑定仓库不等于 GitHub 授权。宿主在每次调用前核对项目、绑定仓库、工具白名单与参数范围。\n已绑定 example/demo · 已开启只读（仅官方只读工具）\n只读已开启\nGitHub 仓库（owner/repo）\n保存仓库\n输入 owner/repo，或 github.com 仓库地址。更换仓库会关闭之前的只读开关。\n手动开启只读\n关闭时不会发出任何 GitHub MCP 调用。已保存的绑定：example/demo\n关闭只读\n读取时宿主使用本机 GitHub CLI 登录（gh auth login）访问官方 GitHub MCP 远程只读端点；凭据仅在宿主内存中使用，不进入前端或日志，不写入 GitHub。\n按需实时读取\n先核对当前端点提供的工具，再调用一次选中的只读工具。不会自动轮询。\n查看仓库信息\n查看 Issue 列表\n查看 Pull Request\n查看分支\n查看提交\n将 Issue 关联到项目记录\n核对同库证据\n\n未能确认 GitHub CLI 登录。请先在本机完成 GitHub 官方登录。",
+        "error": "未能确认 GitHub CLI 登录。请先在本机完成 GitHub 官方登录。",
+        "hasIssueSection": false,
+        "saysNoIssues": false
+      }
+    },
+    "find": {
+      "openedFind": true,
+      "findFocus": {
+        "present": true,
+        "focused": true
+      },
+      "typed": {
+        "typed": true
+      },
+      "firstHit": {
+        "status": "1 / 40 条",
+        "marked": 1,
+        "markedId": "codex-assistant-200000",
+        "inView": true
+      },
+      "moved": true,
+      "secondHit": {
+        "status": "2 / 40 条",
+        "marked": 1,
+        "markedId": "codex-assistant-200001",
+        "inView": true
+      },
+      "missed": {
+        "typed": true
+      },
+      "noHit": {
+        "status": "没有匹配",
+        "marked": 0,
+        "markedId": null,
+        "inView": false
+      },
+      "closed": {
+        "closed": true,
+        "focused": true
+      }
+    },
+    "projectArchive": {
+      "openedProject": true,
+      "archiveOffered": true,
+      "projectArchiveNote": "项目将移入侧栏的「已归档项目」。保留会话、文件夹和授权，任务仍可在活动中查看。",
+      "archivedProject": true,
+      "afterProjectArchive": {
+        "rows": [
+          {
+            "title": "独立会话",
+            "text": "独立会话",
+            "inArchive": false
+          },
+          {
+            "title": "Q1 个人研究笔记",
+            "text": "Q1 个人研究笔记",
+            "inArchive": false
+          },
+          {
+            "title": "",
+            "text": "已归档项目\n1",
+            "inArchive": true
+          },
+          {
+            "title": "Libravion",
+            "text": "Libravion",
+            "inArchive": true
+          }
+        ],
+        "sessions": [
+          "DeepSeek Harness\nDeepSeek Harness 跨厂商对话协议对比\n（需要你处理）",
+          "Codex\n梳理 Alpha.2 统一工作台边界\n（空闲）",
+          "Codex\n审阅接口契约设计\n（空闲）"
+        ],
+        "hasArchivedGroup": true,
+        "hasActiveProject": false,
+        "archivedProject": true
+      },
+      "expanded": true,
+      "openedArchived": true,
+      "restoreOffered": {
+        "present": true,
+        "note": "项目已归档，仍可打开原有会话。"
+      },
+      "restoredProject": true,
+      "afterProjectRestore": {
+        "rows": [
+          {
+            "title": "独立会话",
+            "text": "独立会话",
+            "inArchive": false
+          },
+          {
+            "title": "Libravion",
+            "text": "Libravion",
+            "inArchive": false
+          },
+          {
+            "title": "Q1 个人研究笔记",
+            "text": "Q1 个人研究笔记",
+            "inArchive": false
+          }
+        ],
+        "sessions": [
+          "DeepSeek Harness\nDeepSeek Harness 跨厂商对话协议对比\n（需要你处理）",
+          "Codex\n梳理 Alpha.2 统一工作台边界\n（空闲）",
+          "Codex\n审阅接口契约设计\n（空闲）"
+        ],
+        "hasArchivedGroup": false,
+        "hasActiveProject": true,
+        "archivedProject": false
+      }
+    }
+  },
+  "screenshots": [
+    "01-formula-on-screen.png",
+    "02-formula-copied.png",
+    "02b-money-beside-formula.png",
+    "03-project-and-reading-place.png",
+    "04-stop-running.png",
+    "05-stop-cancelled.png",
+    "06-process-exit-in-view.png",
+    "07-resource-library.png",
+    "08-task-relay.png",
+    "09-file-and-path.png",
+    "10-agent-accounts.png",
+    "11-software-update.png",
+    "12-long-names-800.png",
+    "13-long-file-name-800.png",
+    "14-workflow-run.png",
+    "15-settings-wording.png",
+    "16-session-rename-archive.png",
+    "17-github-card.png",
+    "18-conversation-find.png",
+    "19-project-archive.png"
+  ]
+}

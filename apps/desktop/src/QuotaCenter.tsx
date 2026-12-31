@@ -18,6 +18,7 @@ import {
   previewQuota, quotaAgent, quotaSummary, quotaWindows, readBlock, sameAccount,
   type QuotaAgent, type QuotaHost, type QuotaView,
 } from './quotaModel'
+import { peekAgentFocus, subscribeAgentFocus } from './agentFocusStore'
 import { QuotaDetails } from './QuotaDetails'
 import { pageScrollProps, useScrollSurface } from './useOverflowFocus'
 import './quota.css'
@@ -107,6 +108,13 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
   const agy = nativeHost.previewSnapshot?.agents?.antigravity
   const nowMs = useClock(snapshot, agy)
   const [selected, setSelected] = useState<QuotaAgent | null>(null)
+  // The chip that opened this centre names the agent. Without it the centre
+  // falls back to Codex and answers about the wrong one.
+  const focus = useSyncExternalStore(subscribeAgentFocus, peekAgentFocus)
+  useEffect(() => {
+    const agent = quotaAgent(focus?.agentId)
+    if (agent) setSelected(agent.id)
+  }, [focus?.nonce])
   const [lastGood, setLastGood] = useState<Snapshot | null>(null)
   const [live, setLive] = useState<Snapshot | null>(null)
   const [recovered, setRecovered] = useState<Snapshot | null>(null)

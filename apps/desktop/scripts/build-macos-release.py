@@ -51,12 +51,16 @@ def verify_dependency(package, expected, scratch):
     dependency["verify_tree"](expanded / "Payload")
 
 
-def build_binary(commit, package_digest, build_number):
+def build_binary(commit, package_digest, build_number, *, personal=None):
     # Exclude runtime credentials, app overrides, probe flags and developer paths.
     env = {k: os.environ[k] for k in (
         "HOME", "PATH", "TMPDIR", "LANG", "CARGO_HOME", "RUSTUP_HOME", "CARGO_TARGET_DIR",
         "npm_config_cache", "CARGO_BUILD_JOBS", "LIBRAVION_UPDATER_PUBKEY", "LIBRAVION_GOOGLE_CLIENT_ID",
     ) if k in os.environ}
+    if personal:
+        env.pop("LIBRAVION_UPDATER_PUBKEY", None)
+        env["LIBRAVION_PERSONAL_PUBKEY"] = personal["public"]
+        env["TAURI_CONFIG"] = json.dumps({"version": personal["version"]})
     target = Path(env.get("CARGO_TARGET_DIR", HOST / "target"))
     require(target.is_absolute(), "Use an absolute Cargo target directory")
     env.update(LIBRAVION_BUILD_SHA=commit, LIBRAVION_BUILD_NUMBER=build_number,
@@ -99,10 +103,10 @@ def icon(scratch, resources):
     output("/usr/bin/iconutil", "--convert", "icns", "--output", resources / "Libravion.icns", iconset)
 
 
-def bundle(volume, scratch, exe, commit, build_number):
+def bundle(volume, scratch, exe, commit, build_number, *, personal=None):
     config = json.loads((HOST / "tauri.conf.json").read_text())
     mac = json.loads((HOST / "tauri.macos.conf.json").read_text())
-    version = config["version"]
+    version = personal["version"] if personal else config["version"]
     require(config["build"] == {"frontendDist": "../dist"}, "Unexpected frontend source")
     require(config["plugins"]["updater"]["requireSignedVersion"] is True, "Unsigned updater")
     require(mac["identifier"] == "com.libravion.desktop.personal", "Wrong application profile")
@@ -143,6 +147,9 @@ def bundle(volume, scratch, exe, commit, build_number):
         "NSHumanReadableCopyright": f"Libravion {version} · {commit[:12]}",
         "LibravionVersion": version, "LibravionSourceCommit": commit,
     }
+    if personal:
+        metadata.update(LibravionWorkspaceSchema=14, LibravionPersistenceFormat=2,
+                        LibravionChannel="personal")
     (contents / "Info.plist").write_bytes(plistlib.dumps(metadata))
     # Local integrity seal only. No Developer ID, entitlement exceptions or Gatekeeper overrides.
     subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", "--options", "runtime",

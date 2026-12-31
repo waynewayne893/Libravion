@@ -9,6 +9,9 @@ use std::sync::{
     Arc,
 };
 
+pub(crate) mod agy_usage;
+pub(crate) mod evidence;
+
 const UPDATED: &str = "account/rateLimits/updated";
 const RETRY: &str = "额度已变化或尚未核验，请重新读取账户与额度。";
 

@@ -1,6 +1,7 @@
 //! Interactive workspaces are human initiated. No API for model-generated
 //! shell commands, arbitrary executable paths, environment or permission flags.
 mod browser;
+pub(crate) mod cloud;
 mod documents;
 use crate::{
     human_terminal::{
@@ -12,6 +13,7 @@ use crate::{
     Core, Ipc,
 };
 pub(crate) use browser::*;
+pub(crate) use cloud::*;
 pub(crate) use documents::*;
 use portable_pty::{CommandBuilder, MasterPty, PtySize};
 use serde::Deserialize;
@@ -81,6 +83,8 @@ pub(crate) struct Launch {
     resume: bool,
     #[serde(default)]
     login: bool,
+    #[serde(default)]
+    isolated_login: bool,
     image: Option<String>,
 }
 fn name(s: &str) -> bool {
@@ -108,11 +112,19 @@ fn options(q: &Launch) -> Ipc<Vec<String>> {
     use Tool::*;
     let t = q.target.as_str();
     let repo = q.repo.as_str();
+    if q.isolated_login && !(q.login && q.tool == MinimaxCode) {
+        return Err("隔离登录仅适用于 MiniMax Code".into());
+    }
     if q.login {
         if q.resume || q.image.is_some() || q.project.is_some() || !t.is_empty() {
             return Err("登录必须在独立窗口中进行".into());
         }
         return match q.tool {
+            MinimaxCode if q.isolated_login => {
+                let mut args = acp::MINIMAX_ISOLATED_ARGS.map(String::from).to_vec();
+                args.push("login".into());
+                Ok(args)
+            }
             Codex | Antigravity | GrokBuild | MinimaxCode => Ok(vec!["login".into()]),
             _ => Err("该客户端未提供独立登录入口".into()),
         };
@@ -212,7 +224,10 @@ fn program(tool: Tool, home: &Path) -> Ipc<(PathBuf, Vec<String>)> {
             };
             let (digest, p) = acp::verify_runtime(agent).map_err(|e| e.to_string())?;
             if tool == Remote
-                && mac_environment::antigravity::version_for_digest(&digest) != Some("1.6.5")
+                && !matches!(
+                    mac_environment::antigravity::version_for_digest(&digest),
+                    Some("1.6.5" | "1.6.6")
+                )
             {
                 return Err("当前版本未核验远程参数".into());
             }
@@ -265,6 +280,13 @@ fn launch(window: WebviewWindow, request: Launch, events: Channel<Value>) -> Ipc
     let hold = core.updates.begin_agent_operation()?;
     let pool = window.state::<Consoles>().inner().clone();
     let args = options(&request)?;
+    let check_profile = || {
+        if request.tool == Tool::MinimaxCode && request.login {
+            acp::check_minimax_login(&core.data_root, request.isolated_login)?;
+        }
+        Ok::<(), String>(())
+    };
+    check_profile()?;
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|h| {
@@ -329,6 +351,7 @@ fn launch(window: WebviewWindow, request: Launch, events: Channel<Value>) -> Ipc
         let db = core.db()?;
         d.recheck(&db, &core.data_root).map_err(|_| "目录已变化")?;
     }
+    check_profile()?;
     if program(request.tool, &home)?.0 != exe {
         return Err("程序已变更".into());
     }
@@ -486,6 +509,7 @@ mod tests {
             branch: "feature/a".into(),
             resume: false,
             login: false,
+            isolated_login: false,
             image: None,
         }
     }
@@ -539,6 +563,11 @@ mod tests {
         assert!(options(&login).is_err());
         login.resume = false;
         assert_eq!(options(&login).unwrap(), ["login"]);
+        login.isolated_login = true;
+        assert_eq!(options(&login).unwrap(), ["--profile", "libravion-iso", "login"]);
+        login.tool = Tool::Codex;
+        assert!(options(&login).is_err());
+        login.isolated_login = false;
         login.tool = Tool::Shell;
         assert!(options(&login).is_err());
         assert!(

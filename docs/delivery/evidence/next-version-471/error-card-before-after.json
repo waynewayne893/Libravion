@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-30T17:25:50.253Z",
+  "shots": [
+    {
+      "state": "after",
+      "reading": 11493,
+      "card": {
+        "present": true,
+        "top": 392,
+        "bottom": 466,
+        "paneTop": 48,
+        "paneBottom": 470,
+        "visible": true,
+        "text": "本地 Agent 进程已意外退出（退出码 1）\n\n已发出的任务无法自动续跑。请先"
+      }
+    },
+    {
+      "state": "before",
+      "reading": 11493,
+      "card": {
+        "present": true,
+        "top": 23450,
+        "bottom": 23524,
+        "paneTop": 48,
+        "paneBottom": 470,
+        "visible": false,
+        "text": "本地 Agent 进程已意外退出（退出码 1）\n\n已发出的任务无法自动续跑。请先"
+      }
+    }
+  ]
+}

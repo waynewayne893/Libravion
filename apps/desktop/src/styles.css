@@ -1,22 +1,13 @@
 /* Every theme variable here is an alias of a design token in
    design-tokens.css, so this sheet and alpha2.css cannot drift apart. The
    light theme needs no alias block of its own: each alias resolves through
-   the tokens, which switch on :root[data-theme="light"]. */
+   the tokens, which switch on :root[data-theme="light"]. The aliases themselves
+   live in aliases.css, so no sheet declares one twice. */
+
+@import './aliases.css';
+
 :root {
   font: var(--lr-font-size-body)/var(--lr-line-height-body) var(--lr-font-sans);
-  --bg:var(--lr-surface-canvas); --bar:var(--lr-surface-titlebar); --side:var(--lr-surface-sidebar);
-  --panel:var(--lr-surface-panel); --inset:var(--lr-surface-inset);
-  --line:var(--lr-border-subtle); --border:var(--lr-border-default);
-  --hover:var(--lr-surface-row-hover); --selected:var(--lr-surface-row-selected);
-  --ink:var(--lr-text-primary); --sub:var(--lr-text-secondary); --muted:var(--lr-text-muted);
-  --focus:var(--lr-border-focus); --accent:var(--lr-color-brand-blue);
-  --cloud:var(--lr-env-cloud-fg); --cloud-bg:var(--lr-env-cloud-bg); --cloud-edge:var(--lr-env-cloud-border);
-  --amber:var(--lr-status-warning-fg); --amber-bg:var(--lr-status-warning-bg); --amber-edge:var(--lr-status-warning-border);
-  --green:var(--lr-status-verified-fg); --green-bg:var(--lr-status-verified-bg); --green-edge:var(--lr-status-verified-border);
-  --purple:var(--lr-env-remote-fg); --purple-bg:var(--lr-env-remote-bg); --purple-edge:var(--lr-env-remote-border);
-  --gray:var(--lr-env-external-fg); --gray-bg:var(--lr-env-external-bg); --gray-edge:var(--lr-env-external-border);
-  --local:var(--lr-env-local-fg); --local-bg:var(--lr-env-local-bg); --local-edge:var(--lr-env-local-border);
-  --mono:var(--lr-font-mono);
 }
 * { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--border) transparent }
 body,h1,h2,p { margin:0 }

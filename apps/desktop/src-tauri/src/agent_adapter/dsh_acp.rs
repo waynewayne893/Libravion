@@ -766,6 +766,8 @@ pub struct AcpInitialize {
     pub agent_version: String,
     pub session_list: bool,
     pub session_resume: bool,
+    #[serde(default)]
+    pub load_session: bool,
     pub session_close: bool,
     #[serde(default)]
     pub auth_methods: Vec<String>,
@@ -836,6 +838,9 @@ impl AcpConfigCatalog {
             let id = option.get("id").and_then(Value::as_str).unwrap_or("");
             let category = option.get("category").and_then(Value::as_str).unwrap_or("");
             if category == "model" || id == "model" {
+                if out.model_config_id.is_some() {
+                    return Err(AcpError::Protocol("duplicate model selector".into()));
+                }
                 out.model_config_id = Some(id.to_string());
                 out.current_model = opt_str(option, "currentValue");
                 if let Some(choices) = option.get("options").and_then(Value::as_array) {
@@ -872,20 +877,42 @@ impl AcpConfigCatalog {
                     }
                 }
             } else if category == "thought_level" || matches!(id, "reasoning_effort" | "thought_level" | "thinkingEffort") {
+                if out.effort_config_id.is_some() {
+                    return Err(AcpError::Protocol("duplicate reasoning selector".into()));
+                }
                 out.effort_config_id = Some(id.to_string());
                 out.current_effort = opt_str(option, "currentValue");
+                let mut seen = BTreeSet::new();
+                let mut add = |item: &Value| -> Result<(), AcpError> {
+                    let value = required_str(item, "value", "thought level")?;
+                    if item.get("options").is_some() || !seen.insert(value.clone()) {
+                        return Err(AcpError::Protocol("ambiguous thought level".into()));
+                    }
+                    out.efforts.push(AcpEffortOption {
+                        value,
+                        name: opt_str(item, "name").unwrap_or_default(),
+                        description: opt_str(item, "description"),
+                    });
+                    Ok(())
+                };
                 if let Some(choices) = option.get("options").and_then(Value::as_array) {
-                    for child in choices {
-                        if let Some(value) = opt_str(child, "value") {
-                            out.efforts.push(AcpEffortOption {
-                                value,
-                                name: opt_str(child, "name").unwrap_or_default(),
-                                description: opt_str(child, "description"),
-                            });
+                    for choice in choices {
+                        if let Some(items) = choice.get("options") {
+                            if choice.get("value").is_some() || !choice["group"].is_string() {
+                                return Err(AcpError::Protocol("invalid thought level group".into()));
+                            }
+                            for item in items.as_array().ok_or_else(|| AcpError::Protocol("invalid effort options".into()))? {
+                                add(item)?;
+                            }
+                        } else {
+                            add(choice)?;
                         }
                     }
                 }
             }
+        }
+        if out.model_config_id.is_some() && out.model_config_id == out.effort_config_id {
+            return Err(AcpError::Protocol("collision between model and reasoning selectors".into()));
         }
         Ok(out)
     }
@@ -1466,6 +1493,12 @@ impl<T: AcpTransport> AcpClient<T> {
                 if msg.get("id").is_some() {
                     self.reject_server_request(&msg)?;
                 }
+                if method == "session/load" && msg["method"] == "session/update"
+                    && (msg["jsonrpc"] != "2.0" || msg.get("id").is_some() || msg["params"]["sessionId"] != params["sessionId"]
+                        || !msg["params"]["update"]["sessionUpdate"].is_string())
+                {
+                    return Err(AcpError::Protocol("unexpected session/load replay".into()));
+                }
                 if method == "session/set_config_option" && self.transport.preview_config_echo()
                     && !self.transport.live() && msg["jsonrpc"] == "2.0"
                     && msg["method"] == "session/update" && msg.get("id").is_none()
@@ -1539,6 +1572,7 @@ impl<T: AcpTransport> AcpClient<T> {
             agent_version: agent.get("version").and_then(Value::as_str).unwrap_or("unknown").to_string(),
             session_list: session_caps.and_then(|c| c.get("list")).map(|v| v.is_object()).unwrap_or(false),
             session_resume: session_caps.and_then(|c| c.get("resume")).map(|v| v.is_object()).unwrap_or(false),
+            load_session: caps.get("loadSession").and_then(Value::as_bool) == Some(true),
             session_close: session_caps.and_then(|c| c.get("close")).map(|v| v.is_object()).unwrap_or(false),
             auth_methods,
         };
@@ -1644,6 +1678,25 @@ impl<T: AcpTransport> AcpClient<T> {
         self.sessions.remove(session_id);
     }
 
+    // Prefer resume. With load-only peers history is replayed as notifications.
+    // The local journal already owns that history. Never stream it as a new turn,
+    // retry a failed restore with another method, or silently accept stale options.
+    fn restore_session_request(&mut self, sid: &str, cwd: &str, timeout: Duration) -> Result<Value, AcpError> {
+        let method = match &self.initialize {
+            Some(caps) if caps.session_resume => "session/resume",
+            Some(caps) if caps.load_session => "session/load",
+            _ => return Err(AcpError::Invalid("native session restoration unavailable".into())),
+        };
+        let reply = self.request(method, json!({"sessionId": sid, "cwd": cwd, "mcpServers": []}), timeout)?;
+        if !reply.is_object() || reply.get("sessionId").is_some_and(|id| id != sid) {
+            return Err(AcpError::Protocol("invalid session restoration identity".into()));
+        }
+        if method == "session/load" && reply.get("configOptions").is_none() {
+            return Err(AcpError::Protocol("session/load lacks fresh configOptions".into()));
+        }
+        Ok(reply)
+    }
+
     /// Native Preview only: resumes a session and requires fresh `configOptions`
     /// from the peer (no cached fallback catalog), returning both the parsed
     /// catalog and raw JSON options for fail-closed host checks.
@@ -1661,7 +1714,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(AcpError::Invalid("session/resume cwd differs from the native session binding".into()));
             }
         }
-        let result = match self.request("session/resume", json!({"sessionId": session_id, "cwd": cwd, "mcpServers": []}), timeout) {
+        let result = match self.restore_session_request(session_id, cwd, timeout) {
             Ok(result) => result,
             Err(error) => {
                 self.mark_needs_reconcile(session_id);
@@ -1742,7 +1795,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(AcpError::Invalid("session/resume cwd differs from the native session binding".into()));
             }
         }
-        let result = match self.request("session/resume", json!({"sessionId": session_id, "cwd": cwd, "mcpServers": []}), timeout) {
+        let result = match self.restore_session_request(session_id, cwd, timeout) {
             Ok(result) => result,
             Err(error) => {
                 self.mark_needs_reconcile(session_id);
@@ -2786,6 +2839,27 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn grouped_efforts_stay_bound_to_advertised_selectors() {
+        let mut options = fixture_options();
+        let effort = options.as_array_mut().unwrap().iter_mut()
+            .find(|o| o["id"] == "reasoning_effort").unwrap();
+        let children = effort["options"].take();
+        effort["options"] = json!([{"group":"supported","name":"Supported","options":children}]);
+        let cfg = AcpConfigCatalog::from_config_options(&options).unwrap();
+        cfg.validate_for_binding().unwrap();
+        assert!(cfg.effort_value_allowed("high"));
+        assert!(!cfg.effort_value_allowed("invented"));
+        // Strict account-only mode independently requires its pinned wire shape.
+        assert!(AcpConfigCatalog::live_options(&options).is_err());
+        let mut ambiguous = options.clone();
+        let cloned = options[1].clone();
+        ambiguous.as_array_mut().unwrap().push(cloned);
+        assert!(AcpConfigCatalog::from_config_options(&ambiguous).is_err());
+        options[1]["options"][0]["options"] = json!([{"value":"high"},{"value":"high"}]);
+        assert!(AcpConfigCatalog::from_config_options(&options).is_err());
+    }
+
+    #[test]
     fn session_new_discovers_dynamic_models_and_reasoning_efforts() {
         let mut client = initialized_transport(vec![Ok(response(2, json!({"sessionId":"native-s1","configOptions":fixture_options()})))]);
         let opened = client.new_session("C:\\fixture\\workspace", Duration::from_secs(1)).unwrap();
@@ -2927,6 +3001,45 @@ pub(crate) mod tests {
         assert!(matches!(disconnected.initialize(Duration::from_secs(1)), Err(AcpError::Disconnected(_))));
         let mut out_of_order = AcpClient::new(FakeTransport::from_ok(vec![response(2, init_result()), response(1, init_result())]));
         assert!(matches!(out_of_order.initialize(Duration::from_secs(1)), Err(AcpError::Protocol(_))));
+    }
+
+    #[test]
+    fn load_never_reuses_stale_settings_or_retries_unknown_results() {
+        let mut init = init_result();
+        init["agentCapabilities"] = json!({"loadSession": true, "sessionCapabilities":{"list":{}}});
+        for reply in [json!({}), json!({"sessionId":"other","configOptions":fixture_options()})] {
+            let mut client = AcpClient::new(FakeTransport::from_ok(vec![
+                response(1, init.clone()), response(2, reply),
+            ]));
+            let wait = Duration::from_secs(1);
+            client.initialize(wait).unwrap();
+            let cached = AcpConfigCatalog::from_config_options(&fixture_options()).unwrap();
+            assert!(client.resume_session_with_catalog("prior", "/work", wait, cached).is_err());
+            assert_eq!(client.transport().sent.len(), 2);
+            assert!(client.sessions.is_empty());
+        }
+    }
+
+    #[test]
+    fn load_only_peer_restores_once_and_discards_replayed_chunks() {
+        let mut init = init_result();
+        init["agentCapabilities"] = json!({"loadSession":true,"sessionCapabilities":{"list":{}}});
+        let mut client = AcpClient::new(FakeTransport::from_ok(vec![
+            response(1, init),
+            update("prior", json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"REPLAY_PRIVATE"}})),
+            response(2, json!({"configOptions":fixture_options()})),
+            update("other", json!({"sessionUpdate":"user_message_chunk"})),
+        ]));
+        let wait = Duration::from_secs(1);
+        let hello = client.initialize(wait).unwrap();
+        assert!(hello.load_session && !hello.session_resume);
+        let (catalog, _) = client.resume_session_raw("prior", "/work", wait).unwrap();
+        assert_eq!(catalog.current_effort.as_deref(), Some("high"));
+        assert_eq!(client.transport().sent[1]["method"], "session/load");
+        assert_eq!(client.transport().sent[1]["params"], json!({"sessionId":"prior","cwd":"/work","mcpServers":[]}));
+        assert!(client.resume_session("prior", "/wrong", wait).is_err());
+        assert!(client.resume_session("prior", "/work", wait).is_err());
+        assert_eq!(client.transport().sent.len(), 3);
     }
 
     #[test]

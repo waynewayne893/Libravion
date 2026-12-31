@@ -9,6 +9,6 @@
 .human-terminal form input { min-width: 120px; flex: 1; padding: 7px 10px; }
 .human-terminal-actions button { font: inherit; color: var(--ink); background: var(--inset); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; }
 .human-terminal button:disabled { opacity: .54; cursor: not-allowed; }
-.human-terminal button:hover:enabled { color: var(--brand-primary); }
-.human-terminal :focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+.human-terminal button:hover:enabled { color: var(--lr-color-brand-blue); }
+.human-terminal :focus-visible { outline: 2px solid var(--lr-color-brand-blue); outline-offset: 2px; }
 .human-terminal > small { display: block; margin-top: 10px; line-height: 1.55; }
