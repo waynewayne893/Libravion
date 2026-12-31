@@ -40,8 +40,8 @@ def early_comparison(folder, report):
         print(v,"early executable body matches",main[1])
 
 
-def check(folder):
-    report = json.loads((folder/"p1-mac-686.json").read_text())
+def check(folder, report_name="p1-mac-686.json"):
+    report = json.loads((folder/report_name).read_text())
     assert report["nPairs"] == 8
     assert report == summary.summarize(folder/"captures", 8)
     samples = {v: {k: [] for k in LIMIT} for v in ("before","after")}
