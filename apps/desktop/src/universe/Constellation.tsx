@@ -24,7 +24,7 @@ import {
 import { CollaborationCards, type CollaborationActions } from './CollaborationCards.tsx'
 import { ConstellationMiniMap } from './ConstellationMiniMap.tsx'
 import { routeKindLabels, type Space } from './model.ts'
-import { ROLE_LABELS, structureLabels } from './podView.ts'
+import { importVerification, ROLE_LABELS, structureLabels } from './podView.ts'
 
 export type ConstellationProps = CollaborationActions & {
   captureKey?: string | undefined
@@ -345,6 +345,8 @@ export function Constellation({
   const [exportText, setExportText] = useState('')
   const [proposalText, setProposalText] = useState('')
   const [proposal, setProposal] = useState<ConstellationProposal | null>(null)
+  // The check of the shape that is about to be imported.
+  const [verify, setVerify] = useState<{ ok: boolean; lines: string[]; reasons: string[] } | null>(null)
   const [proposalIssues, setProposalIssues] = useState<string[]>([])
   // The template the editor opened. A built in template is never changed in
   // place: editing it writes a new one.
@@ -536,6 +538,21 @@ export function Constellation({
 
       <section className="uni-tpl-group">
         <h4>导入</h4>
+        <ul className="uni-tpl-verify">
+          {importVerification('').lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        {verify && !verify.ok && (
+          <ul className="uni-tpl-verify is-error">
+            {verify.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        )}
+        {verify && verify.ok && (
+          <p className="uni-tpl-verify-ok">核验通过：只导入协作结构，不含任何权限。</p>
+        )}
         <p className="uni-tpl-boundary">
           v1 只导入布局。v2 只保存协作结构，不创建工作流或授予权限：导入不授予执行权限，
           不含私人会话、账户凭据与项目预算。
@@ -554,6 +571,9 @@ export function Constellation({
             className="uni-button"
             disabled={!importText.trim()}
             onClick={() => {
+              const check = importVerification(importText)
+              setVerify(check)
+              if (!check.ok) return
               onImport(importText)
               setImportText('')
             }}

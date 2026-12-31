@@ -473,6 +473,37 @@ try {
     constellation.boundary.some((line) => line.includes('导入不授予执行权限')),
     'the boundary of a shape is written down',
   )
+  // the shape that carries a private session is refused, in Chinese
+  const imported = await evalJson([
+    "(() => {",
+    "  const area = document.querySelector('.uni-tpl-text[aria-label=\"导入模板\"]');",
+    "  if (!area) return { done: false, reason: 'no field' };",
+    "  const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;",
+    "  setter.call(area, JSON.stringify({ collaboration: { steps: [{ task: { kind: 'approval' } }] }, sessionId: 'private-1' }));",
+    "  area.dispatchEvent(new Event('input', { bubbles: true }));",
+    "  const button = window.__lr.byText('.uni-tpl-group .uni-button', '导入');",
+    "  if (!button) return { done: false, reason: 'no button' };",
+    "  button.click();",
+    "  return { done: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(imported.done, true, 'the import was tried')
+  await sleep(600)
+  const refused = await evalJson([
+    "(() => {",
+    "  const lines = [...document.querySelectorAll('.uni-tpl-verify.is-error li')].map(n => (n.innerText || '').trim());",
+    "  const summary = [...document.querySelectorAll('.uni-tpl-verify li')].map(n => (n.innerText || '').trim());",
+    "  return { lines, summary };",
+    "})()",
+  ].join('\n'))
+  report.checks.import = refused
+  assert.ok(refused.lines.length > 0, 'the refusal is written down')
+  assert.match(refused.lines[0], /私人会话/, 'the refusal says what is wrong, in the words of the reader')
+  assert.match(refused.lines[0], /已拒绝导入/, 'the refusal says that nothing was imported')
+  assert.ok(
+    refused.summary.some((line) => line.includes('预算归零')),
+    'the boundary of an import is written down',
+  )
   await snap('03-wave4-constellation-executable-dark-1280x800')
 
   // ---- 5. the light theme in a small window ------------------------------

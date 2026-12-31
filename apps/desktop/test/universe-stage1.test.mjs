@@ -12,7 +12,9 @@ import {
   budgetSummary,
   budgetWarning,
   isStructuralRoute,
+  importVerification,
   parallelState,
+  sensitiveFieldNames,
   excerptSources,
   followUpLabel,
   lockLabel,
@@ -163,6 +165,37 @@ test('the quota windows are listed one by one and never added up', () => {
   assert.match(unknown[0], /剩余未知/)
   assert.match(unknown[0], /重置未知/)
   assert.deepEqual(slotWindows(null), [])
+})
+
+test('a shape that carries a session or a credential is refused', () => {
+  const fields = sensitiveFieldNames({
+    collaboration: { steps: [{ task: { kind: 'agent', sessionId: 'private-1' } }] },
+    budget: { rounds: 4 },
+  })
+  assert.ok(fields.includes('私人会话'))
+  assert.ok(fields.includes('账户凭据') === false, 'a budget is not a credential')
+  assert.ok(fields.includes('项目预算'))
+  const refused = importVerification(
+    JSON.stringify({ collaboration: { steps: [], sessionId: 'private-1' } }),
+  )
+  assert.equal(refused.ok, false)
+  assert.match(refused.reasons[0], /私人会话/)
+  assert.match(refused.reasons[0], /已拒绝导入/)
+})
+
+test('a clean shape is imported with the boundary written down', () => {
+  const check = importVerification(
+    JSON.stringify({ collaboration: { steps: [{ task: { kind: 'approval' } }] } }),
+  )
+  assert.equal(check.ok, true)
+  assert.deepEqual(check.reasons, [])
+  assert.equal(check.lines.length, 3)
+  assert.match(check.lines[0], /预算归零/)
+  assert.match(check.lines[1], /不含私人会话/)
+  assert.match(check.lines[2], /不自动授予执行权限/)
+  const broken = importVerification('not json')
+  assert.equal(broken.ok, false)
+  assert.match(broken.reasons[0], /不是有效的 JSON/)
 })
 
 test('a pending follow-up says what it waits for', () => {

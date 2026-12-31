@@ -2412,6 +2412,47 @@
   overflow-wrap: anywhere;
 }
 
+/* The check of a shape before it is imported. */
+.uni-tpl-verify {
+  list-style: none;
+  margin: 0 0 var(--lr-space-2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.uni-tpl-verify li {
+  position: relative;
+  padding-left: 12px;
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-muted);
+}
+
+.uni-tpl-verify li::before {
+  content: '·';
+  position: absolute;
+  left: 2px;
+  color: var(--lr-text-disabled);
+}
+
+.uni-tpl-verify.is-error li {
+  color: var(--lr-status-danger-fg);
+}
+
+.uni-tpl-verify.is-error li::before {
+  content: '!';
+  color: var(--lr-status-danger-fg);
+}
+
+.uni-tpl-verify-ok {
+  margin: 0 0 var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-status-success-fg);
+}
+
 /* The boundary of a shape: it is a structure, never a permission. */
 .uni-tpl-boundary {
   margin: 0 0 var(--lr-space-2);

@@ -636,6 +636,95 @@ export function budgetWarning(budget: BudgetInfo | null | undefined): string {
   return ''
 }
 
+// ---- the verification of an imported shape (6a) ---------------------------
+
+// The fields a shape must never carry: a private session, a credential or
+// a budget belong to the project, never to a structure.
+const SENSITIVE_FIELDS: Record<string, string> = {
+  session: '私人会话',
+  sessionId: '私人会话',
+  conversation: '私人会话',
+  token: '令牌',
+  apiKey: '账户凭据',
+  apikey: '账户凭据',
+  credential: '账户凭据',
+  credentials: '账户凭据',
+  account: '账户凭据',
+  password: '账户凭据',
+  secret: '账户凭据',
+  budget: '项目预算',
+  quota: '项目预算',
+  billing: '项目预算',
+}
+
+/**
+ * The sensitive fields a piece of text carries.
+ *
+ * The names are reported in the words of the reader: a session is a private
+ * session, a key is a credential, a budget is the budget of the project.
+ */
+export function sensitiveFieldNames(value: unknown): string[] {
+  const found = new Set<string>()
+  const walk = (node: unknown) => {
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item)
+      return
+    }
+    if (!node || typeof node !== 'object') return
+    for (const [key, child] of Object.entries(node as Record<string, unknown>)) {
+      const label = SENSITIVE_FIELDS[key]
+      if (label) found.add(label)
+      walk(child)
+    }
+  }
+  walk(value)
+  return [...found]
+}
+
+export type ImportVerification = {
+  ok: boolean
+  // What the shape would bring, in the words of the reader.
+  lines: string[]
+  // Why it was refused, in the words of the reader.
+  reasons: string[]
+}
+
+/**
+ * The check of a shape before it is imported.
+ *
+ * A shape is a structure: it carries no session, no credential and no
+ * budget, and importing it grants no permission. The summary says so
+ * before the reader applies anything.
+ */
+export function importVerification(text: string): ImportVerification {
+  const lines = [
+    '导入后预算归零：不携带任何轮次、额度或费用',
+    '不含私人会话与账户凭据',
+    '不自动授予执行权限：应用后仍需逐次预览与确认',
+  ]
+  let parsed: unknown = null
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return {
+      ok: false,
+      lines,
+      reasons: ['内容不是有效的 JSON，未读取。'],
+    }
+  }
+  const sensitive = sensitiveFieldNames(parsed)
+  if (sensitive.length > 0) {
+    return {
+      ok: false,
+      lines,
+      reasons: [
+        '含有' + sensitive.join('、') + '字段，结构里不允许出现，已拒绝导入。',
+      ],
+    }
+  }
+  return { ok: true, lines, reasons: [] }
+}
+
 // ---- the routes -----------------------------------------------------------
 
 
