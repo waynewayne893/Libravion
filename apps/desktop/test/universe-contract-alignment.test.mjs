@@ -160,3 +160,58 @@ test('the execution the host reports still names its phases', () => {
     )
   }
 })
+
+// A check that can never fail is worse than no check at all: it would
+// promise the view is aligned while the host has already moved. Every kind
+// of check is proved here by renaming it in a copy of the host source and
+// watching the check fail. The host files themselves are never touched.
+test('the guard tells a renamed name from a kept one', () => {
+  const projection = read('universe/adapters/workflowProjection.ts')
+  const workflow = read('universe/adapters/workflow.ts')
+  const contract = read('workflow/contract.ts')
+
+  // A field the view reads is renamed.
+  const renamed = projection.replace('  state: NodeState', '  nodeState: NodeState')
+  assert.notEqual(renamed, projection, 'the sample rename did not happen')
+  assertFields(projection, 'WorkflowNodeProjection', ['state'])
+  assert.throws(() => assertFields(renamed, 'WorkflowNodeProjection', ['state']))
+
+  // A member of the binding choices is taken out of the Pick.
+  const withoutKind = projection.replace(
+    "export type NodeChoice = Pick<NodeSpec, 'id' | 'title' | 'agent' | 'kind'>",
+    "export type NodeChoice = Pick<NodeSpec, 'id' | 'title' | 'agent'>",
+  )
+  assert.notEqual(withoutKind, projection, 'the sample Pick did not happen')
+  assertValues(projection, 'NodeChoice', ['id', 'title', 'agent', 'kind'])
+  assert.throws(() => assertValues(withoutKind, 'NodeChoice', ['id', 'title', 'agent', 'kind']))
+
+  // A state of the contract is dropped.
+  const withoutStopped = contract.replace(" | 'stopped'", '')
+  assert.notEqual(withoutStopped, contract, 'the sample state did not happen')
+  assertValues(contract, 'NodeState', ['stopped'])
+  assert.throws(() => assertValues(withoutStopped, 'NodeState', ['stopped']))
+
+  // An action of the host loses its label.
+  const withoutReconcile = workflow.replace("  reconcile: '对账',\n", '')
+  assert.notEqual(withoutReconcile, workflow, 'the sample label did not happen')
+  assertKeys(map(workflow, 'nodeActionLabels'), 'nodeActionLabels', ['reconcile'])
+  assert.throws(() =>
+    assertKeys(map(withoutReconcile, 'nodeActionLabels'), 'nodeActionLabels', ['reconcile']),
+  )
+
+  // An execution phase is dropped.
+  const withoutAccepted = contract.replace(" | 'accepted'", '')
+  assert.notEqual(withoutAccepted, contract, 'the sample phase did not happen')
+  const phases = (source) => {
+    const body = declaration(source, 'Execution')
+    assert.ok(body, 'the host type Execution is gone')
+    for (const phase of ['dispatched', 'running', 'submitted', 'accepted', 'failed', 'unknown', 'stopped']) {
+      assert.ok(
+        body.includes("'" + phase + "'"),
+        'the host no longer names the execution phase "' + phase + '"',
+      )
+    }
+  }
+  phases(contract)
+  assert.throws(() => phases(withoutAccepted))
+})
