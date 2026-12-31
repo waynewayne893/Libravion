@@ -14,7 +14,7 @@ import {
   hasEnergyEvidence,
   podStatusLabel,
   readEnergyEvidence,
-
+  type BudgetInfo,
   type PodStatus,
 } from './podView.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
@@ -139,7 +139,12 @@ export function CommandCenter({
     ? space.planets.find((planet) => planet.id === energyEntry[0])?.agent ?? null
     : null
   // The budget of the project, when the host reported one.
-  const budget = energy?.budget ?? null
+  const budgetEntry = Object.entries(nodes).find(([, node]) =>
+    Boolean((node as { budget?: BudgetInfo | null }).budget),
+  )
+  const budget = budgetEntry
+    ? ((budgetEntry[1] as { budget?: BudgetInfo | null }).budget ?? null)
+    : null
   const budgetLine = budgetSummary(budget)
   const budgetNote = budgetWarning(budget)
   const groups = groupCommandCenterItems(items)

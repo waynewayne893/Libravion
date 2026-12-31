@@ -243,6 +243,7 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
       outstanding: 1,
       unknown: 0,
       blocked: '已达并发上限',
+      stalePreview: true,
     },
     execution: {
       instanceId: 'inst-2',
