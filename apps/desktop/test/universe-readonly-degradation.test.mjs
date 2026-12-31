@@ -2,16 +2,16 @@
 //
 // The core's contract gives Track C this duty — "缺回调时降级只读" — and
 // nothing in the browser gates exercises it: the sample pages always wire
-// the host callbacks, so the degraded path has neither a screenshot nor a
-// test. This renders the cockpit without them and checks that every action
-// is disabled and says why.
+// the host callbacks, so the degraded path had neither a screenshot nor a
+// test. This renders the cockpit and the command centre without them and
+// checks that every action is disabled and says why.
 //
-// The node actions live in the panel of a selected instance; the run
-// controls live in the panel of the space itself, so the two are read
-// from two renders.
+// The node actions live in the panel of a selected instance, the run
+// controls in the panel of the space itself, and the goal submission in
+// the command centre, so the three are read from three renders.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { act, closeComponentServer, loadDesktopModule, React, TestRenderer, buttonByText } from './componentHarness.mjs'
+import { act, closeComponentServer, loadDesktopModule, React, TestRenderer, buttonByText, textOf } from './componentHarness.mjs'
 
 globalThis.window = globalThis
 globalThis.addEventListener = () => {}
@@ -27,9 +27,10 @@ globalThis.document = {
 after(closeComponentServer)
 
 const NO_HOST = '宿主没有提供这个操作的接口。'
+const NO_TARGET = '宿主没有提供提交目标的接口，这句话不会被发送，也不会派发任何任务。'
 
-function props(overrides = {}) {
-  const space = {
+function space() {
+  return {
     id: 'space-1',
     projectId: 1,
     name: '测试空间',
@@ -49,20 +50,30 @@ function props(overrides = {}) {
     updatedAt: 0,
     archived: false,
   }
+}
+
+function runtime(overrides = {}) {
+  const current = space()
   return {
-    runtime: {
-      document: {
-        version: 1,
-        spaces: [space],
-        activeSpaceId: 'space-1',
-        counters: { space: 1, planet: 1, route: 0 },
-      },
-      selectedPlanetId: 'planet-1',
-      selectedRouteId: null,
-      past: [],
-      future: [],
+    document: {
+      version: 1,
+      spaces: [current],
+      activeSpaceId: 'space-1',
+      counters: { space: 1, planet: 1, route: 0 },
     },
-    space,
+    selectedPlanetId: 'planet-1',
+    selectedRouteId: null,
+    past: [],
+    future: [],
+    ...overrides,
+  }
+}
+
+function inspectorProps(overrides = {}) {
+  const { runtime: runtimeOverrides = {}, ...rest } = overrides
+  return {
+    runtime: runtime(runtimeOverrides),
+    space: space(),
     projectId: 1,
     statuses: { 'planet-1': 'submitted' },
     routeStatuses: {},
@@ -91,23 +102,25 @@ function props(overrides = {}) {
     onSetWorkingDirectory: () => {},
     onRemovePlanet: () => {},
     onRemoveRoute: () => {},
-    ...overrides,
+    ...rest,
   }
 }
 
-async function render(overrides = {}) {
-  const { Inspector } = await loadDesktopModule('/src/universe/Inspector.tsx')
+async function render(Component, props) {
   let root
   await act(async () => {
-    root = TestRenderer.create(React.createElement(Inspector, props(overrides)))
+    root = TestRenderer.create(React.createElement(Component, props))
   })
   return root.root
 }
 
-const nothingSelected = { runtime: { selectedPlanetId: null } }
+async function renderInspector(overrides = {}) {
+  const { Inspector } = await loadDesktopModule('/src/universe/Inspector.tsx')
+  return render(Inspector, inspectorProps(overrides))
+}
 
 test('without a host callback the node actions are disabled and say why', async () => {
-  const root = await render()
+  const root = await renderInspector()
   for (const label of ['接受结果', '驳回']) {
     const button = buttonByText(root, label)
     assert.equal(button.props.disabled, true, label + ' is disabled without the host')
@@ -115,8 +128,20 @@ test('without a host callback the node actions are disabled and say why', async 
   }
 })
 
+test('without a host callback the reconciliation is not offered', async () => {
+  const root = await renderInspector({
+    statuses: { 'planet-1': 'unknown' },
+    details: {
+      'planet-1': { inputs: [], outputs: [], events: [], allowed: ['reconcile'] },
+    },
+  })
+  const button = buttonByText(root, '核实对账')
+  assert.equal(button.props.disabled, true, 'the reconciliation is disabled without the host')
+  assert.equal(button.props.title, NO_HOST, 'the reconciliation says why it is disabled')
+})
+
 test('without a host callback the run controls are disabled and say why', async () => {
-  const root = await render({ ...nothingSelected, runtime: { selectedPlanetId: null } })
+  const root = await renderInspector({ runtime: { selectedPlanetId: null } })
   for (const label of ['暂停', '停止']) {
     const button = buttonByText(root, label)
     assert.equal(button.props.disabled, true, label + ' is disabled without the host')
@@ -126,7 +151,7 @@ test('without a host callback the run controls are disabled and say why', async 
 
 test('with a host callback every action is offered again', async () => {
   const host = { onRequestAction: () => {}, onRequestControl: () => {} }
-  const withInstance = await render(host)
+  const withInstance = await renderInspector(host)
   for (const label of ['接受结果', '驳回']) {
     assert.notEqual(
       buttonByText(withInstance, label).props.disabled,
@@ -134,7 +159,7 @@ test('with a host callback every action is offered again', async () => {
       label + ' is offered when the host is there',
     )
   }
-  const withoutInstance = await render({ ...host, runtime: { selectedPlanetId: null } })
+  const withoutInstance = await renderInspector({ ...host, runtime: { selectedPlanetId: null } })
   for (const label of ['暂停', '停止']) {
     assert.notEqual(
       buttonByText(withoutInstance, label).props.disabled,
@@ -142,4 +167,38 @@ test('with a host callback every action is offered again', async () => {
       label + ' is offered when the host is there',
     )
   }
+})
+
+test('without a host callback the goal is not sent, and it says so', async () => {
+  const { CommandCenter } = await loadDesktopModule('/src/universe/CommandCenter.tsx')
+  const root = await render(CommandCenter, {
+    space: space(),
+    statuses: { 'planet-1': 'submitted' },
+    nodes: {},
+    routeStatuses: {},
+    context: null,
+  })
+  const button = buttonByText(root, '提交给宿主')
+  assert.equal(button.props.disabled, true, 'the goal cannot be sent without the host')
+  assert.equal(button.props.title, '宿主没有提供提交目标的接口，这句话不会被发送。')
+  assert.match(textOf(root), /宿主没有提供提交目标的接口/, 'the panel says the goal stays here')
+})
+
+test('with a host callback the goal may be sent', async () => {
+  const { CommandCenter } = await loadDesktopModule('/src/universe/CommandCenter.tsx')
+  const root = await render(CommandCenter, {
+    space: space(),
+    statuses: { 'planet-1': 'submitted' },
+    nodes: {},
+    routeStatuses: {},
+    context: null,
+    onProposeGoal: () => {},
+  })
+  const field = root.findAll(node => node.type === 'textarea')[0]
+  await act(async () => {
+    field.props.onChange({ target: { value: '把一份材料做成可复核的结论' } })
+  })
+  const button = buttonByText(root, '审阅本地方案')
+  assert.notEqual(button.props.disabled, true, 'the goal may be handed over when the host is there')
+  assert.doesNotMatch(textOf(root), /宿主没有提供提交目标的接口/, 'nothing says the goal is stuck')
 })
