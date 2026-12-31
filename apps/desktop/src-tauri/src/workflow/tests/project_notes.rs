@@ -159,7 +159,8 @@ fn deleted_changed_or_same_version_corruption_never_spends_a_preview_or_turn() -
         let node = task(json!([pick(&st, "input", "full")?]));
         let f = start(&st, vec![node.clone()])?;
         let p = preview(&st, &f, "task", "1")?;
-        let b = binding(&f, "task", &p)?;
+        let mut b = binding(&f, "task", &p)?;
+        b.reviewed_inputs = Some(b.digest.clone());
         match change {
             "deleted" => note(&st, 1, 2, "")?,
             "updated" => note(&st, 1, 2, "input")?,
@@ -263,7 +264,9 @@ fn last_native_check_after_preflight_requires_unchanged_inputs_and_authority() -
         let node = task(json!([pick(&st, "本项目", "full")?]));
         let f = start(&st, vec![node])?;
         let p = preview(&st, &f, "task", "1")?;
-        let ticket = reserve(&st, &binding(&f, "task", &p)?, &p, "1", REQUEST, T + 300)?;
+        let mut b = binding(&f, "task", &p)?;
+        b.reviewed_inputs = Some(b.digest.clone());
+        let ticket = reserve(&st, &b, &p, "1", REQUEST, T + 300)?;
         ticket.active(&st, T + 300)?;
         match change {
             "deleted" => note(&st,1,2,"")?,

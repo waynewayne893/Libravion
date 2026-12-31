@@ -17,11 +17,11 @@ const READ_FAILED = '工作流状态读取失败，实例状态未知。'
 const UNAVAILABLE = '宿主报告该工作流暂时不可用，实例状态未知。'
 const CONTEXT_FAILED = '共享上下文读取失败。'
 
-async function readSnapshot(projectId: number, flowId: number) {
+async function readSnapshot(projectId: number, flowId: number, list: typeof listWorkflows) {
   let note: string | null = null
   let flow = null
   try {
-    const rows = await listWorkflows(projectId)
+    const rows = await list(projectId)
     const summary = rows.find((row) => row.id === flowId)
     if (!summary) {
       note = NO_FLOW
@@ -49,7 +49,39 @@ async function readSnapshot(projectId: number, flowId: number) {
   return { flow, note, context }
 }
 
+type Snapshot = Awaited<ReturnType<typeof readSnapshot>>
+
+function view(space: Space, { flow, note, context }: Snapshot): UniverseProjection {
+  const projection = projectFlow(flow, space)
+  return {
+    mode: 'live',
+    ...(flow && { observed: {
+      id: flow.id, projectId: flow.projectId, revision: flow.revision, state: flow.state,
+      watch: flow.state === 'active' || flow.state === 'stopping' || flow.nodes.some(n => n.state === 'running'),
+    } }),
+    choices: flow?.definition.nodes.map(({ id, title, agent, kind }) => ({ id, title, agent, kind })) ?? [],
+    planets: projection.planets,
+    routes: projection.routes,
+    nodes: projection.nodes,
+    details: projection.details,
+    controls: projection.controls.filter(action => action !== 'delete'),
+    context,
+    note: note ?? (flow?.executionUnavailable ? '执行身份无法核对，已阻止新派发。请在任务与验收中核对在途请求。' :
+      flow?.publicationsUnavailable ? '项目摘录记录无法核对，暂时无法保存新摘录。' : null),
+  }
+}
+
 export function createHostWorkflowAdapter(): UniverseAdapter {
+  // A bound space and the workflow picker mount together. Share only
+  // simultaneous reads; never keep a settled list as a permission check.
+  const pending = new Map<number, ReturnType<typeof listWorkflows>>()
+  const list: typeof listWorkflows = id => {
+    const current = pending.get(id)
+    if (current) return current
+    const read = listWorkflows(id).finally(() => pending.delete(id))
+    pending.set(id, read)
+    return read
+  }
   let cached: { key: string; read: ReturnType<typeof readSnapshot> } | undefined
   return {
     async project(space: Space, projectId: number | null, refresh?: number): Promise<UniverseProjection> {
@@ -72,26 +104,35 @@ export function createHostWorkflowAdapter(): UniverseAdapter {
       // snapshot until the binding changes or the user requests a refresh.
       const key = JSON.stringify([projectId, space.id, binding.flowId, refresh])
       if (refresh === undefined || cached?.key !== key) {
-        cached = { key, read: readSnapshot(projectId, binding.flowId) }
+        cached = { key, read: readSnapshot(projectId, binding.flowId, list) }
       }
-      const { flow, context, note } = await cached.read
-      const projection = projectFlow(flow, space)
-      return {
-        mode: 'live',
-        choices: flow?.definition.nodes.map(({ id, title, agent, kind }) => ({ id, title, agent, kind })) ?? [],
-        planets: projection.planets,
-        routes: projection.routes,
-        nodes: projection.nodes,
-        details: projection.details,
-        controls: projection.controls,
-        context,
-        note,
-      }
+      return view(space, await cached.read)
+    },
+
+    async poll(space, projectId, refresh) {
+      const binding = space.workflow
+      const key = JSON.stringify([projectId, space.id, binding?.flowId, refresh])
+      if (!binding || projectId !== space.projectId || projectId !== binding.projectId || cached?.key !== key)
+        return { mode: 'live', note: NO_BINDING, planets: {}, routes: {} }
+      const previous = cached.read
+      // Share the in-flight read with any drag/zoom, not a new list or a
+      // full context fetch. A change of binding discards this cache object.
+      cached.read = previous.then(async ({ context, flow }): Promise<Snapshot> => {
+        try {
+          if (!flow) throw new Error(READ_FAILED)
+          const current = await readWorkflow(projectId, binding.flowId)
+          if (current.revision < flow.revision) throw new Error(READ_FAILED)
+          return { flow: current, note: null, context }
+        } catch (error) {
+          return { flow: null, note: problem(error, READ_FAILED), context: { entries: [], note: CONTEXT_FAILED } }
+        }
+      })
+      return view(space, await cached.read)
     },
 
     async flows(projectId: number): Promise<WorkflowSummary[]> {
       try {
-        const rows = await listWorkflows(projectId)
+        const rows = await list(projectId)
         return rows.map((row) => ({
           id: row.id,
           name: row.name,

@@ -129,10 +129,12 @@ function CanvasInner({
     (planet: Planet, status: PlanetStatus) =>
       podSummary({
         status,
-        goal: planet.goal,
-        events: details[planet.id]?.events ?? [],
+        goal: workflowNodes[planet.id]?.title ?? planet.goal,
+        // The ledger panel lists newest first. podSummary reads the last
+        // event in chronological order, so give it just the latest one.
+        events: details[planet.id]?.events.slice(0, 1) ?? [],
       }),
-    [details],
+    [details, workflowNodes],
   )
 
   // The nodes follow the space. An instance keeps its identity while the
@@ -147,7 +149,10 @@ function CanvasInner({
         const summary = summaryOf(planet, status)
         // The session the host observed is the truth: the space may still
         // remember a binding that the host does not report any more.
-        const bound = podSessionBound(planet, workflowNodes[planet.id])
+        const observed = workflowNodes[planet.id]
+        const bound = space.workflow ? !!observed?.sessionId : podSessionBound(planet, observed)
+        const model = observed?.execution?.model
+        const phase = observed?.execution?.phase
         const existing = byId.get(planet.id)
         if (existing) {
           const sameData =
@@ -156,13 +161,13 @@ function CanvasInner({
             existing.data.editable === editable &&
             existing.data.dimmed === dimmed &&
             existing.data.summary === summary &&
-            existing.data.bound === bound
+            existing.data.bound === bound && existing.data.phase === phase && existing.data.model === model
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
           if (sameData && samePlace && existing.selected === selected) return existing
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase),
             selected,
           }
         }
@@ -171,12 +176,12 @@ function CanvasInner({
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
           style: { width: POD_WIDTH, height: POD_HEIGHT },
-          data: planetNodeData(planet, status, editable, dimmed, summary, bound),
+          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase),
           selected,
         }
       })
     })
-  }, [space.planets, statuses, selectedPlanetId, editable, dimming, related, summaryOf, workflowNodes])
+  }, [space.planets, space.workflow, statuses, selectedPlanetId, editable, dimming, related, summaryOf, workflowNodes])
 
   useEffect(() => {
     setEdges((current) => {
@@ -305,6 +310,31 @@ function CanvasInner({
     })
     return () => window.cancelAnimationFrame(frame)
   }, [nodes.length, flow, reducedMotion, space.viewport])
+
+  // Keep an untouched live layout framed when a drawer opens or the
+  // window narrows. Never replace a viewport the user has moved.
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const { x, y, zoom } = space.viewport
+    if (!space.workflow || !canvas || !nodes.length || x || y || zoom !== 1 || typeof ResizeObserver === 'undefined') return
+    let width = canvas.clientWidth, height = canvas.clientHeight
+    let timer = 0
+    const observer = new ResizeObserver(() => {
+      if (canvas.clientWidth === width && canvas.clientHeight === height) return
+      width = canvas.clientWidth
+      height = canvas.clientHeight
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (!width || !height) return
+        programmaticMove.current = true
+        if (programmaticTimer.current !== null) window.clearTimeout(programmaticTimer.current)
+        programmaticTimer.current = window.setTimeout(() => { programmaticMove.current = false }, 500)
+        void flow.fitView({ padding: 0.18, maxZoom: 1.05, duration: 0 })
+      }, 100)
+    })
+    observer.observe(canvas)
+    return () => { observer.disconnect(); window.clearTimeout(timer) }
+  }, [flow, nodes.length, space.workflow, space.viewport])
 
   // A focus request centres one instance without changing the layout. The
   // instance may not be on the canvas yet, so the request waits for it.

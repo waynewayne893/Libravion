@@ -344,6 +344,12 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       recordPrompt()
       pendingPrompt = id
       const text = p.prompt?.[0]?.text ?? ''
+      if (scenario === 'review-stream') {
+        if (agent !== 'antigravity' || promptCount !== 1 || p.prompt.length !== 1 ||
+            !text.startsWith('【Libravion · 工作流任务 v1】') || !text.includes('"结果": "41"') ||
+            !text.includes('17') || !text.includes('24') || /PRIVATE|未获准转交/.test(text)) process.exit(51)
+        return finishPrompt(update, 'end_turn', ['17+24', '=41'])
+      }
       if (scenario === 'resource-stream') {
         if (agent !== 'dsh' || promptCount !== 1 || p.prompt.length !== 1 ||
             !text.startsWith('【Libravion · 项目交接 v1】') || !text.includes('MCP 声明 · docs') ||
