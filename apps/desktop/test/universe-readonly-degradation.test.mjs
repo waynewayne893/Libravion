@@ -169,6 +169,43 @@ test('with a host callback every action is offered again', async () => {
   }
 })
 
+const withSession = {
+  'planet-1': {
+    agent: 'codex',
+    id: 'node-1',
+    title: '资料取证',
+    kind: 'agent',
+    state: 'submitted',
+    detail: '',
+    sessionId: 'demo-session-1',
+  },
+}
+
+test('a session the host gave no interface for says the host gave none', async () => {
+  const root = await renderInspector({ nodes: withSession })
+  const button = buttonByText(root, '打开会话')
+  assert.equal(button.props.disabled, true, 'the session cannot be opened')
+  assert.equal(
+    button.props.title,
+    '宿主没有提供打开会话的接口。',
+    'the reason names the host, not a missing session',
+  )
+})
+
+test('a session the host cannot match says so', async () => {
+  const root = await renderInspector({ nodes: withSession, sessionAction: () => undefined })
+  const button = buttonByText(root, '打开会话')
+  assert.equal(button.props.disabled, true, 'the session cannot be opened')
+  assert.equal(button.props.title, '当前项目中没有可唯一匹配的会话。')
+})
+
+test('a session the host can open is offered', async () => {
+  const root = await renderInspector({ nodes: withSession, sessionAction: () => () => {} })
+  const button = buttonByText(root, '打开会话')
+  assert.notEqual(button.props.disabled, true, 'the session can be opened')
+  assert.equal(button.props.title, undefined)
+})
+
 test('without a host callback the goal is not sent, and it says so', async () => {
   const { CommandCenter } = await loadDesktopModule('/src/universe/CommandCenter.tsx')
   const root = await render(CommandCenter, {

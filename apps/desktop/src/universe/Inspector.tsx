@@ -336,9 +336,11 @@ export function Inspector({
               title={
                 open
                   ? undefined
-                  : session
-                    ? '当前项目中没有可唯一匹配的会话。'
-                    : '这个实例还没有连接会话。'
+                  : !session
+                    ? '这个实例还没有连接会话。'
+                    : !sessionAction
+                      ? '宿主没有提供打开会话的接口。'
+                      : '当前项目中没有可唯一匹配的会话。'
               }
               onClick={() => open && open()}
             >
