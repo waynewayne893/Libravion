@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Libravion · P1 与 P2 桌面性能对照</title>
+<style>
+@@STYLE@@
+section,details,.grid>*{min-width:0}.legend span{white-space:nowrap}
+.metrics .card{margin:0}.legend{display:flex}#gates-note{font-size:14px}h2 small{font-weight:500}
+.chart{grid-template-columns:minmax(30px,1fr) 126px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:720px){.grid{grid-template-columns:1fr}.line{align-items:baseline}}
+</style>
+</head>
+<body><main>
+<header><span>Libravion　/　Build 686　/　Track D</span><span>完整 Mac 应用　·　合成数据验证</span></header>
+<h1>P1 与 P2 桌面性能对照</h1>
+<p>两版各启动独立的空工作区和带有 100 个会话的工作区。在同一台 Mac 上交替运行八组。每组打开 128 轮对话，切换五次，再让四路会话同时接收定速和密集输出。</p>
+<nav><div id="pick" role="group" aria-label="选择主场景对照组"></div>
+<div class="legend"><span><i></i>P1 基线</span><span><i class="green"></i>P2 候选</span></div></nav>
+<div class="metrics" id="cards" aria-live="polite"></div>
+<section class="card"><h2 id="score"></h2>
+<div class="scroll"><table><thead><tr><th>主场景</th><th>门槛</th><th>P1</th><th>P2</th><th>结果</th><th>P2 达标组数</th></tr></thead><tbody id="gates"></tbody></table></div>
+<p id="gates-note">正式结论按八组中位数计算。右列始终列出 P2 八组的达标次数，便于识别偶发超标。每版每组须核验 1,360 个片段、512 轮历史及渲染摘要。切换耗时先取每组五次的中位数。</p></section>
+<div class="grid"><section class="card"><h2>启动、交互与输出</h2><div id="time"></div></section>
+<section class="card"><h2>CPU 与物理内存</h2><div id="cost"></div></section></div>
+<section class="card"><h2>独立补测　<small>不随上方组别变化，不计入六项验收</small></h2>
+<div class="scroll"><table><thead><tr><th>项目</th><th>配对数</th><th>P1</th><th>P2</th><th>相对变化</th></tr></thead><tbody id="extra"></tbody></table></div>
+<p>提前打开在工作台就绪约 300 毫秒后触发。持续空闲使用 36.2 秒窗口。先在四个视图中同时加载公式、代码和表格，再把各自的代码由 150 行追加至 300 行，逐次核验 16 个版本。三组补测仅用于观察趋势。</p></section>
+<details class="card"><summary>展开全部八组主场景原始对照值</summary>
+<div class="scroll"><table><thead><tr><th>组别</th><th>主峰 (MiB)</th><th>空闲 CPU (%)</th><th>定速 CPU (%)</th><th>首开 (ms)</th><th>查到首轮 (ms)</th></tr></thead><tbody id="raw"></tbody></table></div></details>
+<footer>
+<p>所有数值均按 P1 → P2 排列。变化率为 P2 相对 P1 的变化，负数表示减少。各行独立刻度。冷启动指新进程启动到工作台就绪，未清空系统缓存。两版均先显示最近 8 轮，以末条回复可见且经过两次动画帧回调为首屏。</p>
+<p>操作合计包括带历史启动、首开、五次切换和两种回放。主场景峰值取就绪到回放结束后稳定期间，主进程、网页内容、GPU 和网络进程同一采样点物理占用之和。每约 20 毫秒采样，短于采样间隔的尖峰可能漏计。CPU 以一个逻辑核心为 100%。</p>
+<p>主场景结束后，从同一会话查找首轮，再对四个会话来回滚动、核验全部 512 轮内容。回看阶段的峰值和耗时单独列出。使用真实 Tauri 通道和本地合成数据，全程未连接真实模型。结果仅代表当前设备与负载。</p>
+<p id="identities"></p></footer>
+</main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+const d=JSON.parse(document.getElementById('data').textContent)
+const el=id=>document.getElementById(id)
+const gates=[
+  ['openMs','长会话首屏','ms'],['switchMs','切换长会话','ms'],['peakFootprintMiB','主场景峰值','MiB'],
+  ['idleCpuPct','空闲 CPU（6.2 秒）','%'],['pacedCpuPct','四路定速 CPU','%']
+]
+const topRows=[['concurrentPeakMiB','四路输出峰值','MiB'],gates[3],['oldestMs','查到首轮','ms']]
+const time=[
+  ['emptyReadyMs','空工作区冷启动'],['loadedReadyMs','带历史冷启动'],gates[0],gates[1],['pacedMs','四路定速输出'],
+  ['burstMs','四路密集输出'],['activeMs','操作合计'],['wallMs','含等待总时长'],topRows[2],['historyCheckedMs','查找及完整核验（另测）']
+]
+const cost=[
+  ['pacedPeakMiB','定速输出峰值','MiB'],['burstPeakMiB','密集输出峰值','MiB'],['historyPeakMiB','回看峰值（另测）','MiB'],
+  gates[3],gates[4],['burstCpuMs','密集输出 CPU 时间'],['totalCpuMs','主场景 CPU 时间'],['totalCpuPct','主场景平均 CPU','%'],
+  ['findSumMs','查到首轮 CPU 时间（另测）'],['historySumMs','查找及完整核验 CPU 时间（另测）']
+]
+const fmt=(x,u)=>x.toLocaleString('zh-CN',{minimumFractionDigits:u==='%'?3:2,maximumFractionDigits:u==='%'?3:2})+' '+u
+const versions=['before','after']
+function values(i,k){return versions.map(v=>i?d.trials[i-1][v][k]:d.stats[k][v])}
+function delta(a,b){
+  const x=100*(b/a-1), flat=Math.abs(x)<.05
+  return '<span class="delta '+(flat?'neutral':x<0?'gain':'loss')+'">'+(flat?'0.0':(x<0?'−':'+')+Math.abs(x).toFixed(1))+'%</span>'
+}
+const cell=x=>'<td>'+x+'</td>'
+const row=xs=>'<tr>'+xs.map(cell).join('')+'</tr>'
+function render(i){
+  Array.from(el('pick').children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))
+  function draw([k,label,u='ms'],top=false){
+    const [a,b]=values(i,k)
+    const bar=(v,c)=>'<div class="rail"><div class="bar '+c+'" style="width:'+100*v/Math.max(a,b)+'%"></div></div><span>'+fmt(v,u)+'</span>'
+    if(top)return '<div class="card"><span>'+label+'</span><b>'+delta(a,b)+'</b><small>'+fmt(a,u)+' → '+fmt(b,u)+'</small></div>'
+    return '<div class="row"><div class="line"><span>'+label+'</span>'+delta(a,b)+'</div><div class="chart">'+bar(a,'')+bar(b,'new')+'</div></div>'
+  }
+  el('cards').innerHTML=topRows.map(x=>draw(x,true)).join('')
+  el('time').innerHTML=time.map(x=>draw(x)).join('')
+  el('cost').innerHTML=cost.map(x=>draw(x)).join('')
+  const verified=t=>versions.every(v=>t[v].verified.chunks===1360 && t[v].verified.turns===512)
+  const count=d.trials.filter(verified).length
+  const intact=i?verified(d.trials[i-1]):count===d.nPairs
+  let score=Number(intact)
+  el('gates').innerHTML=gates.map(([k,label,u])=>{
+    const [a,b]=values(i,k),limit=d.limits[k],passed=b<=limit
+    score+=Number(passed)
+    const count=d.trials.filter(t=>t.after[k]<=limit).length
+    const verdict=passed?'<span class="gain">达标</span>':'<span class="loss">未达标</span>'
+    return row([label,'≤ '+limit+' '+u,fmt(a,u),fmt(b,u),verdict,count+' / '+d.nPairs])
+  }).join('')+row(['丢失或串线',0,...versions.map(()=>intact?'未检出':'待核验'),
+    intact?'<span class="gain">达标</span>':'待核验',count+' / '+d.nPairs])
+  el('score').textContent=(i?'第 '+i+' 组':'八组中位数')+'　'+score+' / 6 达标'
+}
+for(let i=0;i<=d.nPairs;i++){
+  const button=document.createElement('button')
+  button.textContent=i?String(i):'八组中位数'
+  button.setAttribute('aria-label',i?'第 '+i+' 组':'八组中位数')
+  button.onclick=()=>render(i)
+  el('pick').appendChild(button)
+}
+el('extra').innerHTML=[
+  ['提前打开长会话',8,d.early.openMs,'ms'],['持续空闲 CPU',d.idle.pairs,d.idle.medians,'%'],
+  ['四路富文本首次出现',d.rich.pairs,d.rich.stats.plainMs,'ms'],
+  ['四路公式与高亮就绪',d.rich.pairs,d.rich.stats.styledMs,'ms'],
+  ['四路长代码逐次显示',d.rich.pairs,d.rich.stats.codeMs,'ms'],
+  ['四路长代码峰值',d.rich.pairs,d.rich.stats.codePeakMiB,'MiB']
+].map(([label,n,{before:a,after:b},u])=>row([label,n,fmt(a,u),fmt(b,u),delta(a,b)])).join('')
+el('raw').innerHTML=d.trials.map(t=>row([t.pair,...['peakFootprintMiB','idleCpuPct','pacedCpuPct','openMs','oldestMs']
+  .map(k=>values(t.pair,k).map(v=>v.toFixed(k.endsWith('Pct')?3:2)).join(' → '))])).join('')
+el('identities').textContent='P1 基线 '+d.ids.beforeSource.slice(0,12)+'　P2 候选 '+d.ids.afterSource.slice(0,12)
+render(0)
+</script>
+</body>
+</html>

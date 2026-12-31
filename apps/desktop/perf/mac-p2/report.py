@@ -1,0 +1,81 @@
+"""Cross-check the isolated app pairs, then generate a local-only interactive comparison."""
+import json
+from pathlib import Path
+from statistics import median
+import sys
+
+import detail
+import idle
+import rich
+from pair import HERE, HARNESS, verify_pair, verify
+from summary import VERSIONS, ROLES, MIB
+
+
+def gates(folder, version, n, digests):
+    raw = json.loads((folder/"captures"/f"{version}-{n}.json").read_text())["loaded"]
+    ev = {e["stage"]:e for e in raw["events"]}
+    def cpu(key):
+        (a, s), (b, t) = [raw["samples"][ev[key+x]["idx"]] for x in ("Begin","End")]
+        return 100*sum(t[r][0]-s[r][0] for r in ROLES)/(b-a)
+    span = raw["samples"][ev["ready"]["idx"]:ev["measured"]["idx"]+1]
+    counts = {key: [lane["chunks"] for lane in ev[key+"End"]["lanes"]] for key in ("paced", "burst")}
+    turns = [s["turns"] for s in ev["historyCheck"]["stats"]]
+    assert counts == {"paced": [100]*4, "burst": [240]*4} and turns == [128]*4
+    assert {p: ev[p+"Check"]["digest"] for p in ("paced","burst","history")} == digests
+    verified = dict(chunks=sum(map(sum,counts.values())), turns=sum(turns))
+    return dict(openMs=ev["openEnd"]["frameMs"],
+                switchMs=median(t["frameMs"] for t in ev["switchEnd"]["turns"]),
+                peakFootprintMiB=max(sum(p[r][2] for r in ROLES)/MIB for _,p in span),
+                idleCpuPct=cpu("idle"), pacedCpuPct=cpu("paced")), verified
+
+
+def validate(folder, candidate):
+    def read(name):
+        return json.loads((folder/(name+"-mac-686.json")).read_text())
+    verify_pair(folder, candidate)
+    report = read("p2")
+    phases = read("phases")
+    assert phases == detail.calculate(folder) and phases["ids"] == report["ids"]
+    assert not (phases["stats"].keys() & report["stats"].keys())
+    report["stats"].update(phases["stats"])
+    for row, extra in zip(report["trials"], phases["trials"]):
+        assert row["pair"] == extra["pair"]
+        for v in VERSIONS:
+            row[v].update(extra[v])
+            # Use full-precision values for the thresholds, including borderline observations.
+            exact, verified = gates(folder, v, row["pair"], report["ids"]["html"])
+            for k, x in exact.items():
+                assert abs(x-row[v][k]) < .00006
+            row[v].update(exact)
+            row[v]["verified"] = verified
+    report["limits"] = verify.LIMIT
+    for k in verify.LIMIT:
+        for v in VERSIONS:
+            report["stats"][k][v] = median(t[v][k] for t in report["trials"])
+    report["early"] = read("early")["stats"]
+    for kind, calculate in (("idle",idle.summarize), ("rich",rich.summarize)):
+        extra = read(kind)
+        assert extra == calculate(folder, 3)
+        for t in extra["trials"]:
+            assert t["source"] == report["ids"][t["version"]+"Source"]
+        report[kind] = extra
+    return report
+
+
+def render(report):
+    data = json.dumps(report, separators=(",",":"), allow_nan=False).replace("<","\\u003c")
+    style = (HARNESS/"view.html.in").read_text().split("<style>")[1].split("</style>")[0]
+    return (HERE/"view.html.in").read_text().replace("@@STYLE@@",style).replace("@@DATA@@",data)
+
+
+if __name__ == "__main__":
+    root = Path(sys.argv[1]).resolve()
+    report = validate(root, sys.argv[2])
+    output = root/"Mac-P2-686.html"
+    body = render(report)
+    if output.exists():
+        assert output.read_text() == body
+    else:
+        with output.open("x") as f:
+            f.write(body)
+    print("Derived metrics, code identity, early, sustained idle, rich text and HTML verified.")

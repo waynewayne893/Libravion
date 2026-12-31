@@ -5,6 +5,9 @@ import json
 import subprocess
 import sys
 
+if not __debug__:
+    raise RuntimeError("Run Python without -O: the P1 and P2 checks require assertions.")
+
 HERE = Path(__file__).resolve().parent
 HARNESS = HERE.parent / "mac-p1"
 sys.path.insert(0, str(HARNESS))
