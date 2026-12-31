@@ -159,6 +159,9 @@ impl Service {
         let (n, version) = target(&self.current_version, &pointer, previous)?;
         let dir = root.join(&pointer);
         directory(&dir)?;
+        if field(&dir.join("version"))? != version {
+            return Err("包版本与本机 Personal 系列不匹配。".into());
+        }
         let commit = field(&dir.join("commit"))?;
         let digest = field(&dir.join("sha256"))?;
         let sig = field(&dir.join("Libravion.app.tar.gz.sig"))?;
@@ -275,6 +278,24 @@ mod tests {
         ] {
             assert!(!valid(&Version::parse(v).unwrap()));
         }
+    }
+
+    #[test]
+    fn builds_do_not_participate_in_the_public_feed() {
+        let v = Version::parse(&label(671)).unwrap();
+        assert!(!version_allowed_for_channel(&v, Channel::Stable));
+        assert!(!version_allowed_for_channel(&v, Channel::Preview));
+        assert_eq!(Channel::parse("personal").is_ok(), personal_build());
+        let release = GithubRelease {
+            tag_name: format!("v{v}"),
+            draft: false,
+            prerelease: true,
+            assets: vec![],
+            published_at: None,
+            html_url: None,
+            body: None,
+        };
+        assert_eq!(release_channel(&release), None);
     }
 
     #[test]

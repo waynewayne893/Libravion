@@ -20,7 +20,8 @@ def require(condition, message):
 def publish(source, inbox, pin, retain):
     require(inbox.is_absolute() and inbox == inbox.resolve() and inbox.parent.is_dir(), "Use a canonical inbox")
     key = os.environ.get("LIBRAVION_PERSONAL_PUBKEY", "").strip()
-    require(key and hashlib.sha256(key.encode("ascii")).hexdigest() == pin, "Wrong Personal public key")
+    require(key and pin != "30f25f24992516dcdd8e6ba9f488820b811a9a9467bd91263547f41ccd59bd90"
+            and hashlib.sha256(key.encode("ascii")).hexdigest() == pin, "Wrong Personal public key")
     inbox.mkdir(mode=0o700, exist_ok=True)
     require(inbox.stat().st_uid == os.getuid() and not inbox.stat().st_mode & 0o022, "Unsafe inbox")
     with tempfile.TemporaryDirectory(dir=inbox, prefix=".incoming-") as temp:
@@ -45,6 +46,7 @@ def publish(source, inbox, pin, retain):
                         SCRIPTS / "verify-mac-bundle/Cargo.toml", "--", archive], env=env, check=True)
         destination = inbox / number
         require(not os.path.lexists(destination), "Build already staged. Refusing to replace it.")
+        digest = value("sha256")
         work.rename(destination)
         if not retain:
             with tempfile.NamedTemporaryFile(mode="w", dir=inbox, delete=False) as pointer:
@@ -52,11 +54,7 @@ def publish(source, inbox, pin, retain):
                 pointer.flush()
                 os.fsync(pointer.fileno())
             os.replace(pointer.name, inbox / "latest")
-        print(version, value_from(destination, "sha256"), "retained" if retain else "ready")
-
-
-def value_from(directory, name):
-    return (directory / name).read_text(encoding="ascii").strip()
+        print(version, digest, "retained" if retain else "ready")
 
 
 if __name__ == "__main__":

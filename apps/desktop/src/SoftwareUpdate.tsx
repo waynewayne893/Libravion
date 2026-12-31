@@ -335,6 +335,8 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
             {busy === 'checking' ? '正在检查…' : '检查更新'}
           </button>
         </div>
+        {personal && <small>将签名包投递至本机后，点击「检查更新」。</small>}
+        {personal && <small>请将签名包投递到本机后点击「检查更新」。</small>}
         {!signedReady && status && (
           <div className="software-update-banner is-warning" role="status">{macHost
             ? '此本机版本未配置受信任的更新来源，检查和安装已停用。更新时请先核对新安装映像的来源与校验值。'
@@ -406,7 +408,8 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
       {status?.warning && (
         <div className="software-update-banner is-warning" role="status">{status.warning}</div>
       )}
-      {!signedReady && status && (
+      {personal && <small>请将签名包投递到本机后点击「检查更新」。</small>}
+        {!signedReady && status && (
         <div className="software-update-banner is-warning" role="alert">
           此构建未配置更新签名公钥，已停用下载与安装。请使用带正式公钥的已签名发布版本。
         </div>

@@ -991,7 +991,9 @@ impl Service {
             .filter(|v| !pending_restart && current_version_recorded == Some(true)
                 && v != &self.current_label && Version::parse(v).is_ok());
         #[cfg(target_os = "macos")]
-        let target = target.filter(|v| !personal_build() || Version::parse(v).is_ok_and(|v| personal::valid(&v)));
+        let target = target.filter(|v| Version::parse(v).is_ok_and(|v| {
+            personal::valid(&v) == personal_build()
+        }));
         StatusView {
             schema_version: STATE_SCHEMA,
             current_version: self.current_label.clone(),
