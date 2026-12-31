@@ -9,6 +9,10 @@ use std::sync::Arc;
 #[path = "mac_antigravity_tests.rs"]
 mod mac_antigravity_tests;
 
+#[cfg(target_os = "macos")]
+#[path = "mac_onboarding_checks.rs"]
+mod mac_onboarding_checks;
+
 #[path = "book_tests.rs"]
 mod book_tests;
 
@@ -183,18 +187,20 @@ fn dsh_preview_dynamic_config_streams_and_persists_public_text_only() {
     let config = &s["sessions"][0]["config"];
     assert_eq!(config["modelConfigId"], "model");
     assert_eq!(config["effortConfigId"], "reasoning_effort");
-    assert_eq!(config["models"].as_array().unwrap().len(), 4);
-    let alt_model = config["models"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["value"] != config["currentModel"])
-        .unwrap()["value"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    let s = ok(&h, json!({"op":"select","agent":"dsh","id":id,"key":"model","value":alt_model}));
-    assert_eq!(s["sessions"][0]["model"], alt_model);
+    assert_eq!(config["models"].as_array().unwrap().len(), 1);
+    assert_eq!(config["models"][0]["name"], "DeepSeek-V4.1-Flash");
+    assert_eq!(config["models"][0]["group"], "deepseek-account");
+    assert_eq!(s["sessions"][0]["flashSelected"], true);
+    // The full vendor fixture includes API and Pro models. Neither can be
+    // supplied through a forged selection, even if the UI omits them.
+    for alternative in [r#"["deepseek-official","deepseek-flash"]"#,
+                        r#"["deepseek-account","deepseek-v4-pro"]"#] {
+        let bad = parse(json!({"op":"select","agent":"dsh","id":id,"key":"model","value":alternative}));
+        assert_eq!(h.handle(bad, |_| {}).unwrap_err(), crate::provider_driver::dsh_catalog::UNAVAILABLE);
+    }
+    let same = ok(&h, json!({"op":"status"}));
+    assert_eq!(same["sessions"][0]["model"], config["currentModel"]);
+    assert_eq!(same["agents"]["dsh"]["next"], s["agents"]["dsh"]["next"]);
     let current_effort = s["sessions"][0]["config"]["currentEffort"].as_str().unwrap().to_string();
     let alt_effort = s["sessions"][0]["config"]["efforts"]
         .as_array()
@@ -722,6 +728,53 @@ fn pending_recovery_cannot_override_disconnect_or_shutdown() {
         assert_eq!(s["agents"]["dsh"]["connected"], false);
         assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
     }
+}
+
+// One host, fresh synthetic ACP peer per cycle. Never discover a real client.
+fn exercise_native_connections(minimum: Duration) {
+    let root = temp_root("连接 循环");
+    let h = host_at(&root, "normal");
+    let started = std::time::Instant::now();
+    let mut cycles = 0;
+    let mut losses = 0;
+    while cycles < 20 || started.elapsed() < minimum {
+        let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
+        assert_eq!(s["agents"]["dsh"]["connected"], true);
+        let runtime = s["agents"]["dsh"]["runtime"].as_str().unwrap();
+        let idle = minimum.saturating_sub(started.elapsed()).min(Duration::from_secs(15));
+        std::thread::sleep(idle);
+        let state = ok(&h, json!({"op":"status"}));
+        assert_eq!(state["agents"]["dsh"]["connected"], true);
+        assert_eq!(state["agents"]["dsh"]["runtime"], runtime);
+        cycles += 1;
+        if cycles % 5 == 0 {
+            h.inner.lock().unwrap().connections["dsh"].job.terminate().unwrap();
+            wait_until_disconnected(&h, "dsh");
+            let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
+            assert_eq!(s["agents"]["dsh"]["connected"], true);
+            assert_ne!(s["agents"]["dsh"]["runtime"], runtime);
+            losses += 1;
+        }
+        ok(&h, json!({"op":"disconnect","agent":"dsh"}));
+        let s = wait_until_disconnected(&h, "dsh");
+        assert_eq!(s["agents"]["dsh"]["connected"], false);
+        assert!(h.inner.lock().unwrap().connections.is_empty());
+        println!("elapsed={:?} cycles={cycles} recovered={losses}", started.elapsed());
+    }
+    drop(h);
+    assert!(root.canonicalize().unwrap().starts_with(std::env::temp_dir().canonicalize().unwrap()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn native_onboarding_twenty_cycles() {
+    exercise_native_connections(Duration::ZERO);
+}
+
+#[test]
+#[ignore = "explicit isolated 30-minute synthetic stability run"]
+fn native_onboarding_soak() {
+    exercise_native_connections(Duration::from_secs(1800));
 }
 
 #[test]
@@ -1861,8 +1914,14 @@ fn dsh_model_change_can_refresh_effort_and_restore_native_default_without_prompt
     let initial = ok(&h, json!({"op":"new","agent":"dsh"}));
     let session = &initial["sessions"][0];
     let config = &session["config"];
+    assert_eq!(session["flashSelected"], false);
+    assert!(config["currentModel"].is_null());
+    let refused = h.handle_ipc(parse_for(&h, json!({"op":"send","agent":"dsh","id":session["id"],
+        "request":initial["agents"]["dsh"]["next"],"text":"not dispatched"})), |_| {}).unwrap();
+    assert_eq!(refused["reason"], crate::provider_driver::dsh_catalog::UNAVAILABLE);
+    assert_eq!(refused["notSent"]["id"], session["id"]);
     let alternative = config["models"].as_array().unwrap().iter()
-        .find(|m| m["group"]=="deepseek-account" && m["value"]!=config["currentModel"]).unwrap();
+        .find(|m| m["group"]=="deepseek-account" && m["name"]=="DeepSeek-V4.1-Flash").unwrap();
     let selected = ok(&h, json!({"op":"select","agent":"dsh","id":session["id"],"key":"model","value":alternative["value"]}));
     assert_eq!(selected["sessions"][0]["effort"], "high");
     let reset = ok(&h, json!({"op":"select","agent":"dsh","id":session["id"],"key":"reasoning_effort","value":""}));

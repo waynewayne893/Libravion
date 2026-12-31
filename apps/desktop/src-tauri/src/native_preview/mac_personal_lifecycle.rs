@@ -304,6 +304,10 @@ impl Host {
         view["authorized"] = json!(authorized);
         if let Some(grant) = opt.filter(|_| authorized) {
             view["profile"] = json!(grant.mode);
+            // Only disclose the public release label, never a path or digest.
+            if let Some(version) = mac_personal_acp::pinned_release(agent, &grant.pinned_fingerprint) {
+                view["approvedVersion"] = json!(version);
+            }
         }
         if let Some(reason) = failure {
             view["failure"] = json!(reason);

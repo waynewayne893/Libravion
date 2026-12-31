@@ -49,7 +49,8 @@
     await checkStatus('before', waiting || fast ? 'settled' : 'owned', true)
     expect('unchanged', !privateUi.test(seen()) && card.scrollWidth <= card.clientWidth+1)
     await click('release', () => button(waiting || fast ? '确认断开' : '断开并核对',card))
-    await until('released', () => !button('刷新连接状态',card) && seen().includes(waiting || fast ? '连接失败' : '对话未启用'))
+    await until('released', () => !button('刷新连接状态',card) &&
+      card.querySelector('.agent-account-state')?.textContent === (waiting || fast ? '连接失败' : '暂不可用'))
     await checkStatus('after', waiting || fast ? 'failed' : 'absent', false)
     expect('noretry', !seen().includes('RAW_SHOULD') && !button('连接运行时',card))
     return 'OK-' + innerWidth + '-runtime-and-update-status' + (fast ? '-group-exited-confirmation-required' : waiting ? '-synthetic-handshake-fail-kept-group-early-refused-late-confirm' : '-synthetic-live-peer-no-consent-stop')

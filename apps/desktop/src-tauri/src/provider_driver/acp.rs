@@ -131,8 +131,18 @@ impl ProviderDriver for WindowsDsh {
             dsh_live::Request::Status {} | dsh_live::Request::Cancel { .. }
         );
         run(app, admitted, events, move |app, stream| {
-            app.state::<dsh_live::Host>()
-                .handle(command, |event| stream.emit(event))
+            let host = app.state::<dsh_live::Host>();
+            let target = match &command {
+                dsh_live::Request::Send { id, .. } => Some((id, None)),
+                dsh_live::Request::Select { id, key, value } => Some((id, Some((key.as_str(), value.as_str())))),
+                _ => None,
+            };
+            if let Some((id, change)) = target {
+                let status = host.handle(dsh_live::Request::Status {}, |_| {})?;
+                dsh_catalog::check_legacy(&status, id, change)?;
+            }
+            host.handle(command, |event| stream.emit(event))
+                .map(|view| dsh_catalog::project(view, true))
         })
         .await
     }

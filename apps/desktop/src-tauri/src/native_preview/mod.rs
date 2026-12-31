@@ -3318,6 +3318,11 @@ impl Host {
             if !conn.open.contains(&sid) {
                 return Err("会话尚未打开，请先新建或恢复会话".into());
             }
+            if agent == PreviewAgent::Dsh {
+                let catalog = conn.client.session(&sid).and_then(|b| b.config.as_ref())
+                    .ok_or(crate::provider_driver::dsh_catalog::UNAVAILABLE)?;
+                crate::provider_driver::dsh_catalog::check_change(catalog, key, value)?;
+            }
             conn.client.set_config_option_for_preview_filtered_raw(
                 &sid,
                 key,
@@ -3704,6 +3709,15 @@ impl Host {
                 && binding.selected_effort == selection.effort)
         {
             return Err("模型或思考强度已变化，消息未发出。请核对后再发送。".into());
+        }
+        if agent == PreviewAgent::Dsh {
+            let session = &inner.book.sessions[index];
+            let catalog = session.native_session_id.as_deref()
+                .and_then(|sid| inner.connections.get(&key)?.client.session(sid))
+                .and_then(|binding| binding.config.as_ref());
+            if !catalog.is_some_and(|c| crate::provider_driver::dsh_catalog::selected(c, &selection.model)) {
+                return Err(crate::provider_driver::dsh_catalog::UNAVAILABLE.into());
+            }
         }
         if agent == PreviewAgent::MiniMaxCode {
             // Mac personal runtime is rejected above until its native subscription proof exists.
@@ -4313,7 +4327,7 @@ impl Host {
             if store_error.is_some() { view["lifecycleBlocked"] = json!(true); }
             view
         }).collect();
-        json!({
+        crate::provider_driver::dsh_catalog::project(json!({
             "schema": PREVIEW_SCHEMA,
             "mode": "persistent-preview",
             "autoStartDone": inner.auto_start_done,
@@ -4329,7 +4343,7 @@ impl Host {
             "storeError": store_error,
             "agents": agents,
             "sessions": sessions,
-        })
+        }), false)
     }
 
     fn agent_view(&self, inner: &Inner, agent: PreviewAgent, install: Value) -> Value {

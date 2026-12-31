@@ -619,3 +619,19 @@ test('real Desktop callback awaits both host phases, handles refusal and skips a
   assert.equal(button().props.disabled, false)
   assert.doesNotMatch(textOf(root()), /未能确认新连接|无法确认原连接已断开/)
 })
+
+test('account refresh leaves open sessions intact and does not follow a changed Mac approval', async () => {
+  const grant = { phase: 'connected', authorized: true, profile: 'isolated', approvedVersion: '0.9.2' }
+  const initial = connectionSnapshot(true, { macLifecycle: grant })
+  const opened = { ...initial, sessions: [{ id: 'open-1', agent: mini, open: true, locked: false, history: [] }] }
+  const operations = []
+  assert.equal(await reconnectMini(opened, op => operations.push(op)), 'busy')
+  assert.deepEqual(operations, [])
+  for (const change of [{ profile: 'personal' }, { approvedVersion: '0.9.3' }, { authorized: false }, { phase: 'unknown' }]) {
+    const result = await reconnectMini(initial, async op => {
+      assert.equal(op.op, 'disconnect')
+      return connectionSnapshot(false, { macLifecycle: { ...grant, phase: 'idle', ...change } })
+    })
+    assert.equal(result, 'disconnectUnknown')
+  }
+})
