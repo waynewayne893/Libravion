@@ -1,0 +1,731 @@
+{
+  "pairs": 8,
+  "trials": [
+    {
+      "version": "before",
+      "pair": 1,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "previousMs": 48.5,
+      "homeMs": 42.5,
+      "endMs": 32.5,
+      "repeatMs": 33.0,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 52,
+          "index": 0,
+          "previousMs": 31,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 33,
+          "index": 1,
+          "previousMs": 49,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 52,
+          "index": 2,
+          "previousMs": 48,
+          "repeatMs": 35
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 35,
+          "homeMs": 33,
+          "index": 3,
+          "previousMs": 49,
+          "repeatMs": 32
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "pair": 2,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "previousMs": 49.5,
+      "homeMs": 40.5,
+      "endMs": 34.0,
+      "repeatMs": 33.0,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 35,
+          "homeMs": 48,
+          "index": 0,
+          "previousMs": 43,
+          "repeatMs": 32
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 33,
+          "index": 1,
+          "previousMs": 49,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 35,
+          "homeMs": 48,
+          "index": 2,
+          "previousMs": 50,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 33,
+          "index": 3,
+          "previousMs": 50,
+          "repeatMs": 33
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "pair": 3,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "previousMs": 50.5,
+      "homeMs": 41.5,
+      "endMs": 33.0,
+      "repeatMs": 32.5,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 53,
+          "index": 0,
+          "previousMs": 33,
+          "repeatMs": 32
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 50,
+          "index": 1,
+          "previousMs": 51,
+          "repeatMs": 32
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 36,
+          "homeMs": 31,
+          "index": 2,
+          "previousMs": 51,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 33,
+          "index": 3,
+          "previousMs": 50,
+          "repeatMs": 33
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "pair": 4,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "previousMs": 51.5,
+      "homeMs": 48.5,
+      "endMs": 33.5,
+      "repeatMs": 33.0,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 49,
+          "index": 0,
+          "previousMs": 43,
+          "repeatMs": 37
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 35,
+          "homeMs": 34,
+          "index": 1,
+          "previousMs": 51,
+          "repeatMs": 30
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 49,
+          "index": 2,
+          "previousMs": 53,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 35,
+          "homeMs": 48,
+          "index": 3,
+          "previousMs": 52,
+          "repeatMs": 33
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "pair": 5,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "previousMs": 48.5,
+      "homeMs": 50.0,
+      "endMs": 33.0,
+      "repeatMs": 32.5,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 52,
+          "index": 0,
+          "previousMs": 32,
+          "repeatMs": 32
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 35,
+          "index": 1,
+          "previousMs": 48,
+          "repeatMs": 32
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 35,
+          "homeMs": 49,
+          "index": 2,
+          "previousMs": 50,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 51,
+          "index": 3,
+          "previousMs": 49,
+          "repeatMs": 34
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "pair": 6,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "previousMs": 49.0,
+      "homeMs": 42.0,
+      "endMs": 33.5,
+      "repeatMs": 33.5,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 50,
+          "index": 0,
+          "previousMs": 41,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 35,
+          "index": 1,
+          "previousMs": 50,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 34,
+          "index": 2,
+          "previousMs": 48,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 36,
+          "homeMs": 49,
+          "index": 3,
+          "previousMs": 50,
+          "repeatMs": 31
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "pair": 7,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "previousMs": 47.0,
+      "homeMs": 50.0,
+      "endMs": 32.5,
+      "repeatMs": 34.0,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 48,
+          "index": 0,
+          "previousMs": 43,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 52,
+          "index": 1,
+          "previousMs": 49,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 33,
+          "index": 2,
+          "previousMs": 48,
+          "repeatMs": 36
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 52,
+          "index": 3,
+          "previousMs": 46,
+          "repeatMs": 34
+        }
+      ]
+    },
+    {
+      "version": "before",
+      "pair": 8,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "previousMs": 49.0,
+      "homeMs": 34.5,
+      "endMs": 32.5,
+      "repeatMs": 33.5,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 50,
+          "index": 0,
+          "previousMs": 33,
+          "repeatMs": 32
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 33,
+          "index": 1,
+          "previousMs": 49,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 34,
+          "index": 2,
+          "previousMs": 49,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 31,
+          "homeMs": 35,
+          "index": 3,
+          "previousMs": 50,
+          "repeatMs": 35
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "pair": 1,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "previousMs": 49.5,
+      "homeMs": 32.5,
+      "endMs": 34.0,
+      "repeatMs": 32.0,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 32,
+          "index": 0,
+          "previousMs": 46,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 35,
+          "homeMs": 32,
+          "index": 1,
+          "previousMs": 50,
+          "repeatMs": 31
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 33,
+          "index": 2,
+          "previousMs": 50,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 34,
+          "index": 3,
+          "previousMs": 49,
+          "repeatMs": 31
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "pair": 2,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "previousMs": 50.0,
+      "homeMs": 32.5,
+      "endMs": 34.0,
+      "repeatMs": 33.5,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 33,
+          "index": 0,
+          "previousMs": 43,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 32,
+          "index": 1,
+          "previousMs": 51,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 34,
+          "index": 2,
+          "previousMs": 49,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 35,
+          "homeMs": 30,
+          "index": 3,
+          "previousMs": 53,
+          "repeatMs": 33
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "pair": 3,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "previousMs": 50.0,
+      "homeMs": 33.0,
+      "endMs": 34.0,
+      "repeatMs": 33.5,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 33,
+          "index": 0,
+          "previousMs": 34,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 33,
+          "index": 1,
+          "previousMs": 51,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 31,
+          "index": 2,
+          "previousMs": 51,
+          "repeatMs": 36
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 34,
+          "index": 3,
+          "previousMs": 49,
+          "repeatMs": 32
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "pair": 4,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "previousMs": 50.0,
+      "homeMs": 33.0,
+      "endMs": 33.5,
+      "repeatMs": 32.0,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 35,
+          "homeMs": 33,
+          "index": 0,
+          "previousMs": 36,
+          "repeatMs": 32
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 36,
+          "index": 1,
+          "previousMs": 50,
+          "repeatMs": 32
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 32,
+          "index": 2,
+          "previousMs": 50,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 33,
+          "index": 3,
+          "previousMs": 51,
+          "repeatMs": 32
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "pair": 5,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "previousMs": 48.5,
+      "homeMs": 35.0,
+      "endMs": 32.0,
+      "repeatMs": 33.0,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 34,
+          "index": 0,
+          "previousMs": 44,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 30,
+          "homeMs": 36,
+          "index": 1,
+          "previousMs": 48,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 35,
+          "homeMs": 33,
+          "index": 2,
+          "previousMs": 50,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 31,
+          "homeMs": 36,
+          "index": 3,
+          "previousMs": 49,
+          "repeatMs": 33
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "pair": 6,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "previousMs": 49.5,
+      "homeMs": 32.5,
+      "endMs": 33.5,
+      "repeatMs": 32.5,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 34,
+          "index": 0,
+          "previousMs": 43,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 33,
+          "index": 1,
+          "previousMs": 50,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 32,
+          "index": 2,
+          "previousMs": 49,
+          "repeatMs": 32
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 32,
+          "index": 3,
+          "previousMs": 52,
+          "repeatMs": 32
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "pair": 7,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "previousMs": 48.5,
+      "homeMs": 33.0,
+      "endMs": 33.5,
+      "repeatMs": 34.0,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 32,
+          "index": 0,
+          "previousMs": 39,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 32,
+          "index": 1,
+          "previousMs": 50,
+          "repeatMs": 32
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 32,
+          "homeMs": 34,
+          "index": 2,
+          "previousMs": 49,
+          "repeatMs": 34
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 34,
+          "index": 3,
+          "previousMs": 48,
+          "repeatMs": 35
+        }
+      ]
+    },
+    {
+      "version": "after",
+      "pair": 8,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "previousMs": 50.5,
+      "homeMs": 32.5,
+      "endMs": 33.5,
+      "repeatMs": 34.0,
+      "maxDriftPx": 0.625,
+      "turns": [
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 32,
+          "index": 0,
+          "previousMs": 33,
+          "repeatMs": 35
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 33,
+          "index": 1,
+          "previousMs": 51,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 34,
+          "homeMs": 31,
+          "index": 2,
+          "previousMs": 52,
+          "repeatMs": 33
+        },
+        {
+          "anchorDriftPx": 0.625,
+          "endMs": 33,
+          "homeMs": 33,
+          "index": 3,
+          "previousMs": 50,
+          "repeatMs": 35
+        }
+      ]
+    }
+  ],
+  "stats": {
+    "previousMs": {
+      "before": 49.0,
+      "after": 49.75
+    },
+    "homeMs": {
+      "before": 42.25,
+      "after": 32.75
+    },
+    "endMs": {
+      "before": 33.0,
+      "after": 33.5
+    },
+    "repeatMs": {
+      "before": 33.0,
+      "after": 33.25
+    }
+  },
+  "maxDriftPx": {
+    "before": 0.625,
+    "after": 0.625
+  }
+}

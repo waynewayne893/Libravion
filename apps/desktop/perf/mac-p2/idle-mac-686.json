@@ -1,0 +1,100 @@
+{
+  "windowMs": 36200,
+  "pairs": 3,
+  "trials": [
+    {
+      "version": "before",
+      "pair": 1,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "elapsedMs": 36202.789,
+      "cpuMs": {
+        "app": 149.872,
+        "web": 140.327,
+        "gpu": 3.206,
+        "net": 1.234
+      },
+      "idleCpuPct": 0.81386,
+      "reads": 12,
+      "pollMedianMs": 9.0
+    },
+    {
+      "version": "before",
+      "pair": 2,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "elapsedMs": 36203.317,
+      "cpuMs": {
+        "app": 137.556,
+        "web": 112.49,
+        "gpu": 3.185,
+        "net": 2.036
+      },
+      "idleCpuPct": 0.70509,
+      "reads": 12,
+      "pollMedianMs": 8.0
+    },
+    {
+      "version": "before",
+      "pair": 3,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "elapsedMs": 36202.14,
+      "cpuMs": {
+        "app": 154.481,
+        "web": 129.843,
+        "gpu": 3.123,
+        "net": 1.199
+      },
+      "idleCpuPct": 0.79732,
+      "reads": 12,
+      "pollMedianMs": 9.0
+    },
+    {
+      "version": "after",
+      "pair": 1,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "elapsedMs": 36202.403,
+      "cpuMs": {
+        "app": 154.158,
+        "web": 113.358,
+        "gpu": 3.779,
+        "net": 3.361
+      },
+      "idleCpuPct": 0.75867,
+      "reads": 12,
+      "pollMedianMs": 9.0
+    },
+    {
+      "version": "after",
+      "pair": 2,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "elapsedMs": 36202.751,
+      "cpuMs": {
+        "app": 146.511,
+        "web": 103.068,
+        "gpu": 3.985,
+        "net": 2.127
+      },
+      "idleCpuPct": 0.70628,
+      "reads": 12,
+      "pollMedianMs": 8.5
+    },
+    {
+      "version": "after",
+      "pair": 3,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "elapsedMs": 36204.509,
+      "cpuMs": {
+        "app": 152.672,
+        "web": 108.787,
+        "gpu": 3.727,
+        "net": 2.935
+      },
+      "idleCpuPct": 0.74057,
+      "reads": 12,
+      "pollMedianMs": 9.0
+    }
+  ],
+  "medians": {
+    "before": 0.79732,
+    "after": 0.74057
+  }
+}
