@@ -67,9 +67,9 @@ export function BudgetPanel({ projectId, snapshot, onChange, disabled }: {
   return <div className="wf-stack">
     {!open && snapshot && <Usage value={snapshot} />}
     <div className="lr-toolbar">
-      <button type="button" aria-expanded={open} disabled={blocked}
+      <button tabIndex={0} type="button" aria-expanded={open} disabled={blocked}
         onClick={() => open ? setOpen(false) : readOrApply()}>{open ? '收起项目预算' : '项目工作流预算'}</button>
-      {open && <button type="button" disabled={blocked} onClick={() => readOrApply()}>刷新预算</button>}
+      {open && <button tabIndex={0} type="button" disabled={blocked} onClick={() => readOrApply()}>刷新预算</button>}
     </div>
     {open && <section className="wf-note wf-stack" aria-label="项目预算设置">
       <strong>本项目所有工作流</strong>
@@ -95,9 +95,9 @@ export function BudgetPanel({ projectId, snapshot, onChange, disabled }: {
             </label>
           </div>
           <div className="lr-toolbar">
-            <button type="button" disabled={blocked || !!stale || !valid || unchanged}
+            <button tabIndex={0} type="button" disabled={blocked || !!stale || !valid || unchanged}
               onClick={() => confirm({ kind: 'limit', maxAgentTurns, parallel })}>核对新上限</button>
-            {limits && <button type="button" disabled={blocked || !!stale}
+            {limits && <button tabIndex={0} type="button" disabled={blocked || !!stale}
               onClick={() => confirm({ kind: 'remove' })}>移除项目上限</button>}
           </div>
         </> : <>
@@ -105,8 +105,8 @@ export function BudgetPanel({ projectId, snapshot, onChange, disabled }: {
             Math.max(0, pending.maxAgentTurns - budget.usedAgentTurns) + ' 轮，同时最多 ' + pending.parallel + ' 个请求。' :
             '移除本项目合计上限。各工作流的轮次和并发上限仍然生效。'}已发送的请求不会因此取消。</p>
           <div className="lr-toolbar">
-            <button type="button" disabled={blocked} onClick={() => confirm(undefined)}>返回修改</button>
-            <button type="button" disabled={blocked || !!stale} onClick={() => readOrApply(pending)}>
+            <button tabIndex={0} type="button" disabled={blocked} onClick={() => confirm(undefined)}>返回修改</button>
+            <button tabIndex={0} type="button" disabled={blocked || !!stale} onClick={() => readOrApply(pending)}>
               {pending.kind === 'limit' ? '确认项目预算' : '确认移除项目上限'}</button>
           </div>
         </>}

@@ -33,7 +33,7 @@ export function ShareMethod({ flow, disabled }: { flow:Flow; disabled:boolean })
     }
   }
   return <div className="wf-stack">
-    {!preview && <button type="button" disabled={busy || disabled} onClick={()=>void handle(false)}>选择可复用方法</button>}
+    {!preview && <button tabIndex={0} type="button" disabled={busy || disabled} onClick={()=>void handle(false)}>选择可复用方法</button>}
     {notice && <p role="status" className="wf-note">{notice}</p>}
     {preview && <fieldset className="wf-stack wf-note" disabled={disabled || busy}>
       <legend>仅向本机其他项目共享所选步骤</legend>
@@ -45,8 +45,8 @@ export function ShareMethod({ flow, disabled }: { flow:Flow; disabled:boolean })
       </label>)}
       <small>其他项目须手动引用并确认派发。撤回仅阻止继续使用，不能收回已经发送的文字。</small>
       <div className="lr-toolbar">
-        <button type="button" onClick={()=>{show(undefined);choose([])}}>取消共享</button>
-        <button type="button" disabled={!selected.length} onClick={()=>void handle(true)}>确认共享所选步骤</button>
+        <button tabIndex={0} type="button" onClick={()=>{show(undefined);choose([])}}>取消共享</button>
+        <button tabIndex={0} type="button" disabled={!selected.length} onClick={()=>void handle(true)}>确认共享所选步骤</button>
       </div>
     </fieldset>}
   </div>
@@ -77,7 +77,7 @@ export function ManageMethods({ projectId }: { projectId:number }) {
     }
   }
   return <div className="wf-stack">
-    <button type="button" aria-expanded={!!page} disabled={busy}
+    <button tabIndex={0} type="button" aria-expanded={!!page} disabled={busy}
       onClick={()=>{if (page) {show(undefined);select(undefined);report('')} else void load()}}>
       {page ? '收起已共享方法' : '管理已共享方法'}
     </button>
@@ -91,15 +91,15 @@ export function ManageMethods({ projectId }: { projectId:number }) {
         {pending?.id === item.id ? <>
           <small>撤回后，其他项目不能继续使用该方法。已发出的内容无法收回。</small>
           <div className="lr-toolbar">
-            <button type="button" onClick={()=>select(undefined)}>保留共享</button>
-            <button type="button" className="wf-danger" onClick={()=>void load(0,item)}>确认撤回共享</button>
+            <button tabIndex={0} type="button" onClick={()=>select(undefined)}>保留共享</button>
+            <button tabIndex={0} type="button" className="wf-danger" onClick={()=>void load(0,item)}>确认撤回共享</button>
           </div>
-        </> : <button type="button" onClick={()=>select(item)}>撤回共享</button>}
+        </> : <button tabIndex={0} type="button" onClick={()=>select(item)}>撤回共享</button>}
       </div>)}
       <div className="lr-toolbar">
-        <button type="button" onClick={()=>void load()}>刷新共享状态</button>
-        {page.offset>0 && <button type="button" onClick={()=>void load(page.offset-12)}>上一页</button>}
-        {page.more && <button type="button" onClick={()=>void load(page.offset+12)}>下一页</button>}
+        <button tabIndex={0} type="button" onClick={()=>void load()}>刷新共享状态</button>
+        {page.offset>0 && <button tabIndex={0} type="button" onClick={()=>void load(page.offset-12)}>上一页</button>}
+        {page.more && <button tabIndex={0} type="button" onClick={()=>void load(page.offset+12)}>下一页</button>}
       </div>
     </fieldset>}
   </div>

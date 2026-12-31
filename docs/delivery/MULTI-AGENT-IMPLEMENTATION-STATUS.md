@@ -14,7 +14,8 @@
 - [√] 6a · 可执行协作星座 v2。`workflow` 108 项通过，1 项真实联测忽略。前端工作流和空间 208 项通过，类型检查通过。`node harness/universe-native-check.mjs --template --follow-up` 从 0 轮草稿开始，手动填入两轮并指派，完成双对端交接、补证、审批和摘录保存，提取 6 步结构，导出再导入并保存无启动权的新草稿，冷开一致。全程 2 次合成发送。另用双项目 SQLite 核对原文移除、错误版本、回执漂移与越权拒绝。
 - [√] 6b · 本机跨项目复用脱敏方法及撤销。`workflow` 110 通过、1 项真实联测忽略。`project_context` 52 通过。前端工作流、空间与项目上下文 240 通过，类型检查通过。双项目测试验证未授权、跨项目冒用、撤回旧预览及登记后撤回均无法继续发送。`--template --follow-up` 确认共享、管理、撤回和冷开，2 次发送仅到合成对端。
 - [√] 6c · Windows 跨平台测试依赖。Mac 上 `cargo check --locked --offline --target x86_64-pc-windows-gnu --bin Libravion --tests` 最初在 `studio_cloud` 缺少仅列于 Mac 的 `tempfile`。复用锁定的 3.27.0 作为开发依赖后通过。Mac 的 `studio_cloud` 13 通过，真实 GitHub 探针 1 项忽略。SBOM 一致，开源合规与打包配置各 2 项通过，锁文件未变化。尚未验证 Windows 执行。
-- [ ] 6d · 桌面联合回归、构建、性能与交接。
+- [√] 6d · 全套前端回归修复 32 个新控件遗漏的 WKWebView 键盘顺序。`ensure-focus-order.mjs --check`、`npm run build`、`npm test` 1,014 项及 `node --test apps/desktop/src-tauri/tests/desktop.test.mjs` 3 项通过。合成网页使用临时空配置的无头浏览器。
+- [ ] 6e · 原生桌面联合回归、构建、性能与交接。
 - [ ] 独立验证 · 本分支真实订阅联测在连接前被原生指纹门禁阻止。已保留原授权，未发出任一任务。需在账户中心由本人核验新版本后才能继续。不得自动重发。
 
 　　所有离线数据均为合成数据，不代表真实账号、Windows 实机或生产数据验证。无个人安装、签发、合并或发布授权。

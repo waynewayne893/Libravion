@@ -79,14 +79,14 @@ export function CollaborationCards({templates, save, remove, output, onDraft, on
     <h4>协作星座 · v2</h4>
     <p className="uni-cc-muted">只复用角色、任务关系与验收要求。初始 0 轮，不带入指派、原文、会话或授权，不开启重试、委派、工具或额外计费。</p>
     {onCapture && <div className="uni-tpl-card">
-      {!preview ? <button type="button" className="uni-button" disabled={busy}
+      {!preview ? <button tabIndex={0} type="button" className="uni-button" disabled={busy}
         onClick={() => void capture(false)}>提取已验收结构</button> :
         <>
           <strong>仅保留以下协作结构</strong>
           <Structure template={preview} />
           <div className="uni-tpl-actions">
-            <button type="button" className="uni-button" disabled={busy} onClick={() => show(undefined)}>放弃提取</button>
-            <button type="button" className="uni-button is-primary" disabled={busy}
+            <button tabIndex={0} type="button" className="uni-button" disabled={busy} onClick={() => show(undefined)}>放弃提取</button>
+            <button tabIndex={0} type="button" className="uni-button is-primary" disabled={busy}
               onClick={() => void capture(true)}>确认保存协作星座</button>
           </div>
         </>}
@@ -103,11 +103,11 @@ export function CollaborationCards({templates, save, remove, output, onDraft, on
         <summary>{card.builtin ? '内置' : '已保存 ' + i} · {card.name}</summary>
         <Structure template={template} />
         <div className="uni-tpl-actions">
-          {onDraft && <button type="button" className="uni-button is-primary"
+          {onDraft && <button tabIndex={0} type="button" className="uni-button is-primary"
             disabled={!goal.trim() || lengthOf(goal) > limits.goal || busy}
             onClick={()=>onDraft(template,goal.trim())}>审阅协作草稿</button>}
-          <button type="button" className="uni-button" disabled={busy} onClick={()=>output(card)}>导出结构</button>
-          {!card.builtin && <button type="button" className="uni-button" disabled={busy}
+          <button tabIndex={0} type="button" className="uni-button" disabled={busy} onClick={()=>output(card)}>导出结构</button>
+          {!card.builtin && <button tabIndex={0} type="button" className="uni-button" disabled={busy}
             onClick={()=>remove(card.id)}>删除结构</button>}
         </div>
       </details>

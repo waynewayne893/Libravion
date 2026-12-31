@@ -53,7 +53,7 @@ export function TaskEnergy({ node, excluded, energy, update }: Snapshot & {
         </select>
       </label>
       {!options.length && <small>暂无当前项目可核对的模型目录。</small>}
-      {node.energy && <button type="button" onClick={() => update({ energy: undefined })}>清除分配偏好</button>}
+      {node.energy && <button tabIndex={0} type="button" onClick={() => update({ energy: undefined })}>清除分配偏好</button>}
     </div>
   </details>
 }

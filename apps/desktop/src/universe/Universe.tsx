@@ -822,7 +822,7 @@ export function UniverseView({
           {viewMode === 'run' && <span className="uni-status-capsule">{runSummary}</span>}
         </div>
         <div className="universe-bar-right">
-          {bound && onOpenWorkflow && <button type="button" className="uni-button is-primary"
+          {bound && onOpenWorkflow && <button tabIndex={0} type="button" className="uni-button is-primary"
             onClick={() => onOpenWorkflow(bound)}>任务与验收</button>}
           <button
             tabIndex={0}

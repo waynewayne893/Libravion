@@ -134,7 +134,7 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
                 进会话
               </button>
             )}
-            {review && <button type="button" className="uni-pod-action nodrag"
+            {review && <button tabIndex={0} type="button" className="uni-pod-action nodrag"
               onClick={e => { e.stopPropagation(); review() }}>交接成果</button>}
             {canHandoff && (
               <button

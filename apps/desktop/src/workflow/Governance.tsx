@@ -51,8 +51,8 @@ export function FollowUp({ flow, run, disabled, change, sessions, back }: Omit<P
     {excerpt && !canShare && <small className="wf-error">请选取已验收成果中的连续原文。</small>}
     <TextField label="补查问题" rows={3} value={reason} onChange={setReason} disabled={disabled} limit={1000} />
     <div className="lr-toolbar">
-      <button type="button" onClick={back} disabled={disabled}>返回审批</button>
-      <button type="button" disabled={disabled || !ready} onClick={() => change({
+      <button tabIndex={0} type="button" onClick={back} disabled={disabled}>返回审批</button>
+      <button tabIndex={0} type="button" disabled={disabled || !ready} onClick={() => change({
         op: 'followUp', flow: reference(flow), nodeId: run.id, sourceId: source.id, mode, question, excerpt,
       })}>{mode === 'human' ? '确认追加人工补证' : '确认追加独立复核'}</button>
     </div>

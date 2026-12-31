@@ -127,7 +127,7 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
   return <div className="wf-stack">
     <div className="wf-line">
       <button tabIndex={0} type="button" disabled={writing} onClick={props.onBack}>{props.onMap ? '返回空间' : '返回列表'}</button>
-      {props.onMap && flow && <button type="button" disabled={disabled} onClick={() => props.onMap?.(flow)}
+      {props.onMap && flow && <button tabIndex={0} type="button" disabled={disabled} onClick={() => props.onMap?.(flow)}
         title="保留原布局，按已指派的 Agent 与真实依赖建立新空间">按任务新建空间</button>}
       <button tabIndex={0} type="button" disabled={reading} onClick={refresh}>刷新状态</button>
     </div>

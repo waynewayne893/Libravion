@@ -70,7 +70,7 @@ function Search({ projectId, items, change }: Required<Picks>) {
     <div className="wf-line">
       <button tabIndex={0} type="button" disabled={lengthOf(query) > 80} onClick={() => void load(0,false)}>
         {busy && !methods ? '正在查找…' : '查找项目资料'}</button>
-      <button type="button" disabled={lengthOf(query) > 80} onClick={() => void load(0,true)}>
+      <button tabIndex={0} type="button" disabled={lengthOf(query) > 80} onClick={() => void load(0,true)}>
         {busy && methods ? '正在查找…' : '查找脱敏方法'}</button>
       {result && result.offset > 0 && <button tabIndex={0} type="button" onClick={() => void load(result.offset - 12)}>上一页</button>}
       {result?.more && <button tabIndex={0} type="button" onClick={() => void load(result.offset + 12)}>下一页</button>}
@@ -85,7 +85,7 @@ function Search({ projectId, items, change }: Required<Picks>) {
       if (methods) return <section key={row.id} className="wf-stack wf-note">
         <strong>{row.category} · {row.source} · 版本 {row.version}</strong>
         <p className="wf-text">{row.body}</p>
-        <button type="button" disabled={full || picked} onClick={() => choose(row,'full')}>引用脱敏方法</button>
+        <button tabIndex={0} type="button" disabled={full || picked} onClick={() => choose(row,'full')}>引用脱敏方法</button>
       </section>
       return <section key={row.id} className="wf-stack wf-note">
         <strong>{row.category} · {row.source} · 版本 {row.version}</strong>

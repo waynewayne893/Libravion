@@ -75,7 +75,7 @@ function PublishResult({ flow, run, disabled, change }: Pick<Args, 'flow' | 'run
           }} />
         <TextField label="项目成果摘录" rows={3} value={selection} onChange={setSelection} disabled={blocked} limit={limits.result} />
         {excerpt && !valid && <small className="wf-error">请选取已验收成果中的连续原文。</small>}
-        <button type="button" disabled={blocked || !valid}
+        <button tabIndex={0} type="button" disabled={blocked || !valid}
           onClick={() => change({ op: 'publish', flow: reference(flow), nodeId: run.id, excerpt })}>确认存入项目资料</button>
       </div>
     </details>
@@ -185,7 +185,7 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
         <button tabIndex={0} type="button" className="wf-danger" disabled={disabled || invalidNote || !note.trim() || !allowed('reject')}
           onClick={() => act('reject', note.trim(), evidence)}>拒绝并记录原因</button>
         {run.followUp && allowed('approve') && !flow.suspended &&
-          <button type="button" disabled={disabled} onClick={() => setChecking(true)}>需要补查</button>}
+          <button tabIndex={0} type="button" disabled={disabled} onClick={() => setChecking(true)}>需要补查</button>}
       </div>
     </>}
     {node.kind === 'agent' && (allowed('dispatch') || run.state === 'waiting') &&
