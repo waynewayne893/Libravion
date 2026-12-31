@@ -44,12 +44,12 @@ pub(super) fn review(goal: String) -> Result<Value> {
         name: "双 Agent · 人工交接与复核".into(), goal,
         nodes: vec![produce,share,reviewer,accept],
         policy: Policy { parallel: 1, max_agent_turns: 2, max_retries: 0, ttl_minutes: 120,
-            max_depth: 4, delegation: false },
+            max_depth: 6, delegation: false },
     };
     validate(&def)?;
     Ok(json!({"definition":def,"reasons":[
         "选择两个不同服务。复核者需新会话，只收到总目标、直接交接内容和明确提供的资料。",
-        "两轮逐次审批，不自动重试。需要盲算时请改用独立复算分支。"
+        "两轮逐次审批，不自动重试。为人工补证预留两层依赖。需要盲算时请改用独立复算分支。"
     ]}))
 }
 

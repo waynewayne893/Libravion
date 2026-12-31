@@ -50,6 +50,7 @@ export type Execution = Destination & {
   settledAt: number | null
 }
 export type NodeRun = {
+  followUp?: { sourceId: string; auditors: Agent[] }
   publicationCount?: number
   execution?: Execution
   id: string
@@ -95,6 +96,7 @@ export type Command =
   | { op: 'projectNotes'; query: string; offset: number }
   | { op: 'read'; id: number }
   | { op: 'propose' | 'proposeReview'; goal: string }
+  | { op: 'followUp'; flow: Ref; nodeId: string; sourceId: string; mode: 'human' | 'auditor'; question: string; excerpt: string }
   | { op: 'publish'; flow: Ref; nodeId: string; excerpt: string }
   | { op: 'handoff'; flow: Ref; nodeId: string; sourceId: string; excerpt: string; evidence: string[] }
   | { op: 'save'; prior: Ref | null; definition: Definition }

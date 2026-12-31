@@ -14,22 +14,28 @@ fn label<T: serde::Serialize>(state: T) -> String {
         .to_owned()
 }
 
+impl Node {
+    pub(super) fn pending(id: &str, detail: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            state: State::Pending,
+            detail: detail.to_owned(),
+            attempt: 0,
+            result: String::new(),
+            evidence: vec![],
+            session_id: None,
+            request_id: None,
+        }
+    }
+}
+
 impl Flow {
     pub(super) fn draft(project: i64, definition: Definition) -> Result<Self> {
         validate(&definition)?;
         let nodes = definition
             .nodes
             .iter()
-            .map(|n| Node {
-                id: n.id.clone(),
-                state: State::Pending,
-                detail: "草稿".into(),
-                attempt: 0,
-                result: String::new(),
-                evidence: vec![],
-                session_id: None,
-                request_id: None,
-            })
+            .map(|n| Node::pending(&n.id, "草稿"))
             .collect();
         let mut flow = Self {
             project,

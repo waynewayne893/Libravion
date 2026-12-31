@@ -5,6 +5,7 @@ mod dispatch;
 mod editing;
 mod engine;
 mod execution;
+mod follow_up;
 pub(crate) mod interlock;
 mod ledger;
 mod model;
@@ -78,6 +79,19 @@ fn execute(
         Relay { request } => relay::execute(&tx, project, now, request)?,
         Propose { goal } => planner::propose(goal)?,
         ProposeReview { goal } => planner::review(goal)?,
+        FollowUp { flow, node_id, source_id, mode, question, excerpt } => {
+            interlock::open(&tx)?;
+            let mut f = Flow::current(&tx, project, flow, now)?;
+            f.expire(now);
+            if f.changes.is_empty() {
+                let gate = f.index(&node_id)?;
+                f.verify_inputs(store, gate, dependencies::Sources::Inspect(host))?;
+                f.follow_up(&tx, gate, &source_id, mode, question, excerpt)?;
+                f.advance(&tx)?;
+            }
+            f.save(&tx, now)?;
+            f.view(&tx)?
+        }
         Publish { flow, node_id, excerpt } => {
             interlock::open(&tx)?;
             let mut f = Flow::current(&tx, project, flow, now)?;

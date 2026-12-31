@@ -3,9 +3,9 @@ import { invoke } from '@tauri-apps/api/core'
 import { conversationText } from '../conversationText.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
   type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
-import { kinds, layers, limits, policyFields, validNotes } from './model.ts'
+import { kinds, layers, limits, policyFields, routable, validNotes } from './model.ts'
 
-export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' }>
+export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
 
 const ask = <T>(projectId: number, request: Command) => invoke<T>('workflow_request', { projectId, request })
 const int = (n: number) => Number.isSafeInteger(n) && n >= 0
@@ -60,6 +60,16 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       text(node.detail) && int(node.attempt) && text(node.result) && texts(node.evidence) &&
       (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
       known(node.allowed, actions) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
+    if (node.followUp !== undefined) {
+      const opt = node.followUp
+      const gate = flow.definition.nodes.find(n => n.id === node.id)
+      const source = flow.definition.nodes.find(n => n.id === opt?.sourceId)
+      check(opt && flow.state === 'active' && !flow.suspended && node.allowed.includes('approve') &&
+        node.state === 'waiting' && node.attempt === 0 && gate?.kind === 'approval' &&
+        source?.kind === 'agent' && gate.dependsOn.includes(source.id) &&
+        flow.nodes.find(n => n.id === source.id)?.state === 'done' &&
+        known(opt.auditors, [...agents]) && opt.auditors.every(a => routable(a) && a !== source.agent && a !== source.fallback))
+    }
     if (node.publicationCount !== undefined) {
       check(int(node.publicationCount) && node.publicationCount > 0 &&
         flow.definition.nodes.find(n => n.id === node.id)?.kind === 'agent')

@@ -138,16 +138,7 @@ impl Flow {
         }
         routing::independent(&next, &routing::history(db, self.id)?)?;
         let child = next.nodes.last().ok_or(ledger::STALE)?;
-        self.data.nodes.push(Node {
-            id: child.id.clone(),
-            state: State::Pending,
-            detail: "等待确认".into(),
-            attempt: 0,
-            result: String::new(),
-            evidence: vec![],
-            session_id: None,
-            request_id: None,
-        });
+        self.data.nodes.push(Node::pending(&child.id, "等待确认"));
         self.data.definition = next;
         self.data.nodes[j].state = State::Blocked;
         self.data.nodes[j].detail = "等待补充任务交付".into();

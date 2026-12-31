@@ -1156,6 +1156,40 @@ test('unrelated and malformed project records never render or become workflow in
   assert.doesNotMatch(ui.text(),/仅限离线|引用首句摘录/)
 })
 
+test('approval offers scoped follow-up only on a host-supplied choice, without selecting or sending a provider', async t => {
+  const base = single()
+  const task = base.definition.nodes[0]
+  const gate = { ...task, id: 'gate', kind: 'approval', title: '最终审批', agent: null, dependsOn: [task.id] }
+  const flow = fixture({ ...base.definition, nodes: [task, gate] }, { state: 'active', controls: ['pause','stop'] })
+  Object.assign(flow.nodes[0], { state: 'done', attempt: 1, result: '41。未选后文' })
+  Object.assign(flow.nodes[1], { state: 'waiting', allowed: ['approve','reject'], followUp: { sourceId: task.id, auditors: ['antigravity'] } })
+  const target = { runtimeId: 'acp-local', model: 'checked', effort: null, catalogEpoch: null }
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [flow]
+    if (req.op === 'read') return flow
+    if (req.op === 'followUp') return { ...flow, revision: 2 }
+    assert.fail(req.op)
+  }, { sessions: [session, { ...session, agent: 'antigravity', id: 'new', target }] })
+  await ui.open()
+  await ui.click('需要补查')
+  assert.equal(ui.button('确认追加人工补证').props.disabled, true)
+  await ui.input('补查方式', 'auditor')
+  await ui.input('补查问题', '请补充验算过程')
+  await ui.input('补查摘录', '42')
+  assert.equal(ui.button('确认追加独立复核').props.disabled, true)
+  await ui.input('补查摘录', '41')
+  await ui.click('确认追加独立复核')
+  assert.deepEqual(ui.calls.filter(c => c.request.op === 'followUp').map(c => c.request), [
+    { op: 'followUp', nodeId: 'gate', sourceId: task.id, flow: { id: 9, revision: 1 },
+      mode: 'auditor', excerpt: '41', question: '请补充验算过程' },
+  ])
+  await ui.update({ sessions: [session] })
+  await ui.click('需要补查')
+  assert.match(ui.text(), /当前没有同时符合/)
+  await ui.click('返回审批')
+  assert.ok(!ui.button('批准').props.disabled)
+})
+
 test('a root task sharing project notes also needs the explicit digest-bound input review', async t => {
   const flow = single()
   flow.definition.nodes[0].projectNotes = [{ id: '4'.repeat(32), version: 1, stamp: 'b'.repeat(64), mode: 'full' }]

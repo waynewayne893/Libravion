@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { conversationText } from '../conversationText'
 import type { Action, Agent, Flow, NodeRun, NodeSpec, SendSelection, WorkflowPanelProps } from './contract'
 import { roleNames } from './contract'
-import { Replanning, RouteOptions } from './Governance'
+import { FollowUp, Replanning, RouteOptions } from './Governance'
 import { SelectionList } from './ProjectNotes'
 import { Handoff } from './Handoff'
 import type { Mutation } from './host'
@@ -99,6 +99,7 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
   const direct = node.dependsOn.length === 1 && flow.definition.nodes.find(n => n.id === node.dependsOn[0])
   const source = direct && direct.kind === 'agent' && flow.nodes.find(n => n.id === direct.id && n.state === 'done')
   const [original, setOriginal] = useState(true)
+  const [checking, setChecking] = useState(false)
   function act(action: Exclude<Action, 'dispatch'>, text = '', refs: string[] = [], agent: Agent | null = null) {
     if (disabled || !allowed(action) || (unknown && action !== 'reconcile')) return
     change({ op: 'node', flow: reference(flow), nodeId: node.id, action, text, evidence: refs, agent })
@@ -120,6 +121,10 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
           onClick={() => act('revoke', note.trim())}>确认撤销并停止派发</button>
       </div>
     </div>
+  }
+  if (checking && run.followUp && !flow.suspended && allowed('approve')) {
+    return <FollowUp flow={flow} run={run} change={change} disabled={disabled}
+      sessions={sessions} back={() => setChecking(false)} />
   }
   if (flow.state === 'unknown') return null
   if (flow.state === 'draft' || flow.state === 'done' || flow.state === 'stopped') return null
@@ -178,6 +183,8 @@ function Actions({ flow, node, run, disabled, pending, sessions, send, change }:
           onClick={() => act('approve', note.trim(), evidence)}>批准</button>
         <button tabIndex={0} type="button" className="wf-danger" disabled={disabled || invalidNote || !note.trim() || !allowed('reject')}
           onClick={() => act('reject', note.trim(), evidence)}>拒绝并记录原因</button>
+        {run.followUp && allowed('approve') && !flow.suspended &&
+          <button type="button" disabled={disabled} onClick={() => setChecking(true)}>需要补查</button>}
       </div>
     </>}
     {node.kind === 'agent' && (allowed('dispatch') || run.state === 'waiting') &&

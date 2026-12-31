@@ -17,6 +17,7 @@ if (process.platform !== 'darwin') throw new Error('This synthetic App Server fi
 const root = fileURLToPath(new URL('../', import.meta.url))
 createRequire(import.meta.url)('../scripts/viteWindowsGuard.cjs')
 const { createServer } = await import('vite')
+const followUp = process.argv.includes('--follow-up')
 const output = mkdtempSync(join(tmpdir(), 'lv-space-evidence-'))
 console.log('Evidence', output)
 const test = 'native::chat::tests::mac_b1_universe_with_two_isolated_peers'
@@ -31,7 +32,7 @@ runner.stderr.on('data', part => { errors = (errors + part).slice(-2500) })
 let web, server, peers
 const signals = new Map()
 const evidence = { run: 'isolated SQLite and two stdio peers, WebView invoke replaced by pipe',
-  sizes: [], requests: [], errors: [], images: [] }
+  followUp, sizes: [], requests: [], errors: [], images: [] }
 const lines = createInterface({ input: runner.stdout })
 lines.on('line', line => {
   if (!line.startsWith('SPACE_TEST ')) {
@@ -187,9 +188,25 @@ async function exercise() {
   await assertFit()
   await deliver(1)
   await node(4)
+  if (followUp) {
+    await click('需要补查')
+    await visibleText('补查后再审批 · 独立复核交接内容')
+    await fill('dialog textarea[aria-label="补查摘录"]', '17+24=41')
+    await fill('dialog textarea[aria-label="补查问题"]', '请人工补充反算依据。')
+    await assertFit()
+    await capture('02b-follow-up')
+    await click('确认追加人工补证')
+    await visibleText('已完成 4 / 6')
+    await node(5)
+    await fill('dialog textarea[aria-label="交付结果"]', '反算 41 - 24 = 17。')
+    await click('提交交付结果')
+    await visibleText('已完成 5 / 6')
+    await node(6)
+    assert.equal(await exists('dialog button', '需要补查'), false)
+  }
   await fill('dialog textarea[aria-label^="审批意见"]', '核对原始值、交接范围与复核算式。')
   await click('批准', 'dialog button')
-  await visibleText('已完成 4 / 4')
+  await visibleText(followUp ? '已完成 6 / 6' : '已完成 4 / 4')
   await assertFit()
   await capture('03-approved')
   await node(3)

@@ -230,6 +230,11 @@ impl Flow {
             if allowed.contains(&Action::Rework) {
                 n["rework"] = json!(self.rework_options(i));
             }
+            if !closed && allowed.contains(&Action::Approve) {
+                if let Some(options) = self.follow_up_options(i, &history) {
+                    n["followUp"] = options;
+                }
+            }
             if !closed && self.may_propose(i) {
                 n["proposals"] = json!(self.proposals(i));
             }

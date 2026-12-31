@@ -307,6 +307,17 @@ fn inject(
     prompt: &str,
     reply: Option<&str>,
 ) -> Result<()> {
+    inject_at(st, session, request, prompt, reply, T + 300)
+}
+
+fn inject_at(
+    st: &Store,
+    session: i64,
+    request: &str,
+    prompt: &str,
+    reply: Option<&str>,
+    at: i64,
+) -> Result<()> {
     st.0.execute(
         "UPDATE sessions SET thread='thread-'||id WHERE id=?",
         [session],
@@ -333,7 +344,7 @@ fn inject(
         session,
         Some(request),
         prompt,
-        T + 300,
+        at,
     )?;
     Ok(())
 }
@@ -900,6 +911,7 @@ mod relay;
 
 mod project_notes;
 mod publications;
+mod follow_up;
 
 #[cfg(target_os = "macos")]
 mod review;

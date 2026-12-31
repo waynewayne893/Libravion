@@ -29,7 +29,7 @@ pub(super) fn upstream<'a>(d: &'a Definition, id: &str) -> HashSet<&'a str> {
     parents
 }
 
-const ROUTES: [(Provider, &str, &str); 4] = [
+pub(super) const ROUTES: [(Provider, &str, &str); 4] = [
     (Provider::Codex, "Codex", "app-server"),
     (Provider::Antigravity, "Antigravity", "acp"),
     (Provider::DeepSeekHarness, "DeepSeek Harness", "acp"),

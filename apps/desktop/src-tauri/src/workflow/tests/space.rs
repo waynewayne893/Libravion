@@ -125,6 +125,7 @@ pub(super) fn serve(
                             | "proposeReview"
                             | "handoff"
                             | "publish"
+                            | "followUp"
                             | "projectNotes"
                             | "readNote"
                     )

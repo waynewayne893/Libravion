@@ -182,6 +182,13 @@ pub(super) struct Flow {
     pub changes: Vec<Event>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum FollowUpMode {
+    Human,
+    Auditor,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Ref {
@@ -236,6 +243,14 @@ pub(crate) enum Command {
     },
     ProposeReview {
         goal: String,
+    },
+    FollowUp {
+        flow: Ref,
+        node_id: String,
+        source_id: String,
+        mode: FollowUpMode,
+        question: String,
+        excerpt: String,
     },
     Publish {
         flow: Ref,
