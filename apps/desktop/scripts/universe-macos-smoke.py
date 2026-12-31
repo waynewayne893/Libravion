@@ -67,6 +67,16 @@ def run(multi_agent=False):
         main = crate / "src/main.rs"
         code = base["replace_once"](main.read_text(), 'join("offline-data")', f'join("{profile}")')
         registry = '            let registry = std::sync::Arc::new(Mutex::new(Registry::discover()));'
+        if multi_agent:
+            # Report only test step names and elapsed milliseconds on timeout.
+            marker = 'if let Some(result) = title.strip_prefix("S02RESULT-") {'
+            code = base["replace_once"](code, marker, """if let Some(step) = title.strip_prefix("S02STEP-") {
+                        if step.len() < 60 && step.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
+                            println!("S02_STEP={step}");
+                            let _ = std::io::Write::flush(&mut std::io::stdout());
+                        }
+                    }
+                    """ + marker)
         main.write_text(base["replace_once"](code, registry, seed + registry))
         driver = Path(__file__).with_name("universe-macos-ui.js").read_text(encoding="utf-8")
         (crate / "src/stage02-macos-ui.js").write_text(
@@ -86,7 +96,14 @@ def run(multi_agent=False):
             env["S02_ROUND"] = str(number)
             # Hidden WebKit windows can throttle timers. Use the same ceiling as Stage 02.
             print("Starting isolated WebKit round", number, flush=True)
-            result = subprocess.run([exe], cwd=root, env=env, timeout=150, capture_output=True, text=True)
+            try:
+                result = subprocess.run([exe], cwd=root, env=env, timeout=150, capture_output=True, text=True)
+            except subprocess.TimeoutExpired as error:
+                output = error.stdout or b""
+                lines = (output.decode("utf-8", "replace") if isinstance(output, bytes) else output).splitlines()
+                steps = [line for line in lines if line.startswith("S02_STEP=")]
+                print("Last observed step", steps[-1] if steps else "unknown", flush=True)
+                raise
             lines = result.stdout.splitlines()
             starts = [json.loads(s.split("=", 1)[1]) for s in lines if s.startswith("S02_STARTS=")]
             reports = [s for s in lines if s.startswith("S02_RESULT=")]

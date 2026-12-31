@@ -114,6 +114,8 @@ export const packets = examples.map(request => ({ projectId, request }))
 
 　　离线验证分为两组。`universe-macos-smoke.py --multi-agent` 用临时个人配置和真实 IPC，禁止全部厂商启动。`universe-native-check.mjs --template --follow-up --profile` 用 Chromium、隔离管道和合成双端，计时只读取同一流程。两者的回执不得互换，测试入口不得进入生产宿主或打包资源。
 
+　　隐藏窗口联测会检查当前项目行的 `aria-current`、工作流和节点选择框的实际值、零轮次草稿的焦点与禁用态。选择器或文案改变时应同步对应的离线用例。不要仅以按钮已点击、动画已结束或等待时间已到作为成功。
+
 ## 宿主异常与恢复
 
 　　可选 `executionUnavailable?: true` 表示同一工作流的执行观测无法核对。此时不返回任何 `execution`，不允许 `dispatch`，也不推荐接棒。保留在途请求、停止、对账与已用轮次。`publicationsUnavailable?: true` 时省略整组 `publicationCount`，界面保留已验收结果并隐藏新增摘录入口。旧记录缺少观测时只显示在途，不能凭登记推断已开始执行。队列仅在有证据的在途 Agent 项返回 `executionPhase?: 'dispatched' | 'running'`，不含会话和运行时详情。进度更新本身不需要改变工作流版本。
