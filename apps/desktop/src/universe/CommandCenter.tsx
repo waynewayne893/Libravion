@@ -8,16 +8,16 @@ import { useState } from 'react'
 import { routeStatusLabels } from './model.ts'
 import { EnergyCard } from './EnergyCard.tsx'
 import {
-  POD_STATUS_LABELS,
   budgetSummary,
   budgetWarning,
   hasEnergyEvidence,
+  podStatusLabel,
   readEnergyEvidence,
   type BudgetInfo,
   type PodStatus,
 } from './podView.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
-import type { Agent } from '../workflow/contract.ts'
+import { agents as products, type Agent } from '../workflow/contract.ts'
 import {
   buildCommandCenterItems,
   commandCenterGroupLabels,
@@ -41,7 +41,7 @@ export type CommandCenterProps = {
   onFocus?: ((planetId: string) => void) | undefined
   // The host decides whether a goal becomes a task. The command center only
   // states the goal and hands it over.
-  onProposeGoal?: ((agent: Agent, goal: string) => void) | undefined
+  onProposeGoal?: ((agent: Agent, goal: string, review?: boolean) => void) | undefined
 }
 
 function Item({
@@ -62,7 +62,7 @@ function Item({
       <div className="uni-cc-item-head">
         <strong>{item.name}</strong>
         <span className="uni-cc-state">
-          {POD_STATUS_LABELS[item.status as PodStatus] ?? '状态未知'}
+          {podStatusLabel({ status: item.status as PodStatus, phase: node?.execution?.phase })}
         </span>
       </div>
       <small>
@@ -122,6 +122,8 @@ export function CommandCenter({
   for (const planet of space.planets) {
     if (!agents.includes(planet.agent)) agents.push(planet.agent)
   }
+  if (onProposeGoal && !agents.length) agents.push(...products)
+  const [review, setReview] = useState(false)
   const [mainAgent, setMainAgent] = useState<Agent>(agents[0] ?? 'codex')
   const [goal, setGoal] = useState('')
   // The goal was handed over. The panel says so for a moment, without a
@@ -238,6 +240,9 @@ export function CommandCenter({
             onChange={(event) => setGoal(event.target.value)}
           />
         </label>
+        {onProposeGoal && <label className="uni-cc-muted">
+          <input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} /> 双 Agent 交接与复核
+        </label>}
         <div className="uni-cc-actions">
           <button
             tabIndex={0}
@@ -249,18 +254,17 @@ export function CommandCenter({
             }
             onClick={() => {
               if (!goal.trim()) return
-              onProposeGoal?.(mainAgent, goal.trim())
-              setGoal('')
+              onProposeGoal?.(mainAgent, goal.trim(), review)
               setSent(true)
               window.setTimeout(() => setSent(false), 1800)
             }}
           >
-            提交给宿主
+            {onProposeGoal ? '审阅本地方案' : '提交给宿主'}
           </button>
         </div>
         {sent && (
           <span className="uni-confirm-done" role="status">
-            已转交给宿主
+            正在打开方案，未派发
           </span>
         )}
         {!onProposeGoal && (

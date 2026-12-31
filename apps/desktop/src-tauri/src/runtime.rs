@@ -94,6 +94,10 @@ impl Core {
                 request: &req.request_id,
                 prompt: &req.prompt,
                 stamp: &crate::workflow::hash((&req.runtime_id, req.catalog_epoch, &req.model, &req.effort))?,
+                destination: crate::workflow::Destination {
+                    runtime_id: req.runtime_id.clone(), catalog_epoch: Some(req.catalog_epoch),
+                    model: req.model.clone(), effort: req.effort.clone(),
+                },
             })?;
         }
         s.events.scope(req.session, &req.request_id);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { destinations, resolveDispatch } from '../src/workflow/destination.ts'
 
 const destination = { runtimeId: 'offline', catalogEpoch: 7, model: 'sample', effort: 'medium' }
+const flash = '["deepseek-account","deepseek-flash"]'
 function fixture() {
   const current = { projectId: 1, status: 'idle', title: '合成会话' }
   return {
@@ -21,7 +22,8 @@ function fixture() {
     snapshot: {
       agents: { dsh: { runtime: 'peer', connected: true, blocked: false, next: 'peer-2' } },
       sessions: [{ ...current, id: 'acp', agent: 'dsh', nativeSessionId: 'local', open: true, locked: false,
-        model: 'sample', effort: 'medium', config: { currentModel: 'sample', currentEffort: 'medium' } }],
+        model: flash, effort: 'medium', config: { currentModel: flash, currentEffort: 'medium',
+          models: [{ group: 'deepseek-account', value: flash, name: 'DeepSeek-V4.1-Flash' }] } }],
     },
   }
 }
@@ -39,6 +41,23 @@ test('only project-bound visible sessions with a fresh catalog may take the revi
   }
   assert.throws(() => resolveDispatch(1, selection, [...choices, choices[0]]))
   assert.throws(() => resolveDispatch(1, selection, destinations({ ...scope, blocked: () => 'offline' })))
+})
+
+test('DeepSeek cannot switch the reviewed account group, price tier or ambiguous catalog', () => {
+  for (const mutate of [
+    row => { row.model = row.config.currentModel = '["deepseek-account","deepseek-v4-pro"]' },
+    row => { row.model = row.config.currentModel = '["deepseek-official","deepseek-flash"]' },
+    row => { row.config.models[0].name = 'DeepSeek-V4-Pro' },
+    row => { row.config.models[0].group = 'deepseek-official' },
+    row => { row.config.models.push(row.config.models[0]) },
+    row => { delete row.config.models },
+  ]) {
+    const s = fixture()
+    mutate(s.snapshot.sessions[0])
+    const peer = destinations(s)[1]
+    assert.equal(peer.available, false)
+    assert.match(peer.reason, /V4.1 Flash/)
+  }
 })
 
 test('a paused, stale, changed or unauthenticated ACP session cannot be a fallback', () => {

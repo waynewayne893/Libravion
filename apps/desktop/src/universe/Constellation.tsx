@@ -21,11 +21,13 @@ import {
   type ConstellationProposal,
   type ConstellationTemplate,
 } from './templates.ts'
+import { CollaborationCards, type CollaborationActions } from './CollaborationCards.tsx'
 import { ConstellationMiniMap } from './ConstellationMiniMap.tsx'
 import { routeKindLabels, type Space } from './model.ts'
 import { ROLE_LABELS, structureLabels } from './podView.ts'
 
-export type ConstellationProps = {
+export type ConstellationProps = CollaborationActions & {
+  captureKey?: string | undefined
   space: Space
   // The templates that were saved in this device.
   templates: ConstellationTemplate[]
@@ -320,6 +322,9 @@ export function Constellation({
   onSaveProposal,
   onCopyTemplate,
   onProposalChange,
+  onDraft,
+  onCapture,
+  captureKey,
 }: ConstellationProps) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -332,6 +337,8 @@ export function Constellation({
   // place: editing it writes a new one.
   const [proposalSource, setProposalSource] = useState<string | null>(null)
   const builtins = builtinConstellations()
+  const layouts = templates.filter(t=>!t.collaboration)
+  const structures = templates.filter(t=>t.collaboration)
   // The callback is held in a reference, so the report of the proposal does
   // not depend on the identity of the function the parent passes.
   const reportRef = useRef(onProposalChange)
@@ -388,13 +395,16 @@ export function Constellation({
   }
   return (
     <aside className="universe-inspector uni-tpl" aria-label="星座模板">
+      {(onDraft || onCapture || structures.length > 0) &&
+        <CollaborationCards key={captureKey ?? space.id} templates={structures} onDraft={onDraft} onCapture={onCapture}
+          save={onSaveProposal} remove={onDeleteTemplate} output={item=>setExportText(onExport(item))} />}
       <section className="uni-tpl-group">
         <h4>保存当前空间</h4>
         <p className="uni-tpl-boundary">
           模板仅复用协作结构，应用不授予执行权限，不含私人会话、账户凭据与项目预算。
         </p>
         <p className="uni-cc-muted">
-          保存的是形状：实例、角色与连线。运行状态、会话与账户不会进入模板。
+          本机布局保留显示文字。导入或导出布局只保留产品、角色、位置和连线，不携带名称、目标、模型或运行信息。
         </p>
         <label className="uni-field">
           模板名称
@@ -443,11 +453,11 @@ export function Constellation({
         </ul>
       </section>
 
-      {templates.length > 0 && (
+      {layouts.length > 0 && (
         <section className="uni-tpl-group">
           <h4>我的模板</h4>
           <ul className="uni-tpl-gallery">
-            {templates.map((template) => (
+            {layouts.map((template) => (
               <TemplateCard
                 key={template.id}
                 template={template}
@@ -514,7 +524,8 @@ export function Constellation({
       <section className="uni-tpl-group">
         <h4>导入</h4>
         <p className="uni-tpl-boundary">
-          模板仅复用协作结构，导入不授予执行权限，不含私人会话、账户凭据与项目预算。
+          v1 只导入布局。v2 只保存协作结构，不创建工作流或授予权限：导入不授予执行权限，
+          不含私人会话、账户凭据与项目预算。
         </p>
         <textarea
           className="uni-tpl-text"

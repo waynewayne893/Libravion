@@ -22,6 +22,10 @@
 
 　　回读失败、版本落后、项目变化、歧义映射、错配的 Agent 或失效会话应关闭对应动作。保留刷新、定位和查看事件。远端结果未知时不得重发。仅在两端映射到同一工作流且真实 DAG 存在对应依赖时展示运行路线。
 
+　　Wave 3B 的 `DesktopUniverse` 复用桌面 `workflowHost: WorkflowPanelProps`。`UniverseView` 在上述回调后附 `WorkflowScope`，规划还可指定 `review`。`onOpenWorkflow(scope, handoffFrom?)` 只打开经复核的账本或唯一待交接人工节点。“按任务新建空间”仅从已指派的任务建图。审批、交接和未指派任务始终在任务面板可见。布局操作不修改任务。
+
+　　`observed {id,projectId,revision,state,watch}` 由只读 adapter 提供。会话导航重读并检查同项目、同执行者、同尝试和请求，拒绝归档与歧义。两端之间唯一明确的人工中继可显示为 gate。静态自绘线仅为 planned。`handoffNodeId` 仅代表唯一已就绪的直接人工交接节点，实际写入仍需在详情页选取原文。活动视图每 3 秒串行读一次绑定账本，后台、关闭或弹出完整运行页时暂停画布轮询。
+
 ## 状态与身份
 
 | 数据 | 值与含义 |
@@ -42,6 +46,7 @@ const flow = { id: 23, revision: 6 }
 const examples = [
   { op: 'list' }, { op: 'read', id: 23 },
   { op: 'propose', goal: '整理两段材料，分别列出来源' },
+  { op: 'proposeReview', goal: '独立核对测量结果' },
   { op: 'control', flow, action: 'pause' },
   { op: 'node', flow, nodeId: 'produce', action: 'accept',
     text: '核对后为 41', evidence: [], agent: null },
@@ -52,12 +57,52 @@ const examples = [
 ]
 ```
 
-- `save {prior: Ref | null, definition: Definition}` 只保存草稿。`control {flow, action}` 在传统工作台另支持删除草稿。
+- `proposeReview` 返回可编辑的执行、人工交接、异厂商复核、最终批准四节点定义。默认无指派、两轮、串行、120 分钟、无重试和委派。`handoff` 仅接受唯一上游已验收成果中的连续原文，另附人工选择的证据。改写摘要走人工 `complete`。复核必须使用新会话。
+- `NodeRun.execution` 含 instanceId、runtimeId、model、effort、catalogEpoch、protocol、phase、registeredAt、settledAt。App Server 用原生轮次 ID，ACP 用首次进展区分 running 与 dispatched，结束后区分 submitted、accepted、failed、stopped 和 unknown。实例标识不可用于寻址或授权。
+- `save {prior: Ref | null, definition: Definition, requirements?: Requirement[]}` 只保存草稿。`control {flow, action}` 在传统工作台另支持删除草稿。
 - `node {flow,nodeId,action,text,evidence,agent}` 支持 complete、accept、approve、revoke、reject、retry、rework、assign、correct、reconcile、stop。验收提交原文，驳回与撤销须记录原因。`dispatch` 只打开交接面板，不能传给 node 充当发送。
 - `preview` 返回 `DispatchPreview`。核对 agent、sessionId、完整 prompt、digest、model 和 runtimeId。reviewInputs 为真时独立确认并绑定 reviewedInputs = digest。预览 5 分钟内一次有效，工作流变更、重启或同节点重新预览后作废。
 - `Handoff → useRun → Desktop.dispatchWorkflow → resolveDispatch → ProviderDriver` 复核当前目标，传 `WorkflowBinding {projectId, flow, nodeId, digest, reviewedInputs?}`。正常完成先为 submitted，验收由人记录。流式末帧、关闭窗口或成功返回均不能代替验收。
+- `projectBudget {}` 返回 `{projectId, revision, updatedAt, stamp, limits, usedAgentTurns, outstanding, unknown, blocked}`。`limits` 为空或 `{maxAgentTurns, parallel}`，unknown 是在途的一部分。`setBudget {stamp,change}` 使用刚读取的摘要与 `{kind:"limit",maxAgentTurns,parallel}` 或 `{kind:"remove"}`，须先展示影响、人工确认，再刷新。跨流程设置可改变派发资格，即使流程 revision 相同也要清掉旧预览。
+- `Flow.projectBudget?` 和 `DispatchPreview.projectBudget?` 仅在设置项目总上限时出现。`budgetUnavailable` 或 `blocked` 禁止派发。工作流预算不覆盖普通聊天，不能代表任何厂商的余额。
+- `NodeRun.followUp? {sourceId, auditors}` 仅在可以补查的审批点出现。`followUp {flow,nodeId,sourceId,mode,question,excerpt}` 用 `human` 补证或 `auditor` 追加异厂商复核。仅唯一末端 Agent 的已验收连续原文可入选。候选为结构上允许的服务，需结合会话就绪状态，复核仍需新会话和确认。原审批保持阻塞。初始双 Agent 草稿为人工补证留出两层，不增加轮次。
+- `publish {flow,nodeId,excerpt}` 仅限已完成流程的已验收 Agent 成果。截取连续原文并人工确认，存入本项目的版本化资料。`NodeRun.publicationCount?` 是未修订摘录的数量，使用前仍须校验。项目历史可显示 `publication? {flow,node,attempt}`，仅供追溯。
+- 包含项目资料的根节点也须核对 `reviewInputs` 并绑定本次预览摘要。旧界面缺少确认时应停止，不能把预览降级成普通聊天。
 - `projectNotes / readNote` 使用 id、version、stamp 和 full/extract。共享区读 `project_context_request`。只发送明确选择的资料，复算分支使用相同输入，禁止在同伴完成前传播单侧答案。普通复核可读已批准的交接内容。
 - `isolate` 仅记录未知请求及原因，保持锁与占用。`delegate` 只能确认已有建议摘要，受预算、深度及独立性限制。
+
+## Energy 分配建议
+
+　　`WorkflowPanelProps.energy?` 由 Desktop 的已有快照生成，仅在当前项目使用。`slots[]` 按五个产品 ID 展示连接、目录、恢复能力、可定位取消凭据的会话数和窗口证据。界面不得写入账号、授权、私有会话和运行时标识。不得为渲染主动连接、刷新厂商或派发。
+
+　　`save` 的 `requirements` 每项含 `nodeId`、`complexity`（routine、standard、complex）、`preference`（balanced、planning、economy），可选 `candidate {agent,model}`。`host.save` 从 `NodeSpec.energy` 拆出该数组，省略或空数组表示无偏好。读取时按节点回填。`requirementsUnavailable` 表示旧偏好失效。偏好仅代表人工意愿，无价格保证，不进入提示和权限。
+
+　　`NodeRun.routes[]` 增加 `accepted`、`reviewed`。验收率分母仅包含同一请求上有明确人工决定的回复，取最后一次，撤销计未通过。平均用时按登记到回复回执计算，可能包含离线中断。统计范围为项目内各服务最近 32 次结算。无有效分母显示未知。
+
+　　`recommend` 先核对范围、独立性、负载、预算、时限和可选会话。新会话复核必须有空记录。匹配的有效额度优先，再看人工标定的模型，最后沿用 Rust 的主备及历史排序。额度未知会明确提示。已受限、到期、跨运行时或冲突的候选不获相应额度推荐。只填写 Agent，实际改派、模型核对、预览和派发均独立确认。支持的来源为 Codex 常规订阅与 Antigravity 对应模型组。窗口不相加，最晚 60 秒或遇到更早的重置时间即失效。
+
+　　五个产品的能力与四个工作流路由分开显示。Grok Build 通过 Cursor 兼容入口定位历史。Agent 同步目录缺少当前模型或同名多项时不建议该模型。Codex 和 Antigravity 若提供统一回执，须与 `codex/account/read` 或 `agy/usage`、刷新状态、时间和本轮实测相符。对解析时被丢弃的异常额度字段仅保留不完整标记，不允许降级为旧版有效读数。隔离未知请求不释放并发名额。
+
+## 星座布局与协作模板
+
+　　`Constellation` 的 v1 布局保留本机显示文字。跨项目导出和导入重新编号，只保留已知产品、角色、有限坐标及关系类型。用布局替换空间会解除工作流绑定。v2 通过 `CollaborationCards` 独立预览，只能进入编辑器。两者继续使用按项目分隔的模板存储和手动 JSON 交换。
+
+- `onCaptureTemplate(scope)` 只出现在当前已完成的流程。提取及确认保存各核对一次空间、版本和回执。`captureTemplate {flow}` 返回 `{projectId,flow,template}`，仅 `template` 可导出。源流程须有覆盖所有任务的人工最终审批。
+- `onProposeTemplate(template,goal,scope)` 调用 `proposeTemplate {template,goal}`。新目标来自本次输入。返回 `{projectId,definition,reasons}`，核对依赖、初始轮次、指派和输入后显示草稿。未点保存时不建流程。保存后仍无法启动，需亲自核对权限与预算。
+- 外层 `{format:1,version:2,collaboration:{steps,policy}}`。`dependsOn` 与 `blindPeer` 均为从零开始的结构序号。任务类型、角色、文本或全新会话能力、人工输入用途为封闭枚举，由宿主生成目标、交付和验收标准。拒绝未知字段。无项目内容、授权、产品指派、会话、实例或原编号。
+- `workflow/collaboration.ts` 的 `reviewTemplate()` 是四节点合成示例。`policy` 保留 1 至 4 的并发上限，固定 0 轮、0 重试、120 分钟，关闭委派、工具与额外计费。结构有效不代表已执行，导入者仍需自行审阅。已复制到外部的匿名结构无法远程撤回。
+
+## 项目间的脱敏方法
+
+　　`workflow_request` 的 `op` 为 `methods`，`action.kind` 决定操作。仅限同一台设备的本地数据库。共享者查看原项目，接收方只读经确认的通用步骤。
+
+- `prepare {flow}` 返回 `{projectId,flow,stamp,items:[{id,text}]}`。`share {flow,stamp,selected}` 只接受该次清单中按原序勾选的主题，重新验证原流程与回执。每个流程最多一份有效授权。
+- `owned {offset}` 返回本项目的共享状态，`withdraw {id,stamp}` 由来源项目确认。`browse {query,offset}` 仅从其他项目列出可用项，按 12 条分页。接收项限定 `id,version,stamp,category,source,body,extract`，不含来源项目、任务编号、日期、目标、厂商或原始成果。
+- 在「项目资料」选材处主动查找，按 `projectNotes` 绑定当前接收项目、版本与摘要，只允许全文。预览、登记和发送前重复校验。撤回后旧引用不可继续派发，已发送文字不能追回。星座公共导出不包含方法引用。
+
+## 并行集成
+
+　　[Track B 登记](parallel/TRACK-B.md)列出文件归属和已有接线。C 从 `fc5a1bf` 继承 Universe 状态及回调并负责后续视觉。B 维护本契约和工作流 IPC。D 维护账户及运行时契约，需保留 `0cdc9b2` 引入的可选 `incompleteQuotaEvidence` 或等价信号。后续跨界变更由相应维护方确认。不得用演示状态覆盖真实回执。
 
 ## 验收条件
 
@@ -65,4 +110,5 @@ const examples = [
 - 空项目、fixture、错项目、孤立布局线、重复节点、无效回包、过期预览和更换模型均安全降级。
 - 目标可编辑，创建后只出现草稿。启动、暂停、继续、停止均可复查。进行中能定位、回到正确会话及查看未决请求。
 - A 提交、人工验收、摘录、B 独立新会话预览与确认、B 提交、人工最终批准。未选原文、私有会话和授权均未传给 B。
+- 新增按钮与链接显式声明 `tabIndex={0}`，在 WKWebView 中可用键盘到达。复验 `node apps/desktop/scripts/ensure-focus-order.mjs --check`。
 - 800 × 560 与 1280 × 800 可操作，长内容可滚动，关闭弹层后回到原空间。合成验证与真实订阅回执分列。

@@ -14,22 +14,28 @@ fn label<T: serde::Serialize>(state: T) -> String {
         .to_owned()
 }
 
+impl Node {
+    pub(super) fn pending(id: &str, detail: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            state: State::Pending,
+            detail: detail.to_owned(),
+            attempt: 0,
+            result: String::new(),
+            evidence: vec![],
+            session_id: None,
+            request_id: None,
+        }
+    }
+}
+
 impl Flow {
     pub(super) fn draft(project: i64, definition: Definition) -> Result<Self> {
         validate(&definition)?;
         let nodes = definition
             .nodes
             .iter()
-            .map(|n| Node {
-                id: n.id.clone(),
-                state: State::Pending,
-                detail: "草稿".into(),
-                attempt: 0,
-                result: String::new(),
-                evidence: vec![],
-                session_id: None,
-                request_id: None,
-            })
+            .map(|n| Node::pending(&n.id, "草稿"))
             .collect();
         let mut flow = Self {
             project,
@@ -277,7 +283,7 @@ impl Flow {
                 node.detail = "批准已撤销，原决定已留档".into();
                 node.result = value;
                 node.evidence.clear();
-                self.record(Some(i), "人工撤销批准");
+                self.record(Some(i), super::dependencies::REVOKED);
                 self.halt("已撤销批准，停止新任务。在途请求仍需逐一核对");
                 return Ok(());
             }
@@ -293,7 +299,7 @@ impl Flow {
                 node.result.clear();
                 node.detail = value;
                 node.state = State::Failed;
-                "人工驳回 Agent 成果"
+                super::dependencies::DECLINED
             }
             Complete | Approve | Reject => {
                 if action == Reject {

@@ -1,0 +1,68 @@
+{
+  "generatedAt": "2026-12-31T21:10:55.725Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "edit": {
+      "barHeight": 44,
+      "dock": true,
+      "dockCentered": true,
+      "dockBottom": 16,
+      "drawer": false,
+      "handles": [
+        {
+          "planet": "planet-1",
+          "below": true
+        },
+        {
+          "planet": "planet-2",
+          "below": true
+        },
+        {
+          "planet": "planet-3",
+          "below": true
+        },
+        {
+          "planet": "planet-4",
+          "below": true
+        }
+      ]
+    },
+    "chain": {
+      "drawer": true,
+      "dimmed": [
+        "planet-4"
+      ],
+      "lit": [
+        "planet-1",
+        "planet-2",
+        "planet-3"
+      ],
+      "dimmedRoutes": 1
+    },
+    "run": {
+      "barHeight": 44,
+      "capsule": true,
+      "drawer": true,
+      "drawerText": "指挥中心\n收起\n\n软件开发 · 4 个实例\n\n运行中\n1\n设计复核\n在途\nAnt",
+      "dockText": "运行控制\n定位下一个需处理节点"
+    },
+    "narrow": {
+      "found": true,
+      "theme": "light",
+      "barHeight": 44,
+      "dock": true,
+      "drawer": false,
+      "dockOverlapsDrawer": false
+    }
+  },
+  "screenshots": [
+    "01-wave1-edit-dark-1280x720.png",
+    "02-wave1-edit-selected-chain-1280x720.png",
+    "03-wave1-run-dark-1280x720.png",
+    "04-wave1-edit-light-and-narrow.png"
+  ],
+  "console": []
+}

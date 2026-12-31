@@ -111,7 +111,7 @@ test('a relation written by an earlier version is read as the one it was', () =>
   assert.equal(recovered.document.spaces[0].routes[0].kind, 'delivery')
 })
 
-test('a gate waits for a human while the other side runs', () => {
+test('a human gate blocks until handoff, then reports the actual downstream phase', () => {
   const space = {
     ...createSpace({ id: 'space-1', name: '空间' }),
     planets: [
@@ -129,10 +129,14 @@ test('a gate waits for a human while the other side runs', () => {
     name: '流程',
     state: 'active',
     updatedAt: 1,
-    definition: { name: '流程', goal: '目标', nodes: [], policy: {} },
+    definition: { name: '流程', goal: '目标', nodes: [
+      { id: 'n1', kind: 'agent', dependsOn: [] }, { id: 'gate', kind: 'human', dependsOn: ['n1'] },
+      { id: 'n2', kind: 'agent', dependsOn: ['gate'] },
+    ], policy: {} },
     nodes: [
       { id: 'n1', state: 'done', detail: '', sessionId: null },
-      { id: 'n2', state: 'running', detail: '', sessionId: null },
+      { id: 'gate', state: 'waiting', detail: '', sessionId: null },
+      { id: 'n2', state: 'blocked', detail: '', sessionId: null },
     ],
     events: [],
     usedAgentTurns: 0,
@@ -140,4 +144,9 @@ test('a gate waits for a human while the other side runs', () => {
     controls: [],
   }
   assert.equal(projectFlow(flow, space).routes['route-1'], 'blocked')
+  flow.nodes[1].state = 'done'
+  flow.nodes[2].state = 'running'
+  assert.equal(projectFlow(flow, space).routes['route-1'], 'active')
+  flow.definition.nodes[2].dependsOn = []
+  assert.equal(projectFlow(flow, space).routes['route-1'], 'planned')
 })

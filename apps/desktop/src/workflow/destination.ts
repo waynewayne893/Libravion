@@ -62,10 +62,17 @@ export function destinations(scope: Scope): SessionChoice[] {
           !session.archived && !session.configRecheckNeeded && session.model &&
           session.config?.currentModel === session.model && session.config.currentEffort === session.effort) {
         if (agent === 'antigravity') unavailable = antigravityRestriction(active, session.model, Date.now())
+        if (agent === 'deepseek-harness') {
+          const options = session.config.models?.filter(m => m.value === session.model)
+          if (session.model !== '["deepseek-account","deepseek-flash"]' || options?.length !== 1 ||
+            options[0]?.group !== 'deepseek-account' || options[0].name !== 'DeepSeek-V4.1-Flash')
+            unavailable = '请在 DeepSeek Account 会话中选择已核实的 V4.1 Flash。'
+        }
         if (!unavailable) target = { runtimeId: active.runtime, catalogEpoch: null, model: session.model, effort: session.effort }
       }
     }
-    choices.push(target ? { id, agent, title, available: true, reason: '', target }
+    const empty = row.lifecycle?.turns === 0 && row.lifecycle.revision === 0
+    choices.push(target ? { id, agent, title, available: true, reason: '', target, empty }
       : { id, agent, title, available: false, reason: unavailable || '请在该会话中确认模型并恢复连接。' })
   }
   return choices

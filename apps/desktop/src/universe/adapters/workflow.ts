@@ -5,6 +5,7 @@
 // task, approves an execution or stops a process: those stay with the host
 // and with the human.
 
+import type { Ref, RunState } from '../../workflow/contract.ts'
 import type { PlanetStatus, RouteStatus, Space } from '../model.ts'
 import type { SharedContextProjection } from '../sharedContext.ts'
 import type { NodeChoice, WorkflowNodeProjection } from './workflowProjection.ts'
@@ -42,6 +43,8 @@ export type PlanetDetails = {
 export type UniverseProjection = {
   // live means the state comes from the host, fixture means demonstration data.
   mode: 'live' | 'fixture'
+  // A checked observation, never a dispatch credential.
+  observed?: Ref & { projectId: number; state: RunState; watch: boolean }
   planets: Record<string, PlanetStatus>
   routes: Record<string, RouteStatus>
   note: string | null
@@ -71,6 +74,8 @@ export type WorkflowSummary = {
 
 export type UniverseAdapter = {
   project: (space: Space, projectId: number | null, refresh?: number) => Promise<UniverseProjection>
+  // Re-read only the bound ledger while the space is visible.
+  poll?: (space: Space, projectId: number, refresh: number) => Promise<UniverseProjection>
   // The workflows of a project, as the host reports them. Missing means the
   // host offers no list to bind.
   flows?: (projectId: number) => Promise<WorkflowSummary[]>

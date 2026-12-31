@@ -7,6 +7,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { productAgentIds } from '../productAgents.ts'
+import type { CollaborationTemplate } from '../workflow/collaboration.ts'
+import type { WorkflowScope } from './workflowScope.ts'
 import type { Agent } from '../workflow/contract.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
 import { AgentLogo } from '../AgentLogo'
@@ -40,6 +42,8 @@ import {
 import {
   constellationFromSpace,
   loadConstellations,
+  localTemplateId,
+  MAX_TEMPLATE_TEXT,
   parseConstellation,
   saveConstellations,
   serializeConstellation,
@@ -62,15 +66,19 @@ export type UniverseViewProps = {
   reducedMotion?: boolean
   // A host may place the space in a narrow pane even when the window is wide.
   narrow?: boolean
-  sessionAction?: (node: WorkflowNodeProjection) => (() => void) | undefined
+  sessionAction?: (node: WorkflowNodeProjection, scope: WorkflowScope) => (() => void) | undefined
   onNotice?: (message: string) => void
   // The host decides which action a node accepts and which controls a run
   // offers. The space forwards the request and never performs the action.
-  onRequestAction?: (planetId: string, action: string) => void
-  onRequestControl?: (control: string) => void
+  onRequestAction?: (planetId: string, action: string, scope: WorkflowScope) => void
+  onRequestControl?: (control: string, scope: WorkflowScope) => void
+  onOpenWorkflow?: (scope: WorkflowScope, handoffFrom?: string) => void
+  covered?: boolean
   // The host decides whether a goal becomes a task. Without it the goal
   // stays a sentence in the panel.
-  onProposeGoal?: (agent: Agent, goal: string) => void
+  onCaptureTemplate?: (scope: WorkflowScope) => Promise<CollaborationTemplate | undefined>
+  onProposeTemplate?: (template: CollaborationTemplate, goal:string, scope: WorkflowScope) => void
+  onProposeGoal?: (agent: Agent, goal: string, scope: WorkflowScope, review: boolean) => void
 }
 
 // Every kind of relation the space can draw. The toolbar shows a short
@@ -101,6 +109,10 @@ export function UniverseView({
   onRequestAction,
   onRequestControl,
   onProposeGoal,
+  onCaptureTemplate,
+  onProposeTemplate,
+  onOpenWorkflow,
+  covered = false,
 }: UniverseViewProps) {
   // The local store is read once, before the first paint. A damaged record
   // is reported and repaired by the recovery of the module, never guessed.
@@ -231,11 +243,30 @@ export function UniverseView({
     if (!space) return
     void reader.project(space, projectId, nonce).then(value => {
       if (!stale) setObservation({ space, refresh: nonce, value })
+    }).catch(() => {
+      if (!stale) setObservation({ space, refresh: nonce, value: { ...emptyProjection, note: '无法读取任务，请刷新。' } })
     })
     return () => {
       stale = true
     }
   }, [reader, space, projectId, nonce])
+
+  // A single visible view watches one bound ledger. No overlapping polls,
+  // context re-fetches or timer while the full Run panel owns observation.
+  useEffect(() => {
+    if (!space || covered || backgrounded || projectId === null || !reader.poll ||
+      !projection.observed?.watch || projection.mode !== 'live') return
+    let stale = false
+    const poll = reader.poll
+    const timer = setTimeout(() => {
+      void poll(space, projectId, nonce).then(value => {
+        if (!stale) setObservation({ space, refresh: nonce, value })
+      }).catch(() => {
+        if (!stale) setObservation({ space, refresh: nonce, value: { ...emptyProjection, note: '运行状态已失效，请刷新。' } })
+      })
+    }, 3000)
+    return () => { stale = true; clearTimeout(timer) }
+  }, [space, reader, projectId, nonce, projection, covered, backgrounded])
 
   const report = useCallback(
     (message: string) => {
@@ -361,10 +392,15 @@ export function UniverseView({
   // their own format version.
   const writeTemplates = useCallback(
     (next: ConstellationTemplate[]) => {
+      if (storage && !providedStore) {
+        const result = saveConstellations(storage, next)
+        if (!result.ok) {
+          report(result.error ?? '模板保存失败。')
+          return false
+        }
+      }
       setTemplates(next)
-      if (!storage || providedStore) return
-      const result = saveConstellations(storage, next)
-      if (!result.ok) report(result.error ?? '模板保存失败。')
+      return true
     },
     [storage, providedStore, report],
   )
@@ -375,11 +411,11 @@ export function UniverseView({
       const label = name.trim() || space.name
       const template = constellationFromSpace(
         space,
-        'constellation-' + Date.now(),
+        localTemplateId(),
         description.trim(),
       )
       template.name = label
-      writeTemplates(templates.concat(template))
+      if (!writeTemplates(templates.concat(template))) return
       report('已把「' + label + '」保存为模板。')
     },
     [space, templates, writeTemplates, report],
@@ -393,7 +429,7 @@ export function UniverseView({
       const next = templates.some((item) => item.id === template.id)
         ? templates.map((item) => (item.id === template.id ? template : item))
         : templates.concat(template)
-      writeTemplates(next)
+      if (!writeTemplates(next)) return
       report('已把方案「' + template.name + '」保存为模板。')
     },
     [templates, writeTemplates, report],
@@ -404,11 +440,11 @@ export function UniverseView({
     (template: ConstellationTemplate) => {
       const copy: ConstellationTemplate = {
         ...template,
-        id: 'constellation-' + Date.now(),
+        id: localTemplateId(),
         name: template.name + ' · 副本',
         builtin: false,
       }
-      writeTemplates(templates.concat(copy))
+      if (!writeTemplates(templates.concat(copy))) return
       report('已复制模板「' + template.name + '」。')
     },
     [templates, writeTemplates, report],
@@ -416,7 +452,7 @@ export function UniverseView({
 
   const deleteTemplate = useCallback(
     (id: string) => {
-      writeTemplates(templates.filter((template) => template.id !== id))
+      if (!writeTemplates(templates.filter((template) => template.id !== id))) return
       report('模板已删除。')
     },
     [templates, writeTemplates, report],
@@ -440,6 +476,10 @@ export function UniverseView({
 
   const importTemplate = useCallback(
     (text: string) => {
+      if (text.length > MAX_TEMPLATE_TEXT) {
+        report('模板过大，未导入。')
+        return
+      }
       let raw: unknown = null
       try {
         raw = JSON.parse(text)
@@ -452,7 +492,7 @@ export function UniverseView({
         report(parsed.issues[0] ?? '模板无法导入。')
         return
       }
-      writeTemplates(templates.concat(parsed.template))
+      if (!writeTemplates(templates.concat(parsed.template))) return
       report(
         parsed.issues.length > 0
           ? '模板已导入，' + parsed.issues.length + ' 处已修复：' + parsed.issues[0]
@@ -464,8 +504,15 @@ export function UniverseView({
 
   const exportTemplate = useCallback(
     (template: ConstellationTemplate) => {
-      report('已把「' + template.name + '」导出到下方文本框，可直接复制。')
-      return serializeConstellation(template)
+      try {
+        const output = serializeConstellation(template)
+        if (output.length > MAX_TEMPLATE_TEXT) throw new Error()
+        report('已生成脱敏结构，请核对下方文本后再复制。')
+        return output
+      } catch {
+        report('模板过大或无法核对，未导出。')
+        return ''
+      }
     },
     [report],
   )
@@ -527,30 +574,53 @@ export function UniverseView({
         source: planetId,
         target: created,
         kind: 'handoff',
-        label: '上下文交接',
+        label: '计划交接',
       })
       if (linked.error) {
         dispatch({ type: 'planet/remove', id: created })
         return
       }
+      if (onOpenWorkflow) report('已添加布局关系。请在“任务与验收”中选择交接原文，核对后才能发送。')
       dispatch({ type: 'select/planet', id: created })
       setFocusRequest((current) => ({ id: created, nonce: (current?.nonce ?? 0) + 1 }))
     },
-    [dispatch, store],
+    [dispatch, store, onOpenWorkflow, report],
   )
+
+  const scope = useMemo<WorkflowScope | undefined>(() => space && !covered && observation?.space === space &&
+    observation.refresh === nonce && mode === 'live' && projectId !== null && space.projectId === projectId &&
+    !space.archived ? {
+      space, projection,
+      current: () => activeSpace(store.getState()) === space,
+      refresh: () => setNonce(n => n + 1),
+      map: flow => {
+        const result = dispatch({ type: 'space/fromWorkflow', projectId, flow })
+        if (!result.error) {
+          setPanel('inspector')
+          setDrawerPinned(true)
+          report('已按指派建立新空间。人工节点和待指派任务可在“任务与验收”中查看。')
+        }
+      },
+    } : undefined, [covered, dispatch, mode, nonce, observation, projectId, projection, report, space, store])
+  const bound = scope && projection.observed ? scope : undefined
+  const open = useMemo(() => sessionAction && bound ? (node: WorkflowNodeProjection) => sessionAction(node, bound) : undefined,
+    [sessionAction, bound])
 
   // The actions a pod offers on the canvas: the session the host owns and
   // the handover the space owns.
   const podActions = useMemo<PodActions>(
     () => ({
+      live: !!onOpenWorkflow,
       session: (planetId: string) => {
         const node = nodes[planetId]
         if (!node || !node.sessionId) return null
-        return { id: node.sessionId, open: sessionAction?.(node) }
+        return { id: node.sessionId, open: open?.(node) }
       },
+      review: id => nodes[id]?.handoffNodeId && bound && onOpenWorkflow ?
+        () => onOpenWorkflow(bound, id) : undefined,
       handoff,
     }),
-    [nodes, sessionAction, handoff],
+    [nodes, open, handoff, bound, onOpenWorkflow],
   )
 
   // The proposal that is read in the constellation panel is previewed over
@@ -583,6 +653,7 @@ export function UniverseView({
   // The keyboard of the space. A field keeps its own keys, so the shortcuts
   // only work outside of the text the user is writing.
   useEffect(() => {
+    if (covered) return
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       const tag = target?.tagName
@@ -644,6 +715,7 @@ export function UniverseView({
     runtime.selectedPlanetId,
     runtime.selectedRouteId,
     space,
+    covered,
     viewMode,
   ])
 
@@ -691,6 +763,12 @@ export function UniverseView({
     )
   }
 
+  const showControls = () => {
+    dispatch({ type: 'select/planet', id: null })
+    dispatch({ type: 'select/route', id: null })
+    setPanel('inspector')
+    setDrawerPinned(true)
+  }
   return (
     <div
       className={
@@ -744,6 +822,8 @@ export function UniverseView({
           {viewMode === 'run' && <span className="uni-status-capsule">{runSummary}</span>}
         </div>
         <div className="universe-bar-right">
+          {bound && onOpenWorkflow && <button tabIndex={0} type="button" className="uni-button is-primary"
+            onClick={() => onOpenWorkflow(bound)}>任务与验收</button>}
           <button
             tabIndex={0}
             type="button"
@@ -977,7 +1057,7 @@ export function UniverseView({
                 tabIndex={0}
                 type="button"
                 className="uni-button"
-                onClick={() => report('运行控制由工作流引擎负责，这里只能刷新状态。')}
+                onClick={showControls}
               >
                 运行控制
               </button>
@@ -1011,7 +1091,13 @@ export function UniverseView({
           </div>
         {panel === 'constellation' ? (
           <Constellation
+            key={space.id}
             space={space}
+            captureKey={space.id + '/' + projection.observed?.id + '/' + projection.observed?.revision}
+            onCapture={bound && projection.observed?.state === 'done' && onCaptureTemplate ?
+              () => onCaptureTemplate(bound) : undefined}
+            onDraft={scope && onProposeTemplate ?
+              (doc, goal) => onProposeTemplate(doc, goal, scope) : undefined}
             templates={templates}
             onSaveTemplate={saveTemplate}
             onDeleteTemplate={deleteTemplate}
@@ -1030,9 +1116,10 @@ export function UniverseView({
             nodes={nodes}
             routeStatuses={routeStatuses}
             context={context}
-            sessionAction={sessionAction}
+            sessionAction={open}
             onFocus={focusPlanet}
-            onProposeGoal={onProposeGoal}
+            onProposeGoal={scope && onProposeGoal ?
+              (agent, goal, review) => onProposeGoal(agent, goal, scope, !!review) : undefined}
           />
         ) : (
           <Inspector
@@ -1047,10 +1134,12 @@ export function UniverseView({
             onBindNode={(id, nodeId) => dispatch({ type: 'planet/update', id, patch: { nodeId, sessionId: null } })}
             details={details}
             controls={controls}
+            actionVersion={JSON.stringify([space.id, space.workflow, projection.observed?.revision])}
             readOnly={viewMode === 'run'}
-            sessionAction={sessionAction}
-            onRequestAction={onRequestAction}
-            onRequestControl={onRequestControl}
+            sessionAction={open}
+            onRequestAction={bound && onRequestAction ?
+              (planetId, action) => onRequestAction(planetId, action, bound) : undefined}
+            onRequestControl={bound && onRequestControl ? control => onRequestControl(control, bound) : undefined}
             onBindWorkflow={(workflow) =>
               dispatch({ type: 'space/bindWorkflow', id: space.id, workflow })
             }

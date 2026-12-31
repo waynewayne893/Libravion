@@ -212,6 +212,20 @@ impl Flow {
             ("name".into(), json!(self.data.definition.name)),
             ("controls".into(), json!(controls)),
         ]);
+        // A damaged policy must still allow users to stop or reconcile a run.
+        // Fail closed for new dispatch only.
+        let budget_closed = match super::budget::read(db, self.project) {
+            Ok(budget) => {
+                if budget.configured() {
+                    fields.insert("projectBudget".into(), serde_json::to_value(&budget)?);
+                }
+                budget.blocked.is_some()
+            }
+            Err(_) => {
+                fields.insert("budgetUnavailable".into(), json!(true));
+                true
+            }
+        };
         let history = super::routing::history(db, self.id)?;
         let catalog = super::routing::catalog(db, self.project)?;
         for (i, n) in out["nodes"]
@@ -224,11 +238,19 @@ impl Flow {
             if closed {
                 allowed.retain(|a| !matches!(a, Action::Dispatch | Action::Accept));
             }
+            if budget_closed {
+                allowed.retain(|a| !matches!(a, Action::Dispatch));
+            }
             if allowed.contains(&Action::Assign) {
                 n["routes"] = json!(self.candidates(i, &history, &catalog));
             }
             if allowed.contains(&Action::Rework) {
                 n["rework"] = json!(self.rework_options(i));
+            }
+            if !closed && allowed.contains(&Action::Approve) {
+                if let Some(options) = self.follow_up_options(i, &history) {
+                    n["followUp"] = options;
+                }
             }
             if !closed && self.may_propose(i) {
                 n["proposals"] = json!(self.proposals(i));
@@ -239,6 +261,12 @@ impl Flow {
             }
             n["allowed"] = json!(allowed);
         }
+        if super::energy::annotate(db, self, &mut out).is_err() {
+            // Never turn a corrupt preference into an execution lock or a recommendation.
+            out["requirementsUnavailable"] = json!(true);
+        }
+        self.executions(db, &mut out)?;
+        crate::project_context::publications::annotate(db, self.project, self.id, &mut out["nodes"])?;
         out["events"] = events(db, self.id, None)?;
         Ok(out)
     }

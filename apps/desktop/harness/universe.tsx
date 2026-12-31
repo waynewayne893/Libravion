@@ -25,6 +25,28 @@ import type { UniverseDocument } from '../src/universe/model'
 
 const baseAdapter = createFixtureAdapter()
 
+// The sample pages report a synthetic observation, so the host callbacks are
+// wired exactly as they are in the product: an action opens the task panel,
+// it never fabricates a run. The page itself says that it is synthetic.
+function withObservation(adapter: UniverseAdapter): UniverseAdapter {
+  return {
+    ...adapter,
+    async project(space, projectId, refresh) {
+      const projection = await adapter.project(space, projectId, refresh)
+      const observed = space.workflow
+        ? {
+            id: space.workflow.flowId,
+            projectId: space.workflow.projectId,
+            revision: 6,
+            state: 'active' as const,
+            watch: true,
+          }
+        : undefined
+      return { ...projection, mode: 'live' as const, note: null, observed }
+    },
+  }
+}
+
 // The page can be opened in a state of attention: one instance waits for a
 // human and one failed. The flag is in the address, so the sample and the
 // state of attention are two views of the same space.
@@ -37,7 +59,7 @@ const ATTENTION_EVENTS: Record<string, { label: string; state: string }> = {
   'planet-3': { label: '演示事件：复核结论等待人工确认', state: 'submitted' },
   'planet-4': { label: '演示事件：整合交付失败，等待重试', state: 'failed' },
 }
-const demoAdapter: UniverseAdapter = {
+const demoAdapter: UniverseAdapter = withObservation({
   ...baseAdapter,
   async project(space, projectId, refresh) {
     const projection = await baseAdapter.project(space, projectId, refresh)
@@ -70,7 +92,7 @@ const demoAdapter: UniverseAdapter = {
     }
     return { ...projection, planets, routes, details }
   },
-}
+})
 // ---- the multi agent scenario -----------------------------------------
 //
 // The contract of the native multi agent core, in one small space: a result
@@ -224,7 +246,7 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
   },
 }
 
-const multiagentAdapter: UniverseAdapter = {
+const multiagentAdapter: UniverseAdapter = withObservation({
   ...baseAdapter,
   async project(space, projectId, refresh) {
     const projection = await baseAdapter.project(space, projectId, refresh)
@@ -281,7 +303,7 @@ const multiagentAdapter: UniverseAdapter = {
       : projection.context
     return { ...projection, planets, routes, details, nodes, context }
   },
-}
+})
 
 const counters = { space: 0, planet: 0, route: 0 }
 const planets = [
@@ -305,7 +327,9 @@ const seed: UniverseDocument = {
         { id: 'route-3', sourcePlanetId: 'planet-3', targetPlanetId: 'planet-4', kind: 'delivery', label: '成果引用' },
       ],
       viewport: { x: 0, y: 0, zoom: 1 },
-      workflow: null,
+      // The sample space is bound to the sample workflow, so the host
+      // callbacks are wired exactly as they are in the product.
+      workflow: { projectId: 1, flowId: 101 },
       version: 1,
       createdAt: 0,
       updatedAt: 0,
@@ -489,6 +513,7 @@ function Harness() {
         </button>
       </div>
       <div className="harness-surface">
+        <span className="harness-synthetic">合成演示数据 · 非真实宿主</span>
         <UniverseView adapter={multiagent ? multiagentAdapter : demoAdapter}
           projectId={1}
           projectName="临时项目"

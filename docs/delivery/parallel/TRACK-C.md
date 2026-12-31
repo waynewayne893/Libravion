@@ -1,0 +1,75 @@
+# Track C · 前端架构与交互完善（Gemini 主导 / MiniMax 实现）
+
+## 当前工作树、分支与 HEAD
+
+| 项 | 值 |
+| --- | --- |
+| 工作树 | `/Users/brantwayne/Desktop/Libravion/universe-multi-agent-ui` |
+| 分支 | `feat/universe-multi-agent-ui`（既有有效分支，按指令继续使用，未重命名、未重置） |
+| HEAD | 见 `git log -1` |
+| 远端 | `origin/feat/universe-multi-agent-ui` |
+| 构建输出 | 本工作树独立的 `apps/desktop/dist` |
+| 门禁端口 | 5201–5204（与核心线不相邻） |
+
+## 继承的固定基线
+
+- Build 686 / PR #90 / `175eaa65962408956ac41db9e66d91c719ac8e9a`
+- `integration/mac-personal-030-acceptance`
+- Wave 1 `876a99d` → Wave 2 `4249349` → Wave 3A `8416983`（本分支自建，未移植 PR #77–#87 的成果）
+- 核心线检查点：PR #91 `feat/native-multi-agent-core`（协调参考 `fc5a1bf0b365db4f38ec4af954fea32775a8faa7`，本分支已合并其已提交状态）
+
+## 当前 Ultimate Goal
+
+　　与 Astra 持续并行：核心线每落地一个能力（Phase 4a/4b/5a/5b/6），本线就把它转成可运行、可交互、视觉统一且通过双窗口截图门禁的 Spatial Pod 驾驶舱体验。已完成 Wave 1–4 与 Stage 1、Stage 2 的预算指示器。
+
+## 负责文件与目录清单
+
+| 路径 | 内容 |
+| --- | --- |
+| `apps/desktop/src/universe/Planet.tsx` | 空间舱卡片：状态胶囊、执行身份、角色角标、舱内微操作条 |
+| `apps/desktop/src/universe/Inspector.tsx` | 驾驶舱：执行追溯、成果验收、摘录发布与撤销、人工分支、持锁对账、算力证据 |
+| `apps/desktop/src/universe/CommandCenter.tsx` | 指挥中心：预算与并发胶囊、算力证据、共享摘录边界 |
+| `apps/desktop/src/universe/Constellation.tsx` | 星座画廊：结构标签与安全边界 |
+| `apps/desktop/src/universe/ConstellationMiniMap.tsx` | 迷你星图 |
+| `apps/desktop/src/universe/SpaceCanvas.tsx` | 画布：节点尺寸、取景、连线真实态判定 |
+| `apps/desktop/src/universe/Route.tsx` | 连线：真实路线与布局线、箭头 |
+| `apps/desktop/src/universe/podActions.tsx` | 舱体动作上下文 |
+| `apps/desktop/src/universe/ConfirmAction.tsx` | 内联二次确认与原因输入 |
+| `apps/desktop/src/universe/EnergyCard.tsx` | 算力证据卡 |
+| `apps/desktop/src/universe/podView.ts` | 视图侧纯规则（状态、追溯、注意力、预算、分叉、摘录来源） |
+| `apps/desktop/src/universe/spatial.ts` | 几何与落位 |
+| `apps/desktop/src/universe/universe.css` | 全部视觉 |
+| `apps/desktop/src/universe/GhostPreview.tsx`、`SharedContext.tsx` | 虚影预览、共享上下文 |
+| `apps/desktop/harness/`、`apps/desktop/test/` | 演示场景、门禁与单测 |
+| `docs/delivery/evidence/universe/`、`docs/delivery/UNIVERSE-FRONTEND-SYNC-STATUS.md` | 证据与接线清单 |
+
+## 明确禁止修改的边界
+
+　　不触碰 `src-tauri/` 全部 Rust 代码、`src/workflow/`、`WorkflowPanel.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/DesktopUniverse.tsx`、`universe/adapters/`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`src/types/xyflow-react.d.ts`。不重复研发账户授权、运行时发现与工作流调度逻辑。核心线目录 `native-multi-agent-core` 全程只读。
+
+## 已复用模块及实现路径
+
+- 核心线的 `projectFlow`（真实 DAG 判定）、`UniverseProjection.observed`、`NodeRun.execution/attempt/requestId/followUp/publicationCount`、`Flow.projectBudget`：前端按可选字段读取，缺失一律「宿主未报告」。
+- 既有 `@xyflow/react`、`@dagrejs/dagre` 与 Meridian 双主题变量：零新增依赖。
+- Wave 1–4 的空间舱、驾驶舱抽屉、四向锚点、星座画廊与提案虚影。
+
+## 依赖其他任务线的接口契约
+
+| 来自 | 前端读取 | 缺失时的表现 |
+| --- | --- | --- |
+| Track B | `projection.observed`、`NodeRun.execution/attempt/requestId`、`relation()` 决定的连线状态 | 写操作降级为只读并禁用；追溯写「宿主未报告」 |
+| Track B | `Flow.projectBudget`、额度窗口与接棒排序 | 预算胶囊隐藏；算力卡写「未知 / 宿主未报告」 |
+| Track D | 会话、运行时、额度来源 | 会话按钮禁用并说明原因 |
+
+## 已发现或预计发生的文件冲突
+
+1. `universe/Planet.tsx`、`Inspector.tsx`、`CommandCenter.tsx`、`SpaceCanvas.tsx`、`Universe.tsx`、`podActions.tsx`：核心线与本线都改过。解决原则是继承核心线的接线（`PodActions.live/review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留本线的契约措辞与证据态。
+2. `universe/Universe.tsx` 是共享集成边界：本线只改与视图有关的读法，接线部分以核心线为准。
+3. 核心线曾有 12 个新控件缺 `tabIndex={0}`（已由 `fc5a1bf` 自行修复）。
+
+## 当前进度、验收条件、阻塞与下一步
+
+- 进度：Wave 1–4、Stage 1（4a/4b）、Stage 2 的预算与并发指示器已落地；已合并核心线 `3c3a3b2` 的已提交状态。
+- 验收：`npm run typecheck`、`npm run build`、`npm test`（1045 项）、`studio-workspace-check`、wave1–wave4 与 stage1 五道门禁全绿；截图在 `docs/delivery/evidence/universe/`。
+- 阻塞：无。awaiting / failed 状态与 Energy 额度证据目前只由开发用 harness 的合成场景提供，产品路径待核心线投影。
+- 下一步：Stage 2 的 Energy 精修（对齐核心线 5b 的额度窗口与主备排序）、Stage 3 的可执行星座（对齐 6a 的协作结构捕获与导入核验）、Stage 4 的跨线零冲突合入准备。

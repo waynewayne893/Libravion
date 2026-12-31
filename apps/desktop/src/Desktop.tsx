@@ -52,8 +52,9 @@ import {
   type WorkspaceBindingDraft,
 } from './harness'
 import { WorkspaceIdentityCard } from './HarnessPanels'
-import { WorkflowPanel } from './WorkflowPanel'
+import { WorkflowPanel, type WorkflowPanelProps } from './WorkflowPanel'
 import { destinations, historyOnly, resolveDispatch } from './workflow/destination'
+import { energyFrame } from './workflow/energy'
 import type { SendSelection, WorkflowBinding } from './workflow/contract'
 import { ProjectFolderCard } from './ProjectFolderCard'
 import { HumanTerminal } from './HumanTerminal'
@@ -2579,6 +2580,21 @@ export function Desktop() {
       { model: target.model, effort: target.effort }, null, binding)) throw new Error('请核对关联会话的回执。')
   }
 
+  const workflowHost: WorkflowPanelProps | undefined = project ? {
+    projectId: project.id,
+    energy: energyFrame({ ...accountHost, previewSnapshot: preview.snapshot, manifests,
+      codexBusy: Boolean(busy || unresolved || activityState.phase === 'process_unknown') },
+      agentAuth, codexAccount, runtime.current, unifiedSessions, Date.now()),
+    sessions: [...workflowDestinations(project.id), ...historyOnly(project.id, unifiedSessions)],
+    onOpenSession: (agent, id) => {
+      const matches = unifiedSessions.filter(s => s.agentId === agent && s.sourceId === id && s.projectId === project.id)
+      if (matches.length !== 1 || matches[0]?.lifecycle?.archived || selectionRef.current.projectId !== project.id) return
+      selectUnifiedSession(matches[0]!)
+      setDestination({ view: 'session', projectId: project.id })
+    },
+    onDispatch: dispatchWorkflow,
+  } : undefined
+
   const projectPanel = project ? (
     <div className="alpha2-project-panel">
       <div className="alpha2-card project-overview">
@@ -2604,14 +2620,7 @@ export function Desktop() {
       </div>
 
       <ProjectFolderCard projectId={project.id} />
-      <WorkflowPanel key={project.id} projectId={project.id} sessions={[...workflowDestinations(project.id), ...historyOnly(project.id, unifiedSessions)]}
-        onOpenSession={(agent, id) => {
-          const matches = unifiedSessions.filter(s => s.agentId === agent && s.sourceId === id && s.projectId === project.id)
-          if (matches.length !== 1 || selectionRef.current.projectId !== project.id) return
-          selectUnifiedSession(matches[0]!)
-          setDestination({ view: 'session', projectId: project.id })
-        }}
-        onDispatch={dispatchWorkflow} />
+      {workflowHost && <WorkflowPanel key={project.id} {...workflowHost} />}
       {macWorkspace && <HumanTerminal key={'terminal-' + project.id} projectId={project.id} />}
       {!macWorkspace && projectDiagnostics}
       {!macWorkspace && <ProjectGithubMcpCard projectId={project.id} />}
@@ -2887,6 +2896,7 @@ export function Desktop() {
         diagnosticsPanel={diagnosticsPanel}
         updatePanel={<SoftwareUpdateConnected />}
         projectPanel={projectPanel}
+        workflowHost={workflowHost}
         capabilityState={capabilityState}
         previewSnapshot={preview.snapshot}
         projectName={project?.name ?? null}

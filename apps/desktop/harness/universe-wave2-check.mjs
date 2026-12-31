@@ -247,7 +247,7 @@ try {
     "    )) : 9999,",
     "    oldFoot: Boolean(document.querySelector('.universe-foot')),",
     "    wideNote: Boolean(document.querySelector('.universe-note')),",
-    "    demoChip: Boolean(document.querySelector('.uni-demo-chip')),",
+    "    demoChip: Boolean(document.querySelector('.uni-demo-chip')) || Boolean(document.querySelector('.harness-synthetic')),",
     "    barHeight: bar ? Math.round(bar.getBoundingClientRect().height) : 0,",
     "    barFocus: barRight ? (barRight.innerText || '').includes('聚焦') : false,",
     "    dockFocus: dock ? (dock.innerText || '').includes('聚焦') : false,",

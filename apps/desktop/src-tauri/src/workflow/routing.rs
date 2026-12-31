@@ -29,7 +29,7 @@ pub(super) fn upstream<'a>(d: &'a Definition, id: &str) -> HashSet<&'a str> {
     parents
 }
 
-const ROUTES: [(Provider, &str, &str); 4] = [
+pub(super) const ROUTES: [(Provider, &str, &str); 4] = [
     (Provider::Codex, "Codex", "app-server"),
     (Provider::Antigravity, "Antigravity", "acp"),
     (Provider::DeepSeekHarness, "DeepSeek Harness", "acp"),
@@ -161,6 +161,8 @@ pub(super) struct Candidate {
     agent: Provider,
     protocol: String,
     replies: u32,
+    accepted: u32,
+    reviewed: u32,
     failures: u32,
     active: u32,
     unknown: u32,
@@ -174,10 +176,36 @@ pub(super) struct Candidate {
 // separately from ALL unresolved turns. Never share statistics across projects.
 pub(super) fn catalog(db: &Connection, project: i64) -> Result<Vec<Candidate>> {
     let mut registry = AgentRegistry::new();
-    let mut outcomes=db.prepare("SELECT count(*) FILTER (WHERE outcome='done'),count(*) FILTER (WHERE outcome='failed'),
-        CAST(avg(CASE WHEN outcome='done' AND settled>=started THEN settled-started END) AS INTEGER)
-        FROM (SELECT outcome,started,settled FROM workflow_attempts WHERE project=? AND agent=? AND settled IS NOT NULL
-        ORDER BY started DESC,request LIMIT 32)")?;
+    // Use the last explicit human decision for the same settled request.
+    // Declines and revocations count in the denominator. Ongoing reviews,
+    // transport errors and older records without a matched decision do not.
+    let mut outcomes = db.prepare(
+        "WITH recent AS MATERIALIZED (
+            SELECT flow,node,attempt,request,agent,session,outcome,started,settled
+            FROM workflow_attempts WHERE project=?1 AND agent=?2 AND settled IS NOT NULL
+            ORDER BY started DESC,request LIMIT 32
+         ), decisions AS MATERIALIZED (
+            SELECT a.*, CASE WHEN a.outcome='done' THEN (
+              SELECT CASE WHEN json_extract(e.event,'$.label')=?3
+                AND json_extract(e.event,'$.state')='done' AND json_extract(e.event,'$.accepted')=1
+                AND length(json_extract(e.event,'$.decisionScope'))=64 THEN 1
+                WHEN json_extract(e.event,'$.label') IN (?4,?5)
+                AND json_extract(e.event,'$.state')='failed' THEN 0 END
+              FROM workflow_events e WHERE e.flow=a.flow
+                AND json_extract(e.event,'$.requestId')=a.request
+                AND json_extract(e.event,'$.nodeId')=a.node
+                AND json_extract(e.event,'$.attempt')=a.attempt
+                AND json_extract(e.event,'$.sessionId')=a.session
+                AND json_extract(e.event,'$.agent')=a.agent
+                AND json_extract(e.event,'$.label') IN (?3,?4,?5)
+              ORDER BY e.seq DESC LIMIT 1
+            ) END AS accepted FROM recent a
+         )
+         SELECT count(*) FILTER(WHERE outcome='done'), count(*) FILTER(WHERE outcome='failed'),
+           CAST(avg(CASE WHEN outcome='done' AND settled>=started THEN settled-started END) AS INTEGER),
+           count(*) FILTER(WHERE accepted=1),count(accepted)
+         FROM decisions",
+    )?;
     let mut load = db.prepare(
         "SELECT count(*) FILTER (WHERE outcome='running'),count(*) FILTER (WHERE outcome='unknown')
         FROM workflow_attempts WHERE project=? AND agent=? AND settled IS NULL",
@@ -210,15 +238,19 @@ pub(super) fn catalog(db: &Connection, project: i64) -> Result<Vec<Candidate>> {
             .adapter_id
             .as_str()
             .to_owned();
-        let (replies, failures, mean_ms) = outcomes.query_row(params![project, key], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-        })?;
+        use super::dependencies::{ACCEPTED, DECLINED, REVOKED};
+        let (replies, failures, mean_ms, accepted, reviewed) = outcomes.query_row(
+            params![project, key, ACCEPTED, DECLINED, REVOKED], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?;
         let (active, unknown) =
             load.query_row(params![project, key], |r| Ok((r.get(0)?, r.get(1)?)))?;
         items.push(Candidate {
             agent,
             protocol,
             replies,
+            accepted,
+            reviewed,
             failures,
             active,
             unknown,

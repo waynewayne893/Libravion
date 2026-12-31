@@ -171,6 +171,7 @@ export type Alpha2AppProps = {
   diagnosticsPanel: ReactNode
   updatePanel?: ReactNode
   projectPanel: ReactNode
+  workflowHost?: import('./workflow/contract').WorkflowPanelProps | undefined
   capabilityState: HarnessCapabilityState
   previewSnapshot: PreviewSnapshot | null
   projectName: string | null
@@ -1057,7 +1058,7 @@ export function Alpha2App(props: Alpha2AppProps) {
               : <Suspense fallback={<p role="status">正在打开协作空间…</p>}>
                   <DesktopUniverse key={props.activeProjectId ?? 'independent'}
                     projectId={props.activeProjectId} projectName={universeProject?.name ?? null}
-                    sessions={props.sessions} openSession={openSession} />
+                    sessions={props.sessions} openSession={openSession} workflowHost={props.workflowHost} />
                 </Suspense>
             )}
             {view === 'agents' && <section className="workbench-page workbench-agents">{props.agentAccountPanel}</section>}

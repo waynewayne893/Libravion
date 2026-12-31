@@ -2,6 +2,18 @@
 
 　　从 [#90 的 Build 686](https://github.com/waynewayne893/Libravion/pull/90) 接续至 `feat/native-multi-agent-core`。按[实施状态](docs/delivery/MULTI-AGENT-IMPLEMENTATION-STATUS.md)第一项未完成工作继续，先读[复用矩阵](docs/delivery/MULTI-AGENT-ROADMAP.md)与[MiniMax 契约](docs/delivery/MULTI-AGENT-FRONTEND-CONTRACT.md)。本线只使用独立工作树和合成工程。真实订阅验证需要专项许可，保留现有原生安全门禁。历史验收线独立，以下记录只供追溯。
 
+　　[Draft PR #91](https://github.com/waynewayne893/Libravion/pull/91) 只审阅相对 #90 的增量。工作台已有“双 Agent 交接与复核”，运行 `workflow` 过滤的 Rust 用例可复验隔离工程。真实联测入口默认忽略，不可批量启用。本轮专项检查在连接前停止，未发送。新版本授权须走原生交互，后续接手者不得继承一次性许可。空间已接入同一个工作流宿主。用 `apps/desktop/harness/universe-native-check.mjs` 复核跨视图链路，命令和覆盖范围见实施状态。流程完成后可将 Agent 成果的连续摘录存入项目资料。引用者仍须逐轮核对，来源失效时重新选材。审批前的「需要补查」可用 `--follow-up` 重跑。并行中断按节点对账，收到回执后仍需手动继续。工作流列表和运行页均可查看项目累计预算。旧客户端不执行新增的项目限制。分配建议只使用已有读数，按当前会话逐项核对。模型价格由本人确认，填入候选不会触发改派或发送。
+
+　　在协作空间的「星座」中输入新目标，审阅内置或已保存的协作草稿。v2 模板默认无指派、0 轮。原流程完成并经最终人工审批后可选择「提取已验收结构」。使用 `--template --follow-up` 复验。导入不授予任何项目权限。
+
+　　完成并审批后用「选择可复用方法」共享固定核对步骤。接收项目主动选择「查找脱敏方法」，逐项核对后才可在工作流中使用。来源项目在列表的「管理已共享方法」中撤回。不会复制原项目名称、原始成果或会话。
+
+　　Windows GNU 交叉检查覆盖主程序与测试目标。复验时保留 `--locked`，`tempfile` 在两端的测试使用相同锁定版本。Windows 实机、MSVC 和 WebView2 另验。
+
+　　若分配建议为空，先核对原生模型目录、项目剩余轮次和未决请求。已隔离的未知请求仍占并发。额度不完整或来源有冲突时不能认作可用。
+
+　　四线并行时本工作树为 [Track B](docs/delivery/parallel/TRACK-B.md)。先核对登记的输入、共享入口与未决事项。C 接管 Universe 视觉，D 接管原生账户，A 接管 Personal 交付。核心契约由 B 维护。新增跨界写入须先协调。
+
 # Personal Stable 01 接续
 
 ## 0.3.0 · Build 686 联合候选

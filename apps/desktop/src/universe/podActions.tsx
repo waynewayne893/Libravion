@@ -16,8 +16,11 @@ export type PodSession = {
 }
 
 export type PodActions = {
+  live: boolean
   // The session of an instance, or null when there is none.
   session: (planetId: string) => PodSession | null
+  // Opens the unique pending Human gate of an accepted receipt, if any.
+  review: (planetId: string) => (() => void) | undefined
   // Creates the next instance of the chain and links it to the given one.
   handoff: (planetId: string, agent: Agent) => void
 }

@@ -1,0 +1,134 @@
+{
+  "generatedAt": "2026-12-31T21:10:11.813Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "space": {
+      "pods": 4,
+      "submitted": true,
+      "submittedCapsule": "成果待验收",
+      "submittedRim": "linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(234, 179, 8, 0.92) 30%, rgba(45, 212, 191, 0.92) 70%, rgba(0, 0, 0, 0))",
+      "runningCapsule": "已派发等待响应",
+      "unknownCapsule": "状态未知",
+      "runtimeRoutes": 1,
+      "layoutRoutes": 4,
+      "layoutAnimations": [
+        "none",
+        "none",
+        "none",
+        "none"
+      ],
+      "layoutFilters": [
+        "none",
+        "none",
+        "none",
+        "none"
+      ],
+      "layoutActive": 0,
+      "layoutMarkers": [
+        "url(#uni-arrow-handoff-planned)",
+        "url(#uni-arrow-delivery-planned)",
+        "url(#uni-arrow-parallel-planned)",
+        "url(#uni-arrow-branch-planned)"
+      ],
+      "dispatched": {
+        "thread": "none",
+        "threadOpacity": "0",
+        "dot": "none"
+      },
+      "layoutHint": "仅布局示意，非执行依赖"
+    },
+    "spill": {
+      "found": true,
+      "overflow": "hidden",
+      "busy": [],
+      "region": {
+        "x": 380,
+        "y": 241,
+        "width": 120,
+        "height": 8
+      }
+    },
+    "spillPixels": {
+      "stable": true
+    },
+    "review": {
+      "drawer": true,
+      "excerpt": "取证明细已整理：3 份来源、1 处口径冲突待裁决。",
+      "chips": [
+        "worktree:sample",
+        "https://example.invalid/issue/7",
+        "快线复核",
+        "慢线复核 · 已锁定"
+      ],
+      "trace": [
+        "尝试 #1",
+        "请求 req-7f2a",
+        "运行时 宿主未报告",
+        "会话 demo-session-1"
+      ],
+      "buttons": [
+        "接受结果",
+        "驳回",
+        "返工"
+      ]
+    },
+    "reason": {
+      "input": true,
+      "placeholder": "写下这次决定的原因",
+      "confirmDisabled": true
+    },
+    "energy": {
+      "card": true,
+      "rows": [
+        "Agent DeepSeek Harness",
+        "模型 deepseek-v4.1-flash",
+        "运行能力 V4.1 Flash",
+        "额度原文 周额度 62%",
+        "额度状态 紧张",
+        "额度来源 native/quota 观测",
+        "观测时间 01:20:00",
+        "重置时间 00:00:00",
+        "轮次预算 12 轮 · 已用 4 轮",
+        "历史耗时 1 分钟",
+        "验收统计 待验收 1 · 已验收 3"
+      ],
+      "suggest": "建议接棒 Codex 当前 Provider 额度偏紧，建议改由 Codex 接棒复核。 这只是一条建议：不会自动切换，也不会发起计费调用。",
+      "reconcile": "待对账 宿主没有报告这个实例的结果。未知结果不会被自动重发：先核实，再决定。 核实对账"
+    },
+    "constellation": {
+      "tags": [
+        "4 节点",
+        "3 连线",
+        "0 人工门禁"
+      ],
+      "roles": [
+        "规划者",
+        "执行者",
+        "复核者",
+        "整合者"
+      ],
+      "boundary": [
+        "模板仅复用协作结构，应用不授予执行权限，不含私人会话、账户凭据与项目预算。",
+        "v1 只导入布局。v2 只保存协作结构，不创建工作流或授予权限：导入不授予执行权限， 不含私人会话、账户凭据与项目预算。"
+      ]
+    },
+    "compact": {
+      "canvas": "rgb(245, 247, 251)",
+      "barHeight": 44,
+      "drawer": true,
+      "inspectorScrolls": true,
+      "podWidth": 248,
+      "sideways": false
+    }
+  },
+  "screenshots": [
+    "01-wave4-submitted-review-dark-1280x800.png",
+    "02-wave4-energy-and-trace-dark-1280x800.png",
+    "03-wave4-constellation-executable-dark-1280x800.png",
+    "04-wave4-light-and-800x560-compact.png"
+  ],
+  "console": []
+}

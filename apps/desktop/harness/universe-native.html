@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>协作空间 · 隔离工程</title>
+  <style>
+    html,body,#root { margin:0; height:100%; }
+    #root { display:grid; grid-template-rows:32px minmax(0,1fr); }
+    #root > main { min-height:0; overflow:auto; }
+    #root > header { display:flex; align-items:center; gap:12px; padding:4px 12px; }
+  </style>
+</head><body><div id="root"></div><script type="module" src="/harness/universe-native.tsx"></script></body></html>
