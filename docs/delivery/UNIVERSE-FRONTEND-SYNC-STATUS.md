@@ -131,15 +131,17 @@
 - 两条线相对共同基线都改过的视图文件有 **6 个**：`universe/Planet.tsx`、`universe/Inspector.tsx`、`universe/CommandCenter.tsx`、`universe/SpaceCanvas.tsx`、`universe/Constellation.tsx`、`universe/universe.css`；手工调和时这几处的取舍是：保留核心线的接线（`PodActions.live`/`review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留前端的契约措辞与证据态（`已派发等待响应`/`执行中`/`在途`/`在途 · 未观测`/`状态未知`、布局线不带运行色、驳回原因随请求上行）。
 - **本分支已把核心线 `08eee80` 合进自己的历史**（`git merge-base --is-ancestor 08eee80 HEAD` 为真）：集成方若先把核心线合进基线、再合本分支，git 的三方合并以 `08eee80` 为共同祖先，剩下要处理的只有前端视图的改动，其余文件在 git 层面没有冲突。**这个结论的前提是「Track B 的顶端仍是 `08eee80`」**——已核过远端 `origin/feat/native-multi-agent-core` 的顶端此刻正是 `08eee80`；若它又落地新提交，两条线都改过的那 6 个视图文件就是和解点。
 
-### 这个 PR 在 GitHub 上会显示 151 个文件
+### 这个 PR 在 GitHub 上会显示 152 个文件
 
-　　PR 的 base 仍是 Build 686 的基线 `175eaa6`，它**不含**核心线的提交，所以 GitHub 上的差异是 151 个文件，而不是前端自有的那些：
+　　PR 的 base 仍是 Build 686 的基线 `175eaa6`，它**不含**核心线的提交，所以 GitHub 上的差异是 152 个文件，而不是前端自有的那些：
 
 | 构成 | 数量 | 说明 |
 | --- | --- | --- |
 | 核心线继承的 | 104 | 核心线 `08eee80` 相对基线的全部改动，本分支原样带着 |
-| 前端自有的 | 47 | 33 个文档与证据、5 个 harness、5 个视图文件、4 个测试 |
+| 前端独有的 | 48 | 5 个视图文件、5 个 harness、5 个测试、2 份登记文档，加 31 个证据文件 |
 | 两条线都改过 | 6 | 上面那六个视图文件，是手工调和时唯一要逐处取舍的地方 |
+
+　　三个数对得上：相对核心线 `08eee80`，本线增量 **54** 个（23 个自有 + 31 个证据）；相对基线 `175eaa6`，PR 可见 **152** 个（104 + 48）；而 **48 = 54 − 6**，减掉的正是两条线都改过的那六个视图文件。
 
 　　**建议的合入顺序：先 Track B（核心线），再 Track C（本分支）**。先合核心线时，本分支是它的后代，git 的三方合并以 `08eee80` 为共同祖先，前端带来的增量只有 53 个文件（22 个源码与文档 + 31 个证据），全部是核心线此后没有再动过的文件——零冲突。
 
@@ -154,13 +156,15 @@
 　　复核命令（在合入方的仓库里，把 `08eee80` 换成核心线的实际检查点）：
 
 ```sh
-# 这个 PR 在 GitHub 上会显示的文件数（应为 151）
+# 这个 PR 在 GitHub 上会显示的文件数（应为 152）
 git diff --name-only 175eaa6 HEAD | wc -l
 # 其中核心线继承的（应为 104）
 git diff --name-only 175eaa6 08eee80 | wc -l
-# 其中前端自有的（应为 47）
+# 其中前端独有的（应为 48；= 本线增量 54 − 两条线都改过的 6）
 comm -23 <(git diff --name-only 175eaa6 HEAD | sort) \
          <(git diff --name-only 175eaa6 08eee80 | sort) | wc -l
+# 本线相对核心线的增量（应为 54：23 个自有 + 31 个证据）
+git diff --name-only 08eee80 HEAD | wc -l
 
 # 「零冲突」的两个前提
 git rev-parse --short origin/feat/native-multi-agent-core   # 此刻应为 08eee80
