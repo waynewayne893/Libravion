@@ -11,5 +11,6 @@
 ## 进度与验收
 
 - [√] 只读证实程序从授权的 1.6.4 变为通过签名和摘要核验的 1.6.6。旧授权在握手前失效。
-- [ ] 收口重新授权、安装与发现、登录刷新及会话可恢复操作。验证 20 轮、半小时异常恢复、全量测试、发行边界、许可证与双端 CI。
+- [√] 第一个检查点 `7f58f8c`。兼容扩展 `desktop_environment.agyVerifiedVersion` 和 `macLifecycle.approvedVersion`，仅显示版本，不授权。对应展示类型在 MacEnvironment 和 nativePreviewModel。专用 CI 只在本线 PR 检查源码，不签发、不更新共享工作流。
+- [ ] 收口安装与发现、登录刷新及会话可恢复操作。验证 20 轮、半小时异常恢复、全量测试、发行边界、许可证与双端 CI。
 - [ ] 按 [验收记录](../NATIVE-CONNECTIVITY-ACCEPTANCE.md) 分列实机证据。等待本人在原生窗口确认新指纹、受控真实联测及 Windows 节点。未证明计费的客户端继续禁止发送。

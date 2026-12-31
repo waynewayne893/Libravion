@@ -9,6 +9,10 @@ use std::sync::Arc;
 #[path = "mac_antigravity_tests.rs"]
 mod mac_antigravity_tests;
 
+#[cfg(target_os = "macos")]
+#[path = "mac_onboarding_checks.rs"]
+mod mac_onboarding_checks;
+
 #[path = "book_tests.rs"]
 mod book_tests;
 

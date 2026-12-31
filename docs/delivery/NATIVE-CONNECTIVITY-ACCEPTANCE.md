@@ -4,12 +4,15 @@
 
 　　从仓库根目录运行。Rust 命令前缀为 `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --bin Libravion`。进程测试使用现有 Node 合成对端和独立中文空格路径，每五轮终止一次空闲子进程，观察退出后再连接，检查新运行实例与断开后的宿主状态。无订阅消耗。
 
-- [ ] 前缀加 `native_preview::tests::native_onboarding_twenty_cycles -- --exact --nocapture`。
+- [√] 前缀加 `native_preview::tests::native_onboarding_twenty_cycles -- --exact --nocapture`。20 轮正常断开，另有 4 次强制退出后重连。
+- [√] 引导回归通过 TypeScript、38 个账户界面用例与 4 个原生 Antigravity 绑定用例。
 - [ ] 前缀加 `native_preview::tests::native_onboarding_soak -- --exact --ignored --nocapture --test-threads=1`，同一 Host 至少运行 1800 秒。
 - [ ] TypeScript、前端全量、Rust 全量、发布边界与许可检查。
 - [ ] GitHub Actions 的 Mac 和 Windows 结果独立登记。
 
 ## 授权脱敏实证与实机
+
+　　首次无消息联测未取得独占锁。确认应用资料已在使用，未启动客户端，也未改写任何授权。
 
 | 产品 | 当前证据 | 尚待验证 |
 | --- | --- | --- |

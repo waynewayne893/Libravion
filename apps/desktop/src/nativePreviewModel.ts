@@ -95,6 +95,7 @@ export type MacLifecycle = {
     | 'orphan' | 'unknown' | 'witness' | 'reboot' | 'ready'
   authorized: boolean
   profile?: 'personal' | 'isolated'
+  approvedVersion?: string
   failure?: string
   ticket?: string
 }

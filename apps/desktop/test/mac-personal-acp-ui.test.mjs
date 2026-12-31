@@ -448,3 +448,54 @@ test('Mac cards separate launcher consent, vendor login and current project cont
   assert.doesNotMatch(textOf(screen.root), /能力与限制|可申请恢复|PRIVATE/)
   assert.equal(calls.length, 0)
 })
+
+test('signed 1.6.6 first replaces the 1.6.4 binding, then offers separate native reauthorization', async () => {
+  const changed = makePreview({
+    reason: '程序版本或摘要已变化，请在「Agent 与账户」重新核验并授权。',
+    macLifecycle: { phase: 'idle', authorized: true, profile: 'personal', approvedVersion: '1.6.4' },
+  })
+  let refreshes = 0
+  const props = baseProps(changed, async () => { refreshes++ })
+  const environment = (binding) => ({
+    ...props, macEnvironment: { ...props.macEnvironment, report: {
+      ...props.macEnvironment.report, agyCandidate: true, antigravity: binding, agyVerifiedVersion: '1.6.6',
+    } },
+  })
+  await act(async () => { screen = TestRenderer.create(React.createElement(AgentAccountCenter, environment('changed'))) })
+  assert.match(textOf(card()), /重新核验本机程序/)
+  assert.match(textOf(card()), /1\.6\.4.*1\.6\.6/)
+  assert.ok(button('autoBind'))
+  assert.equal(button('enableRuntime'), undefined)
+  assert.equal(button('connectPreview'), undefined)
+  await act(async () => screen.update(React.createElement(AgentAccountCenter, environment('bound'))))
+  assert.match(textOf(card()), /重新核验并授权/)
+  assert.equal(button('connectPreview'), undefined)
+  assert.deepEqual(calls, [])
+  await press('enableRuntime')
+  assert.deepEqual(calls, [['enable_mac_agent_runtime', 'antigravity', true]])
+  assert.equal(refreshes, 1)
+})
+
+test('unverified installations do not offer consent or expose raw host errors', async () => {
+  const state = makePreview({
+    reason: 'private/path/raw-secret',
+    macLifecycle: { phase: 'idle', authorized: true, profile: 'personal', approvedVersion: 'private/path' },
+  })
+  await act(async () => { screen = TestRenderer.create(React.createElement(AgentAccountCenter, baseProps(state))) })
+  assert.match(textOf(card()), /程序核验未通过/)
+  assert.doesNotMatch(textOf(card()), /private|raw-secret/)
+  assert.equal(button('enableRuntime'), undefined)
+  assert.equal(button('connectPreview'), undefined)
+  assert.ok(button('refreshExit'))
+  assert.deepEqual(calls, [])
+})
+
+test('renewing an isolated grant never upgrades it to personal', async () => {
+  const snap = makePreview({
+    reason: '程序版本或摘要已变化，请在「Agent 与账户」重新核验并授权。',
+    macLifecycle: { phase: 'idle', authorized: true, profile: 'isolated' },
+  })
+  await act(async () => { screen = TestRenderer.create(React.createElement(AgentAccountCenter, baseProps(snap))) })
+  await press('enableRuntime')
+  assert.deepEqual(calls, [['enable_mac_agent_runtime', 'antigravity', false]])
+})
