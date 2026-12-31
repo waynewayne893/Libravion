@@ -14,6 +14,8 @@
 
 　　四线并行时本工作树为 [Track B](docs/delivery/parallel/TRACK-B.md)。先核对登记的输入、共享入口与未决事项。C 接管 Universe 视觉，D 接管原生账户，A 接管 Personal 交付。核心契约由 B 维护。新增跨界写入须先协调。
 
+　　运行时、模型或推理选项与原生回执不符时，不得交接、验收或再发。核对后按原流程手动对账。新登记的范围摘要复用既有事件字段，不能作为权限凭据。
+
 　　性能复验用 `cargo test --release --locked --offline --bin Libravion workflow::tests::performance::synthetic_projection_is_stable_and_read_only -- --exact --nocapture --test-threads=1`，记录优化测试程序的哈希及同机多轮样本。预算、队列、图形界面和厂商时延分开看。
 
 　　看到“执行身份无法核对”时保留原请求，停止或核对后再处理，不补写执行记录。进度以 `execution.phase` 为准。可选摘录计数损坏不会遮盖原始验收结果。

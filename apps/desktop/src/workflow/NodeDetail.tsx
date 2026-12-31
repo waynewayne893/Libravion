@@ -272,7 +272,7 @@ export function NodeDetail(props: Args) {
       {run.result && <p className="wf-text">{conversationText(run.result)}</p>}
       {run.evidence.length > 0 && <Evidence items={run.evidence} />}
     </div>}
-    {!flow.publicationsUnavailable && flow.state === 'done' && node.kind === 'agent' && run.state === 'done' && run.result &&
+    {!flow.executionUnavailable && !flow.publicationsUnavailable && flow.state === 'done' && node.kind === 'agent' && run.state === 'done' && run.result &&
       <PublishResult key={JSON.stringify([flow.id, flow.revision, run.id])} {...props} />}
     {run.execution && <div className="wf-stack">
       <small>执行实例 <code>{run.execution.instanceId.slice(0, 12)}</code> · {run.execution.protocol} · {run.execution.model}

@@ -237,10 +237,10 @@ impl Flow {
             .enumerate()
         {
             let mut allowed = self.allowed(i);
-            if closed {
+            if closed || observations.is_err() {
                 allowed.retain(|a| !matches!(a, Action::Dispatch | Action::Accept));
             }
-            if budget_closed || observations.is_err() {
+            if budget_closed {
                 allowed.retain(|a| !matches!(a, Action::Dispatch));
             }
             if allowed.contains(&Action::Assign) {
@@ -336,6 +336,11 @@ pub(crate) fn attach_codex(
     let affected=db.execute(
         "UPDATE workflow_attempts SET turn_id=?1 WHERE agent='codex' AND session=?2 AND request=?3 AND proof=?4
          AND outcome='running' AND turn_id IS NULL AND started<=?5 AND EXISTS(
+           SELECT 1 FROM workflow_execution_v1 x JOIN turns t ON t.id=?1 AND t.request_id=x.request
+           WHERE x.request=?3 AND x.flow=workflow_attempts.flow AND x.node=workflow_attempts.node
+             AND x.attempt=workflow_attempts.attempt AND t.session=?6 AND t.runtime_id=x.runtime
+             AND t.model=x.model AND t.requested_effort IS x.effort)
+         AND EXISTS(
            SELECT 1 FROM workflows w JOIN sessions s ON s.project=w.project AND s.id=?6
            WHERE w.id=workflow_attempts.flow AND w.state='active'
            AND json_extract(w.snapshot,'$.expiresAt')>?5 AND NOT json_extract(w.snapshot,'$.stopRequested'))",

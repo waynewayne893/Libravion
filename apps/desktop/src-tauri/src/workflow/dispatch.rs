@@ -360,21 +360,20 @@ pub(super) fn reserve(
     // No second reservation of an unsettled session or a used request ID,
     // even across projects, workflows or a rapid double-click.
     let proof = hash(&prompt)?;
+    let attempt = super::Target {
+        project,
+        flow: flow.id,
+        node: &n.id,
+        attempt: n.attempt,
+        started: now,
+        agent,
+        session: turn.session,
+        request: turn.request,
+        proof: &proof,
+    };
+    let destination_scope = turn.destination.scope(&attempt)?;
     let acp_reserved = if agent != Provider::Codex {
-        Some(
-            super::Target {
-                project,
-                flow: flow.id,
-                node: &n.id,
-                attempt: n.attempt,
-                started: now,
-                agent,
-                session: turn.session,
-                request: turn.request,
-                proof: &proof,
-            }
-            .reserved(&stamp)?,
-        )
+        Some(attempt.reserved(&stamp)?)
     } else {
         None
     };
@@ -394,11 +393,11 @@ pub(super) fn reserve(
             "登记本轮请求"
         },
     );
+    flow.changes.last_mut().ok_or(CHANGED)?.decision_scope = Some(destination_scope.clone());
     flow.advance(&tx)?;
     flow.save(&tx, now)?;
     let spec = hash(&flow.data.definition.nodes[i])?;
     let budget_policy = budget.policy_scope()?;
-    let destination_scope = turn.destination.scope(turn.session)?;
     tx.commit()?;
     Ok(Ticket {
         budget_policy,

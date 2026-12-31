@@ -954,6 +954,7 @@ test('contradictory execution or publication claims cannot pass the IPC decoder'
   t.after(() => { delete globalThis.__TAURI_INTERNALS__ })
   assert.equal((await host.read(7, 9)).nodes[0].execution.phase, 'running')
   for (const flow of [single(run, { executionUnavailable: true }), single({}, { executionUnavailable: true }),
+    single({ state: 'submitted', allowed: ['accept'] }, { executionUnavailable: true }),
     single({}, { executionUnavailable: false }), single({}, { publicationsUnavailable: 'true' }),
     single({ publicationCount: 2 }, { publicationsUnavailable: true })]) {
     data = flow

@@ -103,7 +103,7 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
       known(node.allowed, actions) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
     if (flow.budgetUnavailable || flow.executionUnavailable || flow.projectBudget?.blocked) check(!node.allowed.includes('dispatch'))
-    if (flow.executionUnavailable) check(node.execution === undefined)
+    if (flow.executionUnavailable) check(node.execution === undefined && !node.allowed.includes('accept'))
     if (flow.publicationsUnavailable) check(node.publicationCount === undefined)
     if (node.followUp !== undefined) {
       const opt = node.followUp

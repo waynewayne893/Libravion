@@ -279,6 +279,7 @@ impl Flow {
                 request: node.request_id.as_deref().ok_or(INVALID)?,
                 proof: &proof,
             };
+            target.check_registration(&store.0)?;
             let receipt = if agent == Provider::Codex {
                 target.codex(&store.0)?
             } else {
