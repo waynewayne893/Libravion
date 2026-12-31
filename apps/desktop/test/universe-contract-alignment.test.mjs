@@ -23,6 +23,23 @@ function read(relative) {
   }
 }
 
+// The end of a block, counted by its braces. The closing brace is found
+// by depth and not by the next line that starts with one: a host that
+// writes a map on a single line would otherwise run the block past its
+// own end and swallow the declarations that follow.
+function blockEnd(source, open) {
+  let depth = 0
+  for (let index = open; index < source.length; index += 1) {
+    const char = source[index]
+    if (char === '{') depth += 1
+    else if (char === '}') {
+      depth -= 1
+      if (depth === 0) return index
+    }
+  }
+  return -1
+}
+
 // The declaration of one exported type: a block type up to its closing
 // brace, a union type up to the end of its line.
 function declaration(source, name) {
@@ -31,17 +48,22 @@ function declaration(source, name) {
   if (start < 0) return null
   const lineEnd = source.indexOf('\n', start)
   const line = source.slice(start, lineEnd < 0 ? source.length : lineEnd)
-  if (!line.includes('{')) return line
-  const end = source.indexOf('\n}', start)
-  return end < 0 ? null : source.slice(start, end)
+  const open = line.indexOf('{')
+  if (open < 0) return line
+  const close = blockEnd(source, start + open)
+  return close < 0 ? null : source.slice(start, close)
 }
 
 // The declaration of one exported map.
 function map(source, name) {
   const start = source.indexOf('export const ' + name)
   if (start < 0) return null
-  const end = source.indexOf('\n}', start)
-  return end < 0 ? null : source.slice(start, end)
+  const lineEnd = source.indexOf('\n', start)
+  const line = source.slice(start, lineEnd < 0 ? source.length : lineEnd)
+  const open = line.indexOf('{')
+  if (open < 0) return null
+  const close = blockEnd(source, start + open)
+  return close < 0 ? null : source.slice(start, close)
 }
 
 const EXECUTION_PHASES = [
@@ -225,7 +247,7 @@ test('the guard tells a renamed name from a kept one', () => {
 
   // An action of the host loses its label.
   const labelBlock = map(workflow, 'nodeActionLabels')
-  const withoutReconcile = labelBlock.replace(/(^|[\s{;,])reconcile:[^\n,]*,\s*/, '$1')
+  const withoutReconcile = labelBlock.replace(/(^|[\s{;,])reconcile:[^\n,}]*,?[ \t]*/, '$1')
   assert.notEqual(withoutReconcile, labelBlock, 'the sample label did not happen')
   assertKeysIn(labelBlock, 'nodeActionLabels', ['reconcile'])
   assert.throws(() => assertKeysIn(withoutReconcile, 'nodeActionLabels', ['reconcile']))
