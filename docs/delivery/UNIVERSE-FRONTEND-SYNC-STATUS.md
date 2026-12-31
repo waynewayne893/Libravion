@@ -18,6 +18,7 @@
 | `654d683` | 跨项目共享脱敏方法与撤销（Phase 6b） | Stage 3：导入只带协作结构，不带私人会话、凭据与预算 |
 | `4707b78` | 交接需要完整目的地才可建议或预览 | 前端只展示，不发起交接 |
 | `fc5a1bf` | 前端回归修复 32 个新控件的 WKWebView 键盘顺序（Phase 6d） | 核心线已自行补齐，前端不再代劳 |
+| `a03661f` | 运行中但没有执行观测的实例投影为 unknown：登记一个请求不等于模型已启动 | 本轮：视图据此区分「在途 · 未观测」与「状态未知」，画布、驾驶舱、指挥中心三处措辞一致 |
 
 ## 已完成的阶段
 
@@ -30,7 +31,9 @@
 
 - `apps/desktop/test/universe-stage1.test.mjs`（6 项）：摘录的来源芯片、缺失即「宿主未报告」、没有选项就不是分支、锁定的分支是宿主锁定的那一条、锁的文案、补查的文案。
 - `apps/desktop/harness/universe-stage1-check.mjs`：摘录区与来源芯片、撤销必须写原因、人工分支与锁定标记、持锁对账的三个入口、共享摘录与边界文案、`1280×800` 与 `800×560` 双窗口、控制台零报错零警告。
-- `apps/desktop/harness/universe.tsx` 的 `?multiagent=1` 合成场景覆盖本阶段全部视觉与交互态。
+- `apps/desktop/harness/universe.tsx` 的 `?multiagent=1` 合成场景覆盖本阶段全部视觉与交互态；新增 `?unreported=1`：宿主没有报告这个节点，实例停在「状态未知」。
+- `apps/desktop/test/universe-wave4.test.mjs` 新增一项判别：运行中但无执行观测 → 「在途 · 未观测」；宿主没报告节点 → 「状态未知」；节点不在运行 → 「状态未知」；有执行观测 → 执行观测先说。
+- `apps/desktop/harness/universe-wave4-check.mjs` 第 6 步：在 `?multiagent=1&unreported=1` 下断言画布胶囊与驾驶舱头部同为「状态未知」，留 `05-wave4-unreported-node-dark-1280x800.png` 作证。
 
 ## 逐项对齐（Stage 4 审计，核心线 `3c3a3b2`）
 
@@ -51,6 +54,8 @@
 ## 硬约定：字段名不是可选的（并已合并核心线）
 
 　　前端读的这几个字段是**宽 cast**（`TracedNode` / `DetailedPlanet`）：核心线改了名字或结构，前端不会编译报错，只会在界面上安静地变成「宿主未报告」。因此下面这张表里的字段名是硬约定，改名要同时改前端。
+
+　　本轮新增一条硬约定：视图读 `WorkflowNodeProjection.state`（节点运行态）来区分「在途 · 未观测」与「状态未知」。这个名字同样是硬约定——核心线改名时，前端会安静地退回「状态未知」，不会编译报错，也不会谎称在途。
 
 ## 待核心线接线（前端已留好位置）
 
@@ -75,4 +80,4 @@
 ## 合入方式
 
 - 本分支只改 `apps/desktop/src/universe/` 下的视图文件与其测试、harness，以及 `docs/delivery/` 的证据。
-- 与核心线同时改动的文件只有 `universe/Planet.tsx`、`universe/Inspector.tsx`、`universe/CommandCenter.tsx`、`universe/SpaceCanvas.tsx`、`universe/Universe.tsx`、`universe/podActions.tsx`；合入时这几处的取舍是：保留核心线的接线（`PodActions.live`/`review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留前端的契约措辞与证据态（`已派发等待响应`/`执行中`/`在途`、布局线不带运行色、驳回原因随请求上行）。
+- 与核心线同时改动的文件只有 `universe/Planet.tsx`、`universe/Inspector.tsx`、`universe/CommandCenter.tsx`、`universe/SpaceCanvas.tsx`、`universe/Universe.tsx`、`universe/podActions.tsx`；合入时这几处的取舍是：保留核心线的接线（`PodActions.live`/`review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留前端的契约措辞与证据态（`已派发等待响应`/`执行中`/`在途`/`在途 · 未观测`/`状态未知`、布局线不带运行色、驳回原因随请求上行）。

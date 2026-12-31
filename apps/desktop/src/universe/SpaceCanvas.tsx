@@ -153,6 +153,9 @@ function CanvasInner({
         const bound = space.workflow ? !!observed?.sessionId : podSessionBound(planet, observed)
         const model = observed?.execution?.model
         const phase = observed?.execution?.phase
+        // The state of the node behind the instance: the projection says an
+        // unobserved run is unknown, the view says it is in flight.
+        const nodeState = observed?.state
         const existing = byId.get(planet.id)
         if (existing) {
           const sameData =
@@ -163,13 +166,14 @@ function CanvasInner({
             existing.data.summary === summary &&
             existing.data.bound === bound &&
             existing.data.phase === phase &&
+            existing.data.nodeState === nodeState &&
             existing.data.model === model
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
           if (sameData && samePlace && existing.selected === selected) return existing
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, nodeState),
             selected,
           }
         }
@@ -178,7 +182,7 @@ function CanvasInner({
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
           style: { width: POD_WIDTH, height: POD_HEIGHT },
-          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase),
+          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, nodeState),
           selected,
         }
       })

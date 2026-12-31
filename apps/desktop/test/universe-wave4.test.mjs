@@ -52,6 +52,22 @@ test('a result that waits for a human is not a finished result', () => {
   assert.equal(FLOW_STATE_LABELS.stopping, '等待在途回执')
 })
 
+test('a run the host did not confirm is in flight, an instance it never reported is unknown', () => {
+  // The host says the node runs but reports no execution: the run is in
+  // flight, and nothing more is claimed.
+  assert.equal(podStatusLabel({ status: 'unknown', nodeState: 'running' }), '在途 · 未观测')
+  // The host reported no node at all: the state is unknown.
+  assert.equal(podStatusLabel({ status: 'unknown' }), '状态未知')
+  assert.equal(podStatusLabel({ status: 'unknown', nodeState: undefined }), '状态未知')
+  // A node that is not running says nothing about a run in flight.
+  assert.equal(podStatusLabel({ status: 'unknown', nodeState: 'done' }), '状态未知')
+  // An execution observation speaks first.
+  assert.equal(
+    podStatusLabel({ status: 'unknown', nodeState: 'running', phase: 'dispatched' }),
+    '已派发等待响应',
+  )
+})
+
 test('the states the contract names are all different', () => {
   const labels = ['submitted', 'stopping', 'pending', 'blocked', 'done', 'running'].map(
     (status) => POD_STATUS_LABELS[status],

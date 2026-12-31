@@ -103,6 +103,10 @@ const demoAdapter: UniverseAdapter = withObservation({
 
 const multiagent = new URLSearchParams(window.location.search).get('multiagent') === '1'
 
+// A host that reported no node at all: the instance stays unknown and the
+// view says so, instead of calling a run in flight.
+const unreported = new URLSearchParams(window.location.search).get('unreported') === '1'
+
 const MULTIAGENT_STATES: Record<string, string> = {
   'planet-1': 'submitted',
   'planet-2': 'running',
@@ -260,6 +264,8 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
   'planet-3': {
     attempt: 2,
     requestId: 'req-0b44',
+    // The host registered the request but never confirmed the run.
+    state: 'running',
     lock: { requestId: 'req-0b44', attempt: 2, since: 1767000012000, reason: '回包未到达' },
   },
   'planet-4': {
@@ -302,6 +308,9 @@ const multiagentAdapter: UniverseAdapter = withObservation({
         } as typeof node
       }
     }
+    // The host reported no node for this instance: the projection leaves it
+    // unknown and the view must not call it a run in flight.
+    if (unreported) delete nodes['planet-3']
     const routes = { ...projection.routes }
     for (const route of space.routes) {
       // The core projects a line that is not a real dependency of the

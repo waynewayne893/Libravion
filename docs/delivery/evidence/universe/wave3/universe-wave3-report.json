@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T19:44:07.867Z",
+  "generatedAt": "2026-12-31T21:47:07.635Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -11,10 +11,10 @@
       "podHeight": 112,
       "footText": "默认模型 未连会话",
       "summaries": [
-        "产出接口与数据结构方案",
+        "架构规划",
         "演示事件：实现完成，接口与数据结构已落库",
         "演示事件：正在复核，一致性检查进行中",
-        "汇总为交付说明"
+        "交付统筹"
       ],
       "marks": [
         "规",
@@ -35,7 +35,7 @@
       "busy": [],
       "region": {
         "x": 380,
-        "y": 474,
+        "y": 495,
         "width": 120,
         "height": 8
       },
@@ -71,14 +71,14 @@
     },
     "confirm": {
       "open": true,
-      "text": "确认「接受结果」？ 确认 取消",
+      "text": "打开「接受结果」任务面板？ 确认 取消",
       "buttons": [
         "确认",
         "取消"
       ]
     },
     "sent": {
-      "text": "已转交",
+      "text": "正在核对任务",
       "notice": "人工干预 accept · planet-4"
     },
     "runPill": {

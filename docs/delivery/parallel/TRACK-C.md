@@ -69,7 +69,7 @@
 
 ## 当前进度、验收条件、阻塞与下一步
 
-- 进度：Wave 1–4、Stage 1（4a/4b）、Stage 2 的预算与并发指示器已落地；已合并核心线 `3c3a3b2` 的已提交状态。
-- 验收：`npm run typecheck`、`npm run build`、`npm test`（1045 项）、`studio-workspace-check`、wave1–wave4 与 stage1 五道门禁全绿；截图在 `docs/delivery/evidence/universe/`。
+- 进度：Wave 1–4、Stage 1（4a/4b）、Stage 2（5a/5b）、Stage 3（6a/6b）、Stage 4 审计与终版门禁已落地；已合并核心线 `3c3a3b2` 与 `08eee80`。本轮对齐核心线 `a03661f` 的新投影规则：运行中但没有执行观测的实例投影为 unknown，视图据此区分「在途 · 未观测」与「状态未知」，画布、驾驶舱、指挥中心三处措辞一致。
+- 验收：`npm run typecheck`、`npm run build`、`npm test`（1061 项，0 失败）、`studio-workspace-check`（10 张）、wave1–wave3 与 stage1 各 4 张、wave4 5 张，五道门禁全绿且控制台零报错零警告；截图在 `docs/delivery/evidence/universe/`。
 - 阻塞：无。awaiting / failed 状态与 Energy 额度证据目前只由开发用 harness 的合成场景提供，产品路径待核心线投影。
-- 下一步：Stage 2 的 Energy 精修（对齐核心线 5b 的额度窗口与主备排序）、Stage 3 的可执行星座（对齐 6a 的协作结构捕获与导入核验）、Stage 4 的跨线零冲突合入准备。
+- 下一步：跟随核心线后续投影（额度窗口、主备排序、协作结构捕获、摘录发布与锁信息）持续对齐，并配合 Track D 的独立验证（真实订阅回执、真实额度、原生 IPC 可见表现）；本线侧缺字段一律写「宿主未报告」，不伪造状态。

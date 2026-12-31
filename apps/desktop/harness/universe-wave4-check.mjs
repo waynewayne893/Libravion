@@ -271,7 +271,7 @@ try {
   assert.equal(space.submittedCapsule, '成果待验收', 'the capsule says what it waits for')
   assert.match(space.submittedRim, /234, 179, 8/, 'the rim of the result wears the amber')
   assert.equal(space.runningCapsule, '已派发等待响应', 'a run the host only registered is not running')
-  assert.equal(space.unknownCapsule, '状态未知', 'an unread result says so')
+  assert.equal(space.unknownCapsule, '在途 · 未观测', 'a run the host did not confirm is in flight, not unknown')
   assert.ok(space.runtimeRoutes >= 1, 'the real dependency carries the run')
   assert.ok(space.layoutRoutes >= 2, 'the other lines are layout lines')
   assert.equal(space.layoutHint, '仅布局示意，非执行依赖', 'a layout line says what it is')
@@ -540,6 +540,48 @@ try {
   assert.equal(compact.sideways, false, 'the small window does not scroll sideways')
   assert.equal(compact.inspectorScrolls, true, 'the long panel can be scrolled')
   await snap('04-wave4-light-and-800x560-compact')
+
+  // ---- 6. an instance the host never reported ---------------------------
+  // The same instance, with a host that reported no node at all: the state
+  // is unknown, because nothing was observed.
+  await setSize(1280, 800)
+  await send('Page.navigate', { url: origin + '/harness/universe.html?multiagent=1&unreported=1' })
+  await waitFor('.uni-planet', 'the space')
+  await evalJson(PAGE_HELPERS)
+  await sleep(1800)
+  const unreported = await evalJson([
+    "(() => {",
+    "  const pods = [...document.querySelectorAll('.uni-planet')];",
+    "  const unknown = pods.find(pod => pod.getAttribute('data-status') === 'unknown');",
+    "  const capsule = unknown ? unknown.querySelector('.uni-pod-status-text') : null;",
+    "  return {",
+    "    found: Boolean(unknown),",
+    "    capsule: capsule ? (capsule.innerText || '').trim() : '',",
+    "  };",
+    "})()",
+  ].join('\n'))
+  report.checks.unreported = unreported
+  assert.equal(unreported.found, true, 'the instance the host did not report is on the canvas')
+  assert.equal(unreported.capsule, '状态未知', 'an instance the host never reported is unknown')
+  const unreportedPicked = await evalJson([
+    "(() => {",
+    "  const pod = document.querySelector('.uni-planet[data-status=unknown]');",
+    "  if (!pod) return { picked: false };",
+    "  window.__lr.click(pod);",
+    "  return { picked: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(unreportedPicked.picked, true, 'the instance the host did not report was picked')
+  await sleep(1200)
+  const cockpit = await evalJson([
+    "(() => {",
+    "  const head = document.querySelector('.uni-cockpit-status');",
+    "  return { text: head ? (head.innerText || '').trim() : '' };",
+    "})()",
+  ].join('\n'))
+  report.checks.unreportedCockpit = cockpit
+  assert.equal(cockpit.text, '状态未知', 'the cockpit says what the canvas says')
+  await snap('05-wave4-unreported-node-dark-1280x800')
 
   assert.deepEqual(report.console, [], 'the console stayed quiet')
   writeFileSync(path.join(outDir, 'universe-wave4-report.json'), JSON.stringify(report, null, 2))

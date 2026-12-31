@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T16:55:59.718Z",
+  "generatedAt": "2026-12-31T21:46:51.590Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -8,7 +8,7 @@
     "edit": {
       "pods": 4,
       "podWidth": 248,
-      "podHeight": 130,
+      "podHeight": 112,
       "rim": "linear-gradient(90deg, rgba(0, 0, 0, 0), rgb(59, 91, 219) 28%, rgb(59, 91, 219) 72%, rgba(0, 0, 0, 0))",
       "badgeSize": 34,
       "centreOffset": 0,
@@ -25,7 +25,9 @@
       "drawer": true,
       "head": true,
       "blocks": [
+        "执行追溯",
         "人工干预动作",
+        "成果摘录",
         "最近运行事件",
         "输入资料",
         "输出成果"
@@ -53,7 +55,7 @@
         "架构规划",
         "实现执行",
         "设计复核",
-        "文档整合",
+        "交付统筹",
         "Antigravity"
       ],
       "newPod": true,

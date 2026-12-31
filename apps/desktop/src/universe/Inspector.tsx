@@ -318,7 +318,7 @@ export function Inspector({
               </small>
             </span>
             <span className="uni-cockpit-status" data-status={status}>
-              {podStatusLabel({ status: status as PodStatus, phase })}
+              {podStatusLabel({ status: status as PodStatus, phase, nodeState: node?.state })}
             </span>
           </header>
           <div className="uni-cockpit-actions">
