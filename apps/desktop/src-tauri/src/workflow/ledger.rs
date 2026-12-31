@@ -226,6 +226,10 @@ impl Flow {
                 true
             }
         };
+        let observations = self.executions(db);
+        if observations.is_err() {
+            fields.insert("executionUnavailable".into(), json!(true));
+        }
         let history = super::routing::history(db, self.id)?;
         let catalog = super::routing::catalog(db, self.project)?;
         for (i, n) in out["nodes"]
@@ -238,7 +242,7 @@ impl Flow {
             if closed {
                 allowed.retain(|a| !matches!(a, Action::Dispatch | Action::Accept));
             }
-            if budget_closed {
+            if budget_closed || observations.is_err() {
                 allowed.retain(|a| !matches!(a, Action::Dispatch));
             }
             if allowed.contains(&Action::Assign) {
@@ -265,8 +269,19 @@ impl Flow {
             // Never turn a corrupt preference into an execution lock or a recommendation.
             out["requirementsUnavailable"] = json!(true);
         }
-        self.executions(db, &mut out)?;
-        crate::project_context::publications::annotate(db, self.project, self.id, &mut out["nodes"])?;
+        for row in observations.unwrap_or_default() {
+            out["nodes"][row.index]["execution"] = row.value;
+        }
+        if crate::project_context::publications::annotate(
+            db,
+            self.project,
+            self.id,
+            &mut out["nodes"],
+        )
+        .is_err()
+        {
+            out["publicationsUnavailable"] = json!(true);
+        }
         out["events"] = events(db, self.id, None)?;
         Ok(out)
     }

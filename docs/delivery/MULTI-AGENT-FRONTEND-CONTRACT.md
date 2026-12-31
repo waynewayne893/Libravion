@@ -106,6 +106,8 @@ const examples = [
 
 　　离线验证分为两组。`universe-macos-smoke.py --multi-agent` 用临时个人配置和真实 IPC，禁止全部厂商启动。`universe-native-check.mjs --template --follow-up --profile` 用 Chromium、隔离管道和合成双端，计时只读取同一流程。两者的回执不得互换，测试入口不得进入生产宿主或打包资源。
 
+　　可选 `executionUnavailable?: true` 表示同一工作流的执行观测无法核对。此时不返回任何 `execution`，不允许 `dispatch`，也不推荐接棒。保留在途请求、停止、对账与已用轮次。`publicationsUnavailable?: true` 时省略整组 `publicationCount`，界面保留已验收结果并隐藏新增摘录入口。旧记录缺少观测时只显示在途，不能凭登记推断已开始执行。队列仅在有证据的在途 Agent 项返回 `executionPhase?: 'dispatched' | 'running'`，不含会话和运行时详情。进度更新本身不需要改变工作流版本。
+
 ## 验收条件
 
 - 同项目切换工作台与空间、关闭重开空间，核对相同 revision、attempt、requestId、事件和成果。缩放与拖动不触发派发。

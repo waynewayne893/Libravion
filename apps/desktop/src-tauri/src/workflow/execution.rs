@@ -20,6 +20,19 @@ const INIT: &str = "CREATE TABLE IF NOT EXISTS workflow_execution_v1(
 ) STRICT, WITHOUT ROWID";
 
 impl Destination {
+    // Kept in the in-process ticket only. An observation cannot create a ticket
+    // or stand in for the protocol-specific preview and permission checks.
+    pub(super) fn scope(&self, session: &str) -> Result<String> {
+        hash((
+            "destination/v1",
+            session,
+            &self.runtime_id,
+            self.catalog_epoch,
+            &self.model,
+            &self.effort,
+        ))
+    }
+
     pub(super) fn validate(&self, agent: Provider) -> Result<()> {
         validation::text(&self.runtime_id, 256, false)?;
         validation::text(&self.model, 512, false)?;
@@ -83,16 +96,28 @@ pub(super) fn progress(db: &Connection, ticket: &super::dispatch::Ticket) -> Res
     Ok(())
 }
 
+pub(super) struct Observation {
+    pub index: usize,
+    pub phase: &'static str,
+    pub scope: String,
+    pub value: Value,
+}
+
 impl Flow {
-    pub(super) fn executions(&self, db: &Connection, out: &mut Value) -> Result<()> {
-        if !db.table_exists(None, TABLE)? {
-            return Ok(());
+    // Collect before projecting. A single unreadable row must not leave a
+    // partly trusted set of identities in a response.
+    pub(super) fn executions(&self, db: &Connection) -> Result<Vec<Observation>> {
+        let mut observations = Vec::new();
+        if !self.data.nodes.iter().any(|n| n.request_id.is_some())
+            || !db.table_exists(None, TABLE)?
+        {
+            return Ok(observations);
         }
         let mut statement = db.prepare(
             "SELECT x.runtime,x.model,x.effort,x.epoch,a.started,a.settled,
-                    CASE WHEN a.agent='codex' THEN t.native_id IS NOT NULL ELSE x.progress END
+                    CASE WHEN a.agent='codex' THEN t.native_id IS NOT NULL ELSE x.progress END,
+                    x.flow=a.flow AND x.node=a.node AND x.attempt=a.attempt
              FROM workflow_attempts a JOIN workflow_execution_v1 x ON x.request=a.request
-                    AND x.flow=a.flow AND x.node=a.node AND x.attempt=a.attempt
              LEFT JOIN turns t ON t.id=a.turn_id AND t.request_id=a.request
              WHERE a.flow=? AND a.project=? AND a.node=? AND a.attempt=?
                    AND a.request=? AND a.session=? AND a.agent=?",
@@ -126,13 +151,20 @@ impl Flow {
                             r.get::<_, i64>(4)?,
                             r.get::<_, Option<i64>>(5)?,
                             r.get::<_, bool>(6)?,
+                            r.get::<_, bool>(7)?,
                         ))
                     },
                 )
                 .optional()?;
-            let Some((target, started, settled, progress)) = row else {
+            let Some((target, started, settled, progress, bound)) = row else {
                 continue;
             };
+            if !bound
+                || !(0..=9_007_199_254_740_991).contains(&started)
+                || settled.is_some_and(|at| !(started..=9_007_199_254_740_991).contains(&at))
+            {
+                return Err(CHANGED.into());
+            }
             target.validate(agent)?;
             let phase = match n.state {
                 State::Running if progress => "running",
@@ -151,13 +183,19 @@ impl Flow {
                 &target.runtime_id,
                 session,
             ))?;
-            out["nodes"][i]["execution"] = json!({
+            let value = json!({
                 "instanceId":instance, "runtimeId":target.runtime_id, "model":target.model,
                 "effort":target.effort, "catalogEpoch":target.catalog_epoch,
                 "protocol":if agent == Provider::Codex { "app-server" } else { "acp" },
                 "phase":phase,"registeredAt":started,"settledAt":settled
             });
+            observations.push(Observation {
+                index: i,
+                phase,
+                scope: target.scope(session)?,
+                value,
+            });
         }
-        Ok(())
+        Ok(observations)
     }
 }

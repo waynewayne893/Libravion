@@ -249,14 +249,17 @@ pub(crate) fn annotate(db: &Connection, project: i64, flow: i64, nodes: &mut Val
            AND newer.entry_id=p.entry AND newer.version>p.version)
         GROUP BY p.node,p.attempt",
     )?;
-    for row in q.query_map(params![project, flow], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, u8>(1)?,
-            r.get::<_, u32>(2)?,
-        ))
-    })? {
-        let (id, attempt, count) = row?;
+    // A partial count can misrepresent which excerpts remain current.
+    let counts = q
+        .query_map(params![project, flow], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, u8>(1)?,
+                r.get::<_, u32>(2)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, attempt, count) in counts {
         if let Some(n) = nodes.as_array_mut().and_then(|values| {
             values
                 .iter_mut()

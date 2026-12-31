@@ -30,6 +30,15 @@ test('buildWorkflowTopology computes left-to-right DAG coordinates and filters o
   assert.equal(layout.nodes[0].data.stateLabel, '已完成')
 })
 
+test('topology distinguishes a registered request from observed progress and accepted delivery', () => {
+  for (const [state, phase, label] of [['running', undefined, '在途'], ['running', 'dispatched', '已派发'],
+    ['running', 'running', '运行中'], ['done', 'accepted', '已验收']]) {
+    const run = { ...runs[0], state, execution: phase && { phase } }
+    const layout = buildWorkflowTopology(specs, [run], 'n1')
+    assert.equal(layout.nodes[0].data.stateLabel, label)
+  }
+})
+
 test('TopologyGraph renders keyboard-accessible fallback buttons and handles selection', () => {
   const selected = []
   let view

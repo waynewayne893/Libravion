@@ -81,6 +81,95 @@ fn reviewed_handoff_selects_original_text_and_preserves_provenance() -> Result<(
 }
 
 #[test]
+fn a_changed_or_missing_registration_blocks_the_final_write_without_replaying() -> Result<()> {
+    for sql in [
+        "UPDATE workflow_execution_v1 SET runtime='other'",
+        "UPDATE workflow_execution_v1 SET model='different'",
+        "UPDATE workflow_execution_v1 SET epoch=8",
+        "UPDATE workflow_execution_v1 SET effort='high'",
+        "DELETE FROM workflow_execution_v1",
+    ] {
+        let st = fixture()?;
+        let f = start(&st, vec![spec("task", "agent", &[])])?;
+        let p = preview(&st, &f, "task", "1")?;
+        let ticket = reserve(&st, &binding(&f, "task", &p)?, &p, "1", REQUEST, T + 300)?;
+        assert!(ticket.active(&st, T + 301).is_ok());
+        st.0.execute(sql, [])?;
+        assert!(ticket.active(&st, T + 301).is_err(), "{sql}");
+        let status = read(&st, &f)?;
+        assert_eq!(status["usedAgentTurns"], 1);
+        assert_eq!(status["nodes"][0]["requestId"], REQUEST);
+        assert!(ledger::session_clear(&st.0, "codex", "1").is_err());
+        assert_eq!(control(&st, &status, "stop")?["state"], "stopping");
+    }
+    Ok(())
+}
+
+#[test]
+fn damaged_optional_observations_do_not_hide_an_unsettled_request_or_block_stop() -> Result<()> {
+    for (sql, flag) in [
+        (
+            "UPDATE workflow_execution_v1 SET model=''",
+            "executionUnavailable",
+        ),
+        (
+            "CREATE TABLE workflow_publications_v1(invalid INTEGER)",
+            "publicationsUnavailable",
+        ),
+    ] {
+        let st = fixture()?;
+        let f = start(&st, vec![spec("task", "agent", &[])])?;
+        let p = dispatch_first(&st, &f)?;
+        inject(&st, 1, REQUEST, p["prompt"].as_str().unwrap(), None)?;
+        st.0.execute_batch(sql)?;
+        let current = read(&st, &f)?;
+        assert_eq!(current[flag], true);
+        assert_eq!(current["nodes"][0]["requestId"], REQUEST);
+        assert_eq!(
+            current["nodes"][0]["execution"].is_null(),
+            flag == "executionUnavailable"
+        );
+        assert_eq!(control(&st, &current, "stop")?["state"], "stopping");
+        receipt::startup(&st.0, T + 300)?;
+        let stopped = read(&st, &f)?;
+        assert_eq!(stopped["nodes"][0]["state"], "unknown");
+        assert!(ledger::session_clear(&st.0, "codex", "1").is_err());
+        assert_eq!(stopped["usedAgentTurns"], 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn unreadable_execution_blocks_a_parallel_preview_and_consumption_of_an_old_preview() -> Result<()>
+{
+    let st = fixture()?;
+    let mut def = graph(vec![
+        spec("task", "agent", &[]),
+        spec("other", "agent", &[]),
+    ]);
+    def["policy"]["parallel"] = json!(2);
+    let f = control(&st, &save(&st, def)?, "start")?;
+    dispatch_first(&st, &f)?;
+    let f = read(&st, &f)?;
+    let p = preview(&st, &f, "other", "2")?;
+    st.0.execute("UPDATE workflow_execution_v1 SET runtime=''", [])?;
+    let damaged = read(&st, &f)?;
+    assert_eq!(damaged["executionUnavailable"], true);
+    let queue = send(&st, json!({"op":"queue"}), T + 300)?;
+    assert_eq!(queue["items"][0]["state"], "running");
+    assert!(queue["items"][0].get("executionPhase").is_none());
+    assert!(!damaged["nodes"][1]["allowed"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("dispatch")));
+    assert!(preview(&st, &damaged, "other", "2").is_err());
+    assert!(reserve(&st, &binding(&f, "other", &p)?, &p, "2", OTHER, T + 300).is_err());
+    assert_eq!(read(&st, &f)?["usedAgentTurns"], 1);
+    assert_eq!(control(&st, &damaged, "stop")?["state"], "stopping");
+    Ok(())
+}
+
+#[test]
 fn same_provider_sessions_have_separate_execution_state_and_legacy_is_unknown() -> Result<()> {
     let st = fixture()?;
     let mut def = graph(vec![
@@ -114,6 +203,19 @@ fn same_provider_sessions_have_separate_execution_state_and_legacy_is_unknown() 
     assert_eq!(b["instanceId"].as_str().unwrap().len(), 64);
     assert_eq!(a["phase"], "running");
     assert_eq!(b["phase"], "dispatched");
+    let queue = send(&st, json!({"op":"queue"}), T + 300)?;
+    let items = queue["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    for (i, item) in items.iter().enumerate() {
+        assert_eq!(item["nodeId"], view["nodes"][i]["id"]);
+        assert_eq!(
+            item["executionPhase"],
+            view["nodes"][i]["execution"]["phase"]
+        );
+        for key in ["requestId", "sessionId", "execution", "model", "runtimeId"] {
+            assert!(item.get(key).is_none());
+        }
+    }
     receipt::startup(&st.0, T + 300)?;
     let reopened = read(&st, &f)?;
     assert_eq!(

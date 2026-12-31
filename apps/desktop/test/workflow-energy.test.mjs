@@ -179,7 +179,7 @@ test('unconfirmed outcomes, blocked independence, budget, expired plans, wrong i
   const {node,run,flow,suggest}=setup()
   const f=view()
   for(const override of [{projectId:5},{state:'unknown'},{state:'paused'},{suspended:true},{usedAgentTurns:2},
-    {budgetUnavailable:true},{projectBudget:{blocked:'预算不足'}},{expiresAt:now},{nodes:[{state:'running'}]}]) {
+    {executionUnavailable:true},{budgetUnavailable:true},{projectBudget:{blocked:'预算不足'}},{expiresAt:now},{nodes:[{state:'running'}]}]) {
     assert.equal(recommend({...flow,...override},node,run,[cx],f,now).suggestion,undefined)
   }
   assert.equal(suggest(f,[cx,cx]),undefined)

@@ -90,6 +90,8 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
   check(flow.requirementsUnavailable === undefined ||
     flow.requirementsUnavailable === true && !flow.definition.nodes.some(n => n.energy))
   check(flow.budgetUnavailable === undefined || flow.budgetUnavailable === true && flow.projectBudget === undefined)
+  check(flow.executionUnavailable === undefined || flow.executionUnavailable === true)
+  check(flow.publicationsUnavailable === undefined || flow.publicationsUnavailable === true)
   if (flow.projectBudget !== undefined) check(checkedBudget(flow.projectBudget, projectId).limits)
   check(Array.isArray(flow.nodes) && flow.nodes.length === flow.definition.nodes.length &&
     int(flow.usedAgentTurns) && (flow.expiresAt === null || int(flow.expiresAt)) &&
@@ -100,7 +102,9 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       text(node.detail) && int(node.attempt) && text(node.result) && texts(node.evidence) &&
       (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
       known(node.allowed, actions) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
-    if (flow.budgetUnavailable || flow.projectBudget?.blocked) check(!node.allowed.includes('dispatch'))
+    if (flow.budgetUnavailable || flow.executionUnavailable || flow.projectBudget?.blocked) check(!node.allowed.includes('dispatch'))
+    if (flow.executionUnavailable) check(node.execution === undefined)
+    if (flow.publicationsUnavailable) check(node.publicationCount === undefined)
     if (node.followUp !== undefined) {
       const opt = node.followUp
       const gate = flow.definition.nodes.find(n => n.id === node.id)

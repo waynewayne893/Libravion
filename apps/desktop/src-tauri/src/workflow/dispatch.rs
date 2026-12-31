@@ -73,6 +73,7 @@ impl Flow {
         if !self.allowed(i).contains(&Action::Dispatch) {
             return Err(CHANGED.into());
         }
+        self.executions(&store.0)?;
         super::routing::independent(
             &self.data.definition,
             &super::routing::history(&store.0, self.id)?,
@@ -245,6 +246,7 @@ pub(crate) struct Ticket {
     acp_reserved: Option<String>,
     reviewed_until: i64,
     budget_policy: String,
+    destination_scope: String,
     spec: String,
 }
 
@@ -268,6 +270,13 @@ impl Ticket {
             || f.updated > now
             || now >= self.reviewed_until
             || f.data.expires_at.is_none_or(|deadline| deadline <= now)
+        {
+            return Err(CHANGED.into());
+        }
+        if !f
+            .executions(&db.0)?
+            .iter()
+            .any(|row| row.index == self.index && row.scope == self.destination_scope)
         {
             return Err(CHANGED.into());
         }
@@ -389,9 +398,11 @@ pub(super) fn reserve(
     flow.save(&tx, now)?;
     let spec = hash(&flow.data.definition.nodes[i])?;
     let budget_policy = budget.policy_scope()?;
+    let destination_scope = turn.destination.scope(turn.session)?;
     tx.commit()?;
     Ok(Ticket {
         budget_policy,
+        destination_scope,
         project,
         flow: flow.id,
         index: i,

@@ -139,7 +139,10 @@ export function projectFlow(flow: Flow | null, space: Space): FlowProjection {
     const handoffs = spec.kind === 'agent' && run.state === 'done' && run.requestId && run.result ?
       [...specs.values()].filter(n => n.kind === 'human' && n.dependsOn.length === 1 && n.dependsOn[0] === nodeId &&
         runs.get(n.id)?.state === 'waiting' && runs.get(n.id)?.allowed.includes('complete')) : []
-    planets[planet.id] = planetStatusFromNodeState(run.state)
+    // A request ID is a local reservation. Without an observation it cannot
+    // prove that a model started, even if the ledger still holds the session.
+    const unverified = run.state === 'running' && !run.execution && (flow?.executionUnavailable || run.requestId)
+    planets[planet.id] = unverified ? 'unknown' : planetStatusFromNodeState(run.state)
     nodes[planet.id] = {
       agent: spec?.kind === 'agent' ? spec.agent ?? null : null,
       id: run.id,

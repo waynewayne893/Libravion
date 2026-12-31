@@ -154,7 +154,7 @@ export function recommend(flow: Flow, node: NodeSpec, run: NodeRun, sessions: re
   const handover = run.state === 'failed' && flow.state === 'failed' && run.allowed.includes('retry')
   const global = !Number.isFinite(now) || (frame && frame.projectId !== flow.projectId) || !run.allowed.includes('assign') ||
     (!handover && (flow.state !== 'active' || run.state !== 'waiting')) || flow.suspended ||
-    flow.budgetUnavailable || !!flow.projectBudget?.blocked || flow.usedAgentTurns >= policy.maxAgentTurns ||
+    flow.executionUnavailable || flow.budgetUnavailable || !!flow.projectBudget?.blocked || flow.usedAgentTurns >= policy.maxAgentTurns ||
     (flow.expiresAt !== null && flow.expiresAt <= now) ||
     flow.nodes.filter(n => n.state === 'running' || n.state === 'unknown').length >= policy.parallel
   const fresh = node.role === 'auditor' || flow.definition.nodes.some(n => n.blindPeer === node.id)

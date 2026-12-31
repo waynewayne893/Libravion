@@ -374,7 +374,7 @@ test('double confirmation dispatches once, polling only reads, pause and stop do
   await ui.click('刷新状态')
   await ui.click('暂停')
   assert.match(ui.text(), /已暂停/)
-  assert.match(ui.text(), /运行中/)
+  assert.match(ui.text(), /在途 · 进度未核对/)
   await ui.click('继续运行')
   await ui.click('停止工作流')
   assert.equal(ui.calls.at(-1).request.action, 'resume')
@@ -690,7 +690,7 @@ test('two independent requests require two selections, host admissions and expli
   Object.assign(current.nodes[1], { state: 'done', allowed: [], result: '已整理', sessionId: sibling.id, requestId: 'request-2' })
   await act(async () => { second.resolve() })
   assert.match(ui.text(), /已完成 1 \/ 2/)
-  assert.match(ui.text(), /运行中/)
+  assert.match(ui.text(), /在途 · 进度未核对/)
   current = structuredClone(current)
   current.revision++
   current.state = 'done'
@@ -914,6 +914,71 @@ function exchange() {
   const record = {info,card,digest,version:'1'.repeat(64),allowed:['claim'],first:1,packet}
   return {list,topic,card,info,digest,packet,preview,record}
 }
+
+test('optional registration damage leaves a visible request, no new dispatch and working stop controls', async t => {
+  const run = { state: 'running', attempt: 1, allowed: ['stop'], sessionId: session.id, requestId: 'in-flight' }
+  let flow = single(run, { executionUnavailable: true, usedAgentTurns: 1 })
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [flow]
+    if (req.op === 'read') return flow
+    assert.deepEqual(req, { op: 'control', action: 'stop', flow: { id: 9, revision: 3 } })
+    return (flow = single(run, { state: 'stopping', executionUnavailable: true, revision: 4, controls: [] }))
+  })
+  await ui.open()
+  assert.match(ui.text(), /执行身份无法核对/)
+  assert.match(ui.text(), /in-flight/)
+  assert.match(ui.text(), /在途 · 进度未核对/)
+  assert.doesNotMatch(ui.text(), /运行中|预览交接内容|确认发送一轮/)
+  await ui.click('停止工作流')
+  await ui.click('确认停止工作流')
+  assert.match(ui.text(), /停止中/)
+})
+
+test('unreadable publication counts keep the accepted excerpt visible but hide new publication', async t => {
+  const flow = single({ state: 'done', result: '已核对合成资料', allowed: [] },
+    { state: 'done', controls: [], publicationsUnavailable: true })
+  const ui = await mount(t, req => req.op === 'list' ? [flow] : flow)
+  await ui.open()
+  assert.match(ui.text(), /项目摘录记录无法核对/)
+  assert.match(ui.text(), /已核对合成资料/)
+  assert.doesNotMatch(ui.text(), /存入项目资料/)
+})
+
+test('contradictory execution or publication claims cannot pass the IPC decoder', async t => {
+  const host = await loadDesktopModule('/src/workflow/host.ts')
+  const observation = { phase: 'running', instanceId: 'a'.repeat(64), runtimeId: 'runtime', model: 'offline',
+    protocol: 'app-server', catalogEpoch: 7, effort: null, registeredAt: time, settledAt: null }
+  const run = { state: 'running', allowed: ['stop'], requestId: 'request', sessionId: '1', execution: observation }
+  let data = single(run)
+  globalThis.__TAURI_INTERNALS__ = { invoke: async () => data }
+  t.after(() => { delete globalThis.__TAURI_INTERNALS__ })
+  assert.equal((await host.read(7, 9)).nodes[0].execution.phase, 'running')
+  for (const flow of [single(run, { executionUnavailable: true }), single({}, { executionUnavailable: true }),
+    single({}, { executionUnavailable: false }), single({}, { publicationsUnavailable: 'true' }),
+    single({ publicationCount: 2 }, { publicationsUnavailable: true })]) {
+    data = flow
+    await assert.rejects(host.read(7, 9))
+  }
+})
+
+test('the project queue distinguishes local registration, confirmed progress and legacy in-flight rows', async t => {
+  const item = { flowId: 9, revision: 1, flow: '任务', flowState: 'active', nodeId: 'task', title: '核对',
+    state: 'running', attempt: 1, kind: 'agent', priority: 3, agent: 'codex', remaining: 0, expiresAt: time + 60000 }
+  let entry = item
+  const ui = await mount(t, req => req.op === 'list' ? [] : { projectId: 7, at: time, paused: false, items: [entry] })
+  await ui.click(/^工作流/)
+  await ui.click('本项目任务队列')
+  assert.match(ui.text(), /在途 · 进度未核对/)
+  for (const [executionPhase, label] of [['dispatched', /已派发 · 等待宿主进度/], ['running', /运行中/],
+    ['accepted', /队列读取失败/]]) {
+    entry = { ...item, executionPhase }
+    await ui.click('刷新队列')
+    assert.match(ui.text(), label)
+  }
+  entry = { ...item, state: 'submitted', executionPhase: 'running' }
+  await ui.click('刷新队列')
+  assert.match(ui.text(), /队列读取失败/)
+})
 
 test('project queue is opt-in, rejects foreign snapshots and opens the selected node from a fresh read', async t => {
   const flow = fixture(templates[0],{state:'paused',controls:['resume','stop']})

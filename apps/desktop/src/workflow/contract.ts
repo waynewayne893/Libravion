@@ -102,6 +102,8 @@ export type Flow = Summary & {
   projectBudget?: ProjectBudget
   budgetUnavailable?: true
   requirementsUnavailable?: true
+  executionUnavailable?: true
+  publicationsUnavailable?: true
   definition: Definition
   nodes: NodeRun[]
   events: WorkflowEvent[]
