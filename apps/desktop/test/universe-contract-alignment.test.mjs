@@ -285,9 +285,23 @@ test('the wiring list still matches what the core has and has not brought over',
   ])
   for (const name of [
     'publicationCount', 'followUp', 'projectBudget', 'budget', 'energy',
+    'role', 'fallback', 'acceptance', 'goal',
     'publication', 'branch', 'lock', 'stalePreview',
   ]) {
     assert.ok(!projected.has(name), 'the projection now carries ' + name + ': wire it up')
+  }
+
+  // The contract does not define them either: the list says "契约尚无", and
+  // a core line that defines one of them without projecting it is exactly
+  // the moment the list has to be rewritten.
+  const contracted = new Set([
+    ...fieldNames(declaration(contract, 'NodeRun') ?? ''),
+    ...fieldNames(declaration(contract, 'Flow') ?? ''),
+    ...fieldNames(declaration(contract, 'NodeSpec') ?? ''),
+    ...fieldNames(declaration(contract, 'ProjectBudget') ?? ''),
+  ])
+  for (const name of ['publication', 'branch', 'lock', 'stalePreview']) {
+    assert.ok(!contracted.has(name), 'the core contract now defines ' + name + ': move it to the A class')
   }
 
   // The note chain still does not cover the two flags.
