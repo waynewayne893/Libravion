@@ -29,7 +29,7 @@
 - `apps/desktop/harness/universe-stage1-check.mjs`：摘录区与来源芯片、撤销必须写原因、人工分支与锁定标记、持锁对账的三个入口、共享摘录与边界文案、`1280×800` 与 `800×560` 双窗口、控制台零报错零警告。
 - `apps/desktop/harness/universe.tsx` 的 `?multiagent=1` 合成场景覆盖本阶段全部视觉与交互态。
 
-## 硬约定：字段名不是可选的
+## 硬约定：字段名不是可选的（并已合并核心线）
 
 　　前端读的这几个字段是**宽 cast**（`TracedNode` / `DetailedPlanet`）：核心线改了名字或结构，前端不会编译报错，只会在界面上安静地变成「宿主未报告」。因此下面这张表里的字段名是硬约定，改名要同时改前端。
 
@@ -51,7 +51,7 @@
 ## 给核心线的两条发现
 
 1. **焦点顺序**：核心线新提交里的 `src/workflow/ProjectBudget.tsx`、`Governance.tsx`、`NodeDetail.tsx`、`EnergyPanel.tsx`、`Run.tsx` 一共 12 个 `<button>` 没有声明 `tabIndex={0}`，`node --test test/keyboard-reach.test.mjs` 因此报「547 !== 561」。在 WKWebView 里这些按钮不在顺序焦点里。核心线可以用 `node scripts/ensure-focus-order.mjs`（仓库自带）一次性补齐——前端不越界修改 `src/workflow/`。
-2. **本分支不携带核心线的提交**：合入核心线会把 `src/workflow/` 与 `src-tauri/` 一并带进来（两者都属前端禁改区）。因此前端按「可选字段读取」对齐契约，并在视图层留了一层兜底：只有依赖与门禁能承载运行，其余连线（交接、传递、并行、分支）即使状态是 active 也不流光、不发光。核心线的 `relation()` 规则落地后，这一层兜底与它一致。
+2. **本分支已合并核心线的已提交状态**（`3c3a3b2`，含 `fc5a1bf` 的键盘顺序修复），共享文件的冲突一律「保留核心线的接线 + 保留前端的证据态」。视图层仍留了一层兜底：只有依赖与门禁能承载运行，其余连线（交接、传递、并行、分支）即使状态是 active 也不流光、不发光，与核心线的 `relation()` 一致。
 
 ## 合入方式
 
