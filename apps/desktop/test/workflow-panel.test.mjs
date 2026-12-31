@@ -11,7 +11,8 @@ after(closeComponentServer)
 const commit = 'a'.repeat(40)
 const issueUrl = 'https://github.com/example/demo/issues/42'
 const time = 1700000000000
-const session = { id: 'session-1', title: '当前会话', agent: 'codex', available: true, reason: '' }
+const session = { id: '1', title: '当前会话', agent: 'codex', available: true, reason: '',
+  target: { runtimeId: 'fixture', model: 'sample', effort: null, catalogEpoch: 7 } }
 
 function fixture(definition = templates[0], changes = {}) {
   return {
@@ -304,6 +305,53 @@ function confirmCheck(ui) {
   return ui.all('input').find(input => input.props.type === 'checkbox' && textOf(input.parent).includes('授权发送'))
 }
 
+test('incomplete destinations stop before IPC and a preview keeps its exact outbound target', async t => {
+  const host = await loadDesktopModule('/src/workflow/host.ts')
+  const target = { runtimeId: 'fixture', model: 'sample', effort: null, catalogEpoch: 7 }
+  const calls = []
+  let reply = handoff
+  globalThis.__TAURI_INTERNALS__ = { invoke: async (_, packet) => { calls.push(packet.request); return reply } }
+  t.after(() => { delete globalThis.__TAURI_INTERNALS__ })
+  const read = (current, agent = 'codex') =>
+    host.preview(7, { id: 9, revision: 3 }, 'prepare', session.id, agent, current)
+  await assert.rejects(read(undefined))
+  await assert.rejects(read(target, 'antigravity'))
+  await assert.rejects(read({ ...target, catalogEpoch: null, model: 'unverified' }, 'deepseek-harness'))
+  assert.deepEqual(calls, [])
+  reply = { ...handoff, target: { ...target, model: 'different' } }
+  await assert.rejects(read(target))
+  reply = handoff
+  const preview = read(target)
+  target.model = 'changed'
+  assert.equal((await preview).target.model, 'sample')
+  assert.equal(calls.at(-1).target.model, 'sample')
+})
+
+test('incomplete destinations cannot request a preview or retain a previously checked handoff', async t => {
+  const flow = single()
+  const valid = { runtimeId: 'fixture', model: 'sample', effort: null, catalogEpoch: 7 }
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [flow]
+    if (req.op === 'read') return flow
+    if (req.op === 'preview') return handoff
+    assert.fail(req.op)
+  }, { sessions: [{ ...session, target: valid }] })
+  await ui.open()
+  await ui.input(sessionSelect(ui), session.id)
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui), true)
+  for (const target of [undefined, { ...valid, catalogEpoch: null }, { ...valid, model: ' ' },
+    { ...valid, runtimeId: '' }, { ...valid, effort: ' high' }]) {
+    await ui.update({ sessions: [{ ...session, target }] })
+    assert.doesNotMatch(ui.text(), /确认发送一轮/)
+    assert.equal(ui.button('预览交接内容').props.disabled, true)
+  }
+  await ui.update({ sessions: [{ ...session, target: valid }] })
+  assert.doesNotMatch(ui.text(), /确认发送一轮/)
+  assert.equal(ui.button('预览交接内容').props.disabled, false)
+  assert.equal(ui.calls.filter(c => c.request.op === 'preview').length, 1)
+})
+
 test('handoff needs a matching available session and fresh review, including after a revision or identity change', async t => {
   let flow = single()
   let preview = handoff
@@ -322,7 +370,7 @@ test('handoff needs a matching available session and fresh review, including aft
   assert.match(ui.text(), /暂时没有可用额度/)
   await ui.input(sessionSelect(ui), session.id)
   await ui.click('预览交接内容')
-  assert.deepEqual(ui.calls.at(-1).request, { op: 'preview', flow: { id: 9, revision: 3 }, nodeId: 'prepare', sessionId: session.id })
+  assert.deepEqual(ui.calls.at(-1).request, { op: 'preview', flow: { id: 9, revision: 3 }, nodeId: 'prepare', sessionId: session.id, target: session.target })
   assert.ok(ui.text().includes(handoff.prompt))
   assert.equal(ui.button('确认发送一轮').props.disabled, true)
   await ui.input(confirmCheck(ui), true)
@@ -367,7 +415,7 @@ test('double confirmation dispatches once, polling only reads, pause and stop do
   await ui.input(confirmCheck(ui), true)
   const send = ui.button('确认发送一轮').props.onClick
   await act(async () => { send(); send() })
-  assert.deepEqual(sent, [{ flow: { id: 9, revision: 3 }, nodeId: 'prepare', preview: handoff }])
+  assert.deepEqual(sent, [{ flow: { id: 9, revision: 3 }, nodeId: 'prepare', preview: { ...handoff, target: session.target } }])
   assert.match(ui.text(), /等待派发回执/)
   assert.equal(ui.button('暂停').props.disabled, true)
   flow = single({ state: 'running', allowed: ['stop'], sessionId: session.id }, { revision: 4, usedAgentTurns: 1 })
@@ -651,7 +699,7 @@ test('consent expires even if the event loop was suspended during review', async
 test('two independent requests require two selections, host admissions and explicit confirmations', async t => {
   const first = Promise.withResolvers()
   const second = Promise.withResolvers()
-  const sibling = { ...session, id: 'session-2', title: '第二会话' }
+  const sibling = { ...session, id: '2', title: '第二会话' }
   const flow = single()
   flow.definition.policy.parallel = 2
   flow.definition.nodes.push({ ...flow.definition.nodes[0], id: 'parallel', title: '并行整理' })
@@ -793,7 +841,7 @@ test('recommendations exclude unknown load, wait for a ready session and require
     if (request.action === 'assign') return {...flow, revision:4}
     assert.fail('the suggestion cannot dispatch')
   }, {sessions:['codex','deepseek-harness','antigravity'].map(agent=>({...session,agent,
-    target:{model:'offline',effort:null,runtimeId:'fixture',catalogEpoch:null}}))})
+    target:{model:'offline',effort:null,runtimeId:'fixture',catalogEpoch:agent==='codex' ? 7 : null}}))})
   await ui.open()
   assert.match(ui.text(),/候选建议 · Antigravity/)
   const buttons = ui.all('button').filter(b => textOf(b)==='填入选择')
@@ -1490,7 +1538,7 @@ test('both peers need explicit review of common inputs for this preview and dest
     if(req.op==='list') return [flow]
     if(req.op==='read') return flow
     if(req.op==='preview') return {...preview,sessionId:req.sessionId}
-  },{sessions:[session,{...session,id:'replacement'}],onDispatch: async selection=>sent.push(selection)})
+  },{sessions:[session,{...session,id:'2'}],onDispatch: async selection=>sent.push(selection)})
   await ui.open()
   await ui.input(sessionSelect(ui),session.id)
   await ui.click('预览交接内容')
@@ -1502,7 +1550,7 @@ test('both peers need explicit review of common inputs for this preview and dest
   assert.equal(ui.button('确认发送一轮').props.disabled,true)
   await ui.input(sourceCheck(), true)
   assert.equal(ui.button('确认发送一轮').props.disabled,false)
-  await ui.input(sessionSelect(ui),'replacement')
+  await ui.input(sessionSelect(ui),'2')
   assert.doesNotMatch(ui.text(),/未发现另一方/)
   await ui.click('预览交接内容')
   assert.equal(sourceCheck().props.checked,false)
@@ -1512,7 +1560,7 @@ test('both peers need explicit review of common inputs for this preview and dest
   await ui.click('确认发送一轮')
   assert.equal(sent.length,1)
   assert.equal(sent[0].reviewedInputs,preview.digest)
-  assert.equal(sent[0].preview.sessionId,'replacement')
+  assert.equal(sent[0].preview.sessionId,'2')
 })
 
 test('downstream sends require a fresh review of the exact upstream result for this preview', async t => {

@@ -5,7 +5,7 @@ import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type Me
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
   type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { emptyDraft, isCollaboration, matchesShape, type CollaborationTemplate } from './collaboration.ts'
-import { kinds, layers, limits, policyFields, routable, validNotes } from './model.ts'
+import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes } from './model.ts'
 
 export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
 
@@ -292,14 +292,18 @@ export async function projectNotes(projectId: number, query: string, offset: num
 }
 
 export async function preview(projectId: number, flow: Ref, nodeId: string, sessionId: string, agent: Agent, target?: Destination) {
-  const result = await ask<DispatchPreview>(projectId, { op: 'preview', flow, nodeId, sessionId, ...(target && { target }) })
+  check(validDestination(agent, target))
+  const { runtimeId, model, effort, catalogEpoch } = target
+  const destination = { runtimeId, model, effort, catalogEpoch }
+  const result = await ask<DispatchPreview>(projectId, { op: 'preview', flow, nodeId, sessionId, target: destination })
   check(result && result.sessionId === sessionId && result.agent === agent &&
+    (result.target === undefined || (result.target && sameDestination(result.target, destination))) &&
     text(result.digest) && /^[0-9a-f]{64}$/.test(result.digest) && text(result.prompt) && result.prompt.trim() &&
     (result.reviewInputs === undefined || result.reviewInputs === true) &&
     (result.sharedAgentInput === undefined || (result.reviewInputs === true && typeof result.sharedAgentInput === 'boolean')) &&
     conversationText(result.prompt) === result.prompt)
   if (result.projectBudget !== undefined) check(checkedBudget(result.projectBudget, projectId).limits && !result.projectBudget.blocked)
-  return target ? { ...result, target } : result
+  return { ...result, target: destination }
 }
 
 // Only the host's short public messages may be shown. Transport errors may

@@ -6,9 +6,11 @@
 
 | 负责人 | 相对 apps/desktop/src 的范围 | 内容 |
 | --- | --- | --- |
-| MiniMax | universe/Planet、Route、Inspector、CommandCenter、Constellation、SpaceCanvas、universe.css | 保留 Pod、抽屉与键盘交互，消费投影，转发用户意图，缺回调时降级只读 |
-| 核心线 | Desktop.tsx、Alpha2App.tsx、universe/DesktopUniverse.tsx、Universe.tsx 的接线、adapters、desktopBinding、workflow/、WorkflowPanel.tsx | 会话选择、校验、轮询、宿主回调、草稿与执行面板。共享文件按本契约衔接 |
-| Rust 宿主 | src-tauri/src/workflow、provider_driver、native_preview、project_context | 权限、预算、状态迁移、运行身份、源记录、回执与 SQLite 事务。没有画布专用派发入口 |
+| C · Gemini 与 MiniMax | universe/Planet、Route、Inspector、CommandCenter、Constellation、SpaceCanvas、podActions、universe.css 及视觉组件 | 保留 Pod、抽屉与键盘交互，消费投影，转发用户意图，缺回调时降级只读 |
+| B · 核心线 | universe/DesktopUniverse.tsx、adapters、工作流宿主接线、workflow/、WorkflowPanel.tsx | 会话选择、校验、轮询、宿主回调、草稿与执行面板。B 维护 workflow/contract.ts 和 workflow/host.ts |
+| B · 原生工作流 | ../src-tauri/src/ 下的 workflow、project_context 及各自的 native_preview 访问模块 | 权限、预算、状态迁移、源记录、回执与 SQLite 事务。没有画布专用派发入口 |
+| D · 原生接入 | 现有账户、连接、运行时信任、会话与额度模块 | 提供可核对的运行身份、原生能力与额度证据。视觉组件不读取账户凭据 |
+| 共享入口 | Desktop.tsx、Alpha2App.tsx、universe/Universe.tsx 及原生注册入口 | 保留已有接线。新增改动按[并行登记](parallel/TRACK-B.md)先协调写入权 |
 
 ## 从画布到宿主
 
@@ -18,7 +20,7 @@
 | --- | --- | --- |
 | `onRequestAction(planetId, action)` | 解析唯一 nodeId，核对项目、工作流、版本、节点与执行者，重读后打开操作。只接受 allowed 内的动作 | 用星球名、备注模型、布局线、历史会话或 fixture 派发 |
 | `onRequestControl(control)` | 绑定项目和流程，仅接受 controls 内的启动、暂停、继续、停止。停止需确认 | 启动即发送、暂停即取消、把停止申请显示为进程退出 |
-| `onProposeGoal(agent, goal)` | 主 Agent 只作候选。按本地规则生成可编辑计划，另行保存、启动，发送仍须逐次预览 | 代选账户、自动提交、计费规划、由文本产生权限 |
+| `onProposeGoal(agent, goal, review?)` | 主 Agent 只作候选。按本地规则生成可编辑计划，另行保存、启动，发送仍须逐次预览 | 代选账户、自动提交、计费规划、由文本产生权限 |
 
 　　回读失败、版本落后、项目变化、歧义映射、错配的 Agent 或失效会话应关闭对应动作。保留刷新、定位和查看事件。远端结果未知时不得重发。仅在两端映射到同一工作流且真实 DAG 存在对应依赖时展示运行路线。
 
@@ -41,6 +43,8 @@
 　　复用 `workflow/host.ts` 的 `invoke('workflow_request', { projectId, request })`。项目必须等于宿主当前选择。以下请求彼此独立，真实版本号须逐次从响应取得。
 
 ```ts
+import type { Command } from './workflow/contract'
+
 const projectId = 7
 const flow = { id: 23, revision: 6 }
 const examples = [
@@ -54,14 +58,17 @@ const examples = [
     excerpt: '41', evidence: ['worktree:sample'] },
   { op: 'preview', flow, nodeId: 'review', sessionId: 'local-2',
     target: { runtimeId: 'fixture-acp', model: 'fixture-model', effort: null, catalogEpoch: null } }
-]
+] satisfies Command[]
+
+export const packets = examples.map(request => ({ projectId, request }))
 ```
 
 - `proposeReview` 返回可编辑的执行、人工交接、异厂商复核、最终批准四节点定义。默认无指派、两轮、串行、120 分钟、无重试和委派。`handoff` 仅接受唯一上游已验收成果中的连续原文，另附人工选择的证据。改写摘要走人工 `complete`。复核必须使用新会话。
 - `NodeRun.execution` 含 instanceId、runtimeId、model、effort、catalogEpoch、protocol、phase、registeredAt、settledAt。App Server 用原生轮次 ID，ACP 用首次进展区分 running 与 dispatched，结束后区分 submitted、accepted、failed、stopped 和 unknown。实例标识不可用于寻址或授权。
 - `save {prior: Ref | null, definition: Definition, requirements?: Requirement[]}` 只保存草稿。`control {flow, action}` 在传统工作台另支持删除草稿。
 - `node {flow,nodeId,action,text,evidence,agent}` 支持 complete、accept、approve、revoke、reject、retry、rework、assign、correct、reconcile、stop。验收提交原文，驳回与撤销须记录原因。`dispatch` 只打开交接面板，不能传给 node 充当发送。
-- `preview` 返回 `DispatchPreview`。核对 agent、sessionId、完整 prompt、digest、model 和 runtimeId。reviewInputs 为真时独立确认并绑定 reviewedInputs = digest。预览 5 分钟内一次有效，工作流变更、重启或同节点重新预览后作废。
+- `preview` 请求必须携带 `target { runtimeId, model, effort, catalogEpoch }`。Codex 的目录版本为非负安全整数，ACP 为 null。DeepSeek 只允许已核实的 Flash。`SessionChoice.target` 在历史或不可用会话可为空，`available` 单独为真不足以预览或推荐。不要从星球标签补齐目标。
+- `preview` 的原生回包含 agent、sessionId、完整 prompt 和 digest。`host.preview` 把发起时的目标快照附到 `DispatchPreview`，回包如另带目标须完全一致。确认前再次比对当前会话、模型、推理选项、运行时及目录版本。reviewInputs 为真时独立确认并绑定 reviewedInputs = digest。预览 5 分钟内一次有效，工作流变更、重启或同节点重新预览后作废。
 - `Handoff → useRun → Desktop.dispatchWorkflow → resolveDispatch → ProviderDriver` 复核当前目标，传 `WorkflowBinding {projectId, flow, nodeId, digest, reviewedInputs?}`。正常完成先为 submitted，验收由人记录。流式末帧、关闭窗口或成功返回均不能代替验收。
 - `projectBudget {}` 返回 `{projectId, revision, updatedAt, stamp, limits, usedAgentTurns, outstanding, unknown, blocked}`。`limits` 为空或 `{maxAgentTurns, parallel}`，unknown 是在途的一部分。`setBudget {stamp,change}` 使用刚读取的摘要与 `{kind:"limit",maxAgentTurns,parallel}` 或 `{kind:"remove"}`，须先展示影响、人工确认，再刷新。跨流程设置可改变派发资格，即使流程 revision 相同也要清掉旧预览。
 - `Flow.projectBudget?` 和 `DispatchPreview.projectBudget?` 仅在设置项目总上限时出现。`budgetUnavailable` 或 `blocked` 禁止派发。工作流预算不覆盖普通聊天，不能代表任何厂商的余额。
@@ -69,6 +76,7 @@ const examples = [
 - `publish {flow,nodeId,excerpt}` 仅限已完成流程的已验收 Agent 成果。截取连续原文并人工确认，存入本项目的版本化资料。`NodeRun.publicationCount?` 是未修订摘录的数量，使用前仍须校验。项目历史可显示 `publication? {flow,node,attempt}`，仅供追溯。
 - 包含项目资料的根节点也须核对 `reviewInputs` 并绑定本次预览摘要。旧界面缺少确认时应停止，不能把预览降级成普通聊天。
 - `projectNotes / readNote` 使用 id、version、stamp 和 full/extract。共享区读 `project_context_request`。只发送明确选择的资料，复算分支使用相同输入，禁止在同伴完成前传播单侧答案。普通复核可读已批准的交接内容。
+- `queue` 由 `workflow/Queue.tsx` 单独读取，`relay` 由 `workflow/relayProtocol.ts` 处理。两者沿用 `workflow_request`，无需新增公共命令。
 - `isolate` 仅记录未知请求及原因，保持锁与占用。`delegate` 只能确认已有建议摘要，受预算、深度及独立性限制。
 
 ## Energy 分配建议
@@ -105,6 +113,8 @@ const examples = [
 　　[Track B 登记](parallel/TRACK-B.md)列出文件归属和已有接线。C 从 `fc5a1bf` 继承 Universe 状态及回调并负责后续视觉。B 维护本契约和工作流 IPC。D 维护账户及运行时契约，需保留 `0cdc9b2` 引入的可选 `incompleteQuotaEvidence` 或等价信号。后续跨界变更由相应维护方确认。不得用演示状态覆盖真实回执。
 
 　　离线验证分为两组。`universe-macos-smoke.py --multi-agent` 用临时个人配置和真实 IPC，禁止全部厂商启动。`universe-native-check.mjs --template --follow-up --profile` 用 Chromium、隔离管道和合成双端，计时只读取同一流程。两者的回执不得互换，测试入口不得进入生产宿主或打包资源。
+
+## 宿主异常与恢复
 
 　　可选 `executionUnavailable?: true` 表示同一工作流的执行观测无法核对。此时不返回任何 `execution`，不允许 `dispatch`，也不推荐接棒。保留在途请求、停止、对账与已用轮次。`publicationsUnavailable?: true` 时省略整组 `publicationCount`，界面保留已验收结果并隐藏新增摘录入口。旧记录缺少观测时只显示在途，不能凭登记推断已开始执行。队列仅在有证据的在途 Agent 项返回 `executionPhase?: 'dispatched' | 'running'`，不含会话和运行时详情。进度更新本身不需要改变工作流版本。
 

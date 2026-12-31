@@ -175,6 +175,17 @@ test('recommendation follows human model choice within fresh evidence and native
   assert.equal(flow.usedAgentTurns,0)
 })
 
+test('incomplete destinations cannot be recommended with or without an Energy snapshot', () => {
+  const { flow, node, run } = setup()
+  for (const [session, change] of [[cx, { effort: ' high' }], [cx, { catalogEpoch: null }],
+    [agy, { catalogEpoch: 3 }], [agy, { runtimeId: ' ' }], [agy, { model: ' ' }]]) {
+    const choices = [{ ...session, target: { ...session.target, ...change } }]
+    for (const frame of [view(), undefined]) {
+      assert.equal(recommend(flow, node, run, choices, frame, now).suggestion, undefined)
+    }
+  }
+})
+
 test('unconfirmed outcomes, blocked independence, budget, expired plans, wrong identities and used sessions fail closed', () => {
   const {node,run,flow,suggest}=setup()
   const f=view()

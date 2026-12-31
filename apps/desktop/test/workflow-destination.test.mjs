@@ -43,6 +43,21 @@ test('only project-bound visible sessions with a fresh catalog may take the revi
   assert.throws(() => resolveDispatch(1, selection, destinations({ ...scope, blocked: () => 'offline' })))
 })
 
+test('incomplete destinations are unusable even if the current and reviewed snapshots agree', () => {
+  for (const change of [{ runtimeId: '' }, { model: ' ' }, { runtimeId: 'a'.repeat(257) },
+    { model: 'x'.repeat(513) }, { model: 'x<think>fixture</think>' }, { effort: ' high' },
+    { effort: undefined }, { effort: 'x'.repeat(129) }, { catalogEpoch: null }, { catalogEpoch: -1 },
+    { catalogEpoch: Number.MAX_SAFE_INTEGER + 1 }]) {
+    const target = { ...destination, ...change }
+    const [choice] = destinations({ ...fixture(), codex: () => target })
+    assert.equal(choice.available, false)
+    assert.equal(choice.target, undefined)
+    const selection = { flow: { id: 7, revision: 1 }, nodeId: 'work',
+      preview: { digest: 'b'.repeat(64), agent: 'codex', sessionId: choice.id, target } }
+    assert.throws(() => resolveDispatch(1, selection, [{ ...choice, available: true, target }]))
+  }
+})
+
 test('DeepSeek cannot switch the reviewed account group, price tier or ambiguous catalog', () => {
   for (const mutate of [
     row => { row.model = row.config.currentModel = '["deepseek-account","deepseek-v4-pro"]' },
