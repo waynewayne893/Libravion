@@ -522,6 +522,50 @@ try {
   assert.equal(narrow.dock, true, 'the island floats over the canvas in the narrow frame')
   assert.equal(narrow.overflow, false, 'the narrow frame does not scroll sideways')
 
+  // ---- 6. the far view hides the bar of the pod -------------------------
+  await setSize(1280, 720)
+  await send('Page.navigate', { url: origin + '/harness/universe.html' })
+  await waitFor('.uni-planet', 'the space')
+  await sleep(1800)
+  const far = await evalJson([
+    "(() => {",
+    "  const pane = document.querySelector('.react-flow__pane');",
+    "  const canvas = document.querySelector('.uni-canvas');",
+    "  if (!pane || !canvas) return { zoomed: false };",
+    "  const box = pane.getBoundingClientRect();",
+    "  for (let i = 0; i < 8; i++) {",
+    "    pane.dispatchEvent(new WheelEvent('wheel', {",
+    "      deltaY: 240,",
+    "      clientX: box.left + box.width / 2,",
+    "      clientY: box.top + box.height / 2,",
+    "      bubbles: true,",
+    "      cancelable: true,",
+    "    }));",
+    "  }",
+    "  return { zoomed: true };",
+    "})()",
+  ].join('\n'))
+  await sleep(1200)
+  const farState = await evalJson([
+    "(() => {",
+    "  const canvas = document.querySelector('.uni-canvas');",
+    "  const bar = document.querySelector('.uni-pod-actions');",
+    "  return {",
+    "    zoom: canvas ? canvas.dataset.zoom : '',",
+    "    barDisplay: bar ? getComputedStyle(bar).display : '',",
+    "    bodyDisplay: (() => {",
+    "      const body = document.querySelector('.uni-pod-body');",
+    "      return body ? getComputedStyle(body).display : '';",
+    "    })(),",
+    "  };",
+    "})()",
+  ].join('\n'))
+  report.checks.far = farState
+  assert.equal(far.zoomed, true, 'the canvas was zoomed out')
+  assert.equal(farState.zoom, 'far', 'the space is read from far away')
+  assert.equal(farState.barDisplay, 'none', 'the bar of the pod is hidden in the far view')
+  assert.equal(farState.bodyDisplay, 'none', 'the line of the pod is hidden in the far view')
+
   assert.deepEqual(report.console, [], 'the console stayed quiet')
   writeFileSync(path.join(outDir, 'universe-wave2-report.json'), JSON.stringify(report, null, 2))
   console.log('universe wave2: ' + report.screenshots.length + ' screenshots, every check passed')

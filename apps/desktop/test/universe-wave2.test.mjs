@@ -57,6 +57,24 @@ test('a handover that finds the place taken steps down', () => {
   )
 })
 
+test('a handover never lands on a card it would cover', () => {
+  // The card to the right stands a little lower: the place beside the
+  // source would cover it.
+  const planets = [
+    { id: 'a', x: 420, y: 40 },
+    { id: 'b', x: 780, y: 160 },
+  ]
+  const spot = handoffPlacement(planets, 'a')
+  const covered = planets
+    .filter(planet => planet.id !== 'a')
+    .some(planet =>
+      Math.abs(planet.x - spot.x) < POD_WIDTH &&
+      Math.abs(planet.y - spot.y) < POD_HEIGHT,
+    )
+  assert.equal(covered, false, 'the new pod does not cover any other pod')
+  assert.ok(spot.y > 40, 'the new pod steps down instead of covering it')
+})
+
 test('a handover from an unknown pod goes nowhere', () => {
   assert.deepEqual(handoffPlacement([{ id: 'a', x: 0, y: 0 }], 'zzz'), { x: 0, y: 0 })
 })

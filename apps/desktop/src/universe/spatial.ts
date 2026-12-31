@@ -104,14 +104,16 @@ export function handoffPlacement(
 }
 
 // Two cards stand on the same spot when they are close in both directions.
+// The measure is the whole card and the room two cards keep between them:
+// a card that would only overlap another one is a collision too.
 function collides(
   spot: { x: number; y: number },
   others: readonly { x: number; y: number }[],
 ): boolean {
   return others.some(
     (other) =>
-      Math.abs(other.x - spot.x) < POD_WIDTH - 24 &&
-      Math.abs(other.y - spot.y) < POD_HEIGHT - 24,
+      Math.abs(other.x - spot.x) < POD_WIDTH + POD_GAP &&
+      Math.abs(other.y - spot.y) < POD_HEIGHT + POD_GAP,
   )
 }
 
