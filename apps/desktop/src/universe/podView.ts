@@ -374,6 +374,19 @@ export function hasEnergyEvidence(energy: EnergyEvidence | null | undefined): bo
   )
 }
 
+/**
+ * Whether a result can be reconciled.
+ *
+ * An unknown result is never sent again: it has to be checked first, and
+ * only the host may ask for that check.
+ */
+export function canReconcileResult(input: {
+  status: PodStatus
+  allowed: readonly string[]
+}): boolean {
+  return input.status === 'unknown' && input.allowed.includes('reconcile')
+}
+
 // ---- the routes -----------------------------------------------------------
 
 

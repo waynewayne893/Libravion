@@ -18,6 +18,7 @@ const textOf = (node) => {
   return ''
 }
 import {
+  canReconcileResult,
   FLOW_STATE_LABELS,
   LAYOUT_ROUTE_HINT,
   POD_STATUS_LABELS,
@@ -86,6 +87,13 @@ test('the card shows the newest event of its own instance', () => {
     ],
   })
   assert.equal(summary, '最新')
+})
+
+test('an unknown result is reconciled, never sent again', () => {
+  assert.equal(canReconcileResult({ status: 'unknown', allowed: ['reconcile'] }), true)
+  assert.equal(canReconcileResult({ status: 'unknown', allowed: [] }), false, 'without the host asking, nothing happens')
+  assert.equal(canReconcileResult({ status: 'failed', allowed: ['reconcile'] }), false, 'a failure is not an unknown result')
+  assert.equal(canReconcileResult({ status: 'done', allowed: ['reconcile'] }), false)
 })
 
 test('the trace says that the host did not report a field', () => {
@@ -166,6 +174,20 @@ test('the energy card says what the host did not report', async () => {
   const text = textOf(renderer.toJSON())
   assert.match(text, /宿主未报告/)
   assert.doesNotMatch(text, /Token/)
+})
+
+test('the energy card never counts what the host did not report', async () => {
+  const { EnergyCard } = await loadDesktopModule('/src/universe/EnergyCard.tsx')
+  let renderer = null
+  await act(async () => {
+    renderer = TestRenderer.create(
+      React.createElement(EnergyCard, { stats: { elapsedMs: 1000 } }),
+    )
+  })
+  const text = textOf(renderer.toJSON())
+  assert.doesNotMatch(text, /待验收 0/, 'a count the host did not report is not a zero')
+  assert.doesNotMatch(text, /已验收 0/)
+  assert.match(text, /验收统计 宿主未报告/, 'the statistic that is missing says so')
 })
 
 test('the energy card names the capability the contract gives', async () => {

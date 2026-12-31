@@ -28,6 +28,7 @@ import { productForDisplay } from '../productAgents.ts'
 import { ConfirmAction } from './ConfirmAction.tsx'
 import { EnergyCard, type EnergyEvidence } from './EnergyCard.tsx'
 import {
+  canReconcileResult,
   podStatusLabel,
   sortTraceEvents,
   traceFields,
@@ -255,7 +256,7 @@ export function Inspector({
   const reviewActions = allowed.filter(
     (action) => ACCEPT_ACTIONS.has(action) || REASON_ACTIONS.has(action),
   )
-  const canReconcile = allowed.includes('reconcile')
+  const canReconcile = canReconcileResult({ status: status as PodStatus, allowed })
   // The actions of a result live in the review area; the rest stays here.
   const genericActions = awaitingReview
     ? allowed.filter((action) => !ACCEPT_ACTIONS.has(action) && !REASON_ACTIONS.has(action))

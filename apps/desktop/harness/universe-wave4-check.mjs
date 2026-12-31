@@ -241,6 +241,7 @@ try {
     "    layoutAnimations: [...document.querySelectorAll('.uni-route.is-layout')].map(n => getComputedStyle(n).animationName),",
     "    layoutFilters: [...document.querySelectorAll('.uni-route.is-layout')].map(n => getComputedStyle(n).filter),",
     "    layoutActive: [...document.querySelectorAll('.uni-route.is-layout')].filter(n => n.classList.contains('is-active')).length,",
+    "    layoutMarkers: [...document.querySelectorAll('.uni-route.is-layout')].map(n => n.getAttribute('marker-end') || ''),",
     "    dispatched: (() => {",
     "      const pod = document.querySelector('.uni-planet[data-phase=dispatched]');",
     "      if (!pod) return null;",
@@ -282,6 +283,10 @@ try {
   assert.ok(
     space.layoutFilters.every((filter) => filter === 'none'),
     'a layout line never glows',
+  )
+  assert.ok(
+    space.layoutMarkers.every((marker) => !marker.includes('-active')),
+    'the head of a layout line is not the head of a running one',
   )
   assert.ok(space.dispatched, 'the run the host only registered is on the canvas')
   assert.equal(space.dispatched.thread, 'none', 'a registered run does not travel yet')

@@ -145,6 +145,9 @@ export function UniverseRouteEdge(props: EdgeProps<UniverseFlowEdge>) {
   // A layout line says only where an instance stands: it stays quiet, and
   // it says so when the pointer rests on it.
   const runtime = props.data?.runtime ?? false
+  // The head of a layout line is the head of a planned relation: it never
+  // wears the colour of a running one.
+  const markerStatus = runtime ? status : 'planned'
   return (
     <>
       <g>
@@ -154,7 +157,7 @@ export function UniverseRouteEdge(props: EdgeProps<UniverseFlowEdge>) {
         <BaseEdge
           id={props.id}
           path={path}
-          markerEnd={'url(#uni-arrow-' + kind + '-' + status + ')'}
+          markerEnd={'url(#uni-arrow-' + kind + '-' + markerStatus + ')'}
           className={
             'uni-route is-' + kind + ' is-' + status +
             (runtime ? ' is-runtime' : ' is-layout') +

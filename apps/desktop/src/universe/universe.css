@@ -1992,12 +1992,12 @@
 /* Reduced motion: the light of the rim keeps its place and the relation
    keeps its dash, but neither travels any more. The state stays readable. */
 @media (prefers-reduced-motion: reduce) {
-  .uni-planet.is-running .uni-pod-rim::after {
+  .uni-planet.is-running:not([data-phase='dispatched']) .uni-pod-rim::after {
     animation: none;
     left: 32%;
     opacity: 0.8;
   }
-  .uni-pod-status[data-status='running'] .uni-pod-dot,
+  .uni-pod-status[data-status='running']:not([data-phase='dispatched']) .uni-pod-dot,
   .uni-pod-status[data-status='awaiting'] .uni-pod-dot {
     animation: none;
   }
@@ -2011,13 +2011,13 @@
   }
 }
 
-.uni-canvas.is-reduced-motion .uni-planet.is-running .uni-pod-rim::after {
+.uni-canvas.is-reduced-motion .uni-planet.is-running:not([data-phase='dispatched']) .uni-pod-rim::after {
   animation: none;
   left: 32%;
   opacity: 0.8;
 }
 
-.uni-canvas.is-reduced-motion .uni-pod-status[data-status='running'] .uni-pod-dot,
+.uni-canvas.is-reduced-motion .uni-pod-status[data-status='running']:not([data-phase='dispatched']) .uni-pod-dot,
 .uni-canvas.is-reduced-motion .uni-pod-status[data-status='awaiting'] .uni-pod-dot,
 .uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-dependency,
 .uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-delegation,
