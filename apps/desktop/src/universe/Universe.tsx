@@ -22,11 +22,10 @@ import {
   spaceStatusLabels,
   type PlanetStatus,
   type RouteKind,
-  type RouteStatus,
   type UniverseDocument,
 } from './model.ts'
-import { createFixtureAdapter } from './adapters/fixture.ts'
-import type { PlanetDetails, UniverseAdapter, WorkflowSummary } from './adapters/workflow.ts'
+import { emptyProjection, type UniverseProjection } from './adapters/workflow.ts'
+import type { UniverseAdapter, WorkflowSummary } from './adapters/workflow.ts'
 import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 import {
   loadUniverse,
@@ -34,7 +33,6 @@ import {
   type UniverseLoadResult,
   type UniverseStorage,
 } from './persistence.ts'
-import type { SharedContextProjection } from './sharedContext.ts'
 import {
   constellationFromSpace,
   loadConstellations,
@@ -53,13 +51,13 @@ export type UniverseViewProps = {
   store?: UniverseStore
   // The initial layout, used when the local store holds nothing yet.
   document?: UniverseDocument
-  adapter?: UniverseAdapter
+  adapter: UniverseAdapter
   // The local layout store. Without it nothing is written to disk.
   storage?: UniverseStorage | null
   reducedMotion?: boolean
   // A host may place the space in a narrow pane even when the window is wide.
   narrow?: boolean
-  onOpenSession?: (sessionId: string) => void
+  sessionAction?: (node: WorkflowNodeProjection) => (() => void) | undefined
   onNotice?: (message: string) => void
   // The host decides which action a node accepts and which controls a run
   // offers. The space forwards the request and never performs the action.
@@ -91,7 +89,7 @@ export function UniverseView({
   storage,
   reducedMotion = false,
   narrow = false,
-  onOpenSession,
+  sessionAction,
   onNotice,
   onRequestAction,
   onRequestControl,
@@ -120,29 +118,26 @@ export function UniverseView({
     if (boot.load && boot.load.status === 'loaded') setSaveState('restored')
   }, [boot.load])
   const space = activeSpace(runtime)
-  const [statuses, setStatuses] = useState<Record<string, PlanetStatus>>({})
-  const [routeStatuses, setRouteStatuses] = useState<Record<string, RouteStatus>>({})
-  const [context, setContext] = useState<SharedContextProjection | null>(null)
-  const [nodes, setNodes] = useState<Record<string, WorkflowNodeProjection>>({})
+  const [observation, setObservation] = useState<{ space: typeof space; refresh: number; value: UniverseProjection }>()
   const [flows, setFlows] = useState<WorkflowSummary[]>([])
   const [templates, setTemplates] = useState<ConstellationTemplate[]>([])
   const [panel, setPanel] = useState<'inspector' | 'command' | 'constellation'>('inspector')
   // The edit view arranges the space, the run view observes it. Both show
   // the same instances; only the editing handles differ.
   const [viewMode, setViewMode] = useState<'edit' | 'run'>('edit')
-  const [details, setDetails] = useState<Record<string, PlanetDetails>>({})
-  const [controls, setControls] = useState<string[]>([])
   // A space that is not on screen stops its animations.
   const [backgrounded, setBackgrounded] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
-  const [mode, setMode] = useState<'live' | 'fixture'>('live')
-  const [note, setNote] = useState<string | null>(null)
   const [connectKind, setConnectKind] = useState<RouteKind>('handoff')
   const [focusRequest, setFocusRequest] = useState<{ id: string; nonce: number } | null>(null)
   const [notice, setNotice] = useState('')
   const [nonce, setNonce] = useState(0)
 
-  const reader = useMemo(() => adapter ?? createFixtureAdapter(), [adapter])
+  const reader = adapter
+  const projection = observation && observation.space === space && observation.refresh === nonce
+    ? observation.value : emptyProjection
+  const { planets: statuses, routes: routeStatuses, mode, note, nodes = {}, choices = [],
+    details = {}, controls = [], context = null } = projection
 
   // The templates of the local store. They are shapes, never a run.
   useEffect(() => {
@@ -199,7 +194,8 @@ export function UniverseView({
     window.addEventListener('pagehide', flush)
     return () => {
       unsubscribe()
-      if (timer !== null) clearTimeout(timer)
+      // A quick session jump can unmount before the debounce expires.
+      if (timer !== null) flush()
       window.removeEventListener('pagehide', flush)
     }
   }, [storage, providedStore, store, boot.load])
@@ -207,23 +203,9 @@ export function UniverseView({
   // The observed state is projected, never stored in the space.
   useEffect(() => {
     let stale = false
-    if (!space) {
-      setStatuses({})
-      setRouteStatuses({})
-      setContext(null)
-      setNodes({})
-      return
-    }
-    void reader.project(space, projectId).then((projection) => {
-      if (stale) return
-      setStatuses(projection.planets)
-      setRouteStatuses(projection.routes)
-      setMode(projection.mode)
-      setNote(projection.note)
-      setContext(projection.context ?? null)
-      setNodes(projection.nodes ?? {})
-      setDetails(projection.details ?? {})
-      setControls(projection.controls ?? [])
+    if (!space) return
+    void reader.project(space, projectId, nonce).then(value => {
+      if (!stale) setObservation({ space, refresh: nonce, value })
     })
     return () => {
       stale = true
@@ -647,7 +629,7 @@ export function UniverseView({
           >
             刷新状态
           </button>
-          <button tabIndex={0} type="button" className="uni-button" onClick={focusSelected}>
+          <button tabIndex={0} type="button" className="uni-button" onClick={focusSelected} disabled={!runtime.selectedPlanetId}>
             聚焦
           </button>
           {storage && !providedStore && (
@@ -762,7 +744,7 @@ export function UniverseView({
             nodes={nodes}
             routeStatuses={routeStatuses}
             context={context}
-            onOpenSession={onOpenSession}
+            sessionAction={sessionAction}
             onFocus={focusPlanet}
             onProposeGoal={onProposeGoal}
           />
@@ -775,10 +757,12 @@ export function UniverseView({
             routeStatuses={routeStatuses}
             nodes={nodes}
             flows={flows}
+            choices={choices}
+            onBindNode={(id, nodeId) => dispatch({ type: 'planet/update', id, patch: { nodeId, sessionId: null } })}
             details={details}
             controls={controls}
             readOnly={viewMode === 'run'}
-            onOpenSession={onOpenSession}
+            sessionAction={sessionAction}
             onRequestAction={onRequestAction}
             onRequestControl={onRequestControl}
             onBindWorkflow={(workflow) =>

@@ -176,7 +176,7 @@ export type Alpha2AppProps = {
   projectName: string | null
 }
 
-type View = 'home' | 'session' | 'project' | 'settings' | 'agents' | 'resources' | 'identity' | 'updates' | 'diagnostics'
+type View = 'home' | 'session' | 'project' | 'settings' | 'agents' | 'resources' | 'identity' | 'updates' | 'diagnostics' | 'universe'
 
 // Codex can overlap with one preview-host agent; preview-host agents share a
 // single active slot in native_preview.rs and serialize against each other.
@@ -189,6 +189,7 @@ function canStart(pending: ReadonlySet<AgentId>, agent: AgentId) {
     (isPreviewHostAgent(agent) && active === 'codex')
 }
 
+const DesktopUniverse = lazy(() => import('./universe/DesktopUniverse'))
 const Studio = lazy(() => import('./studio/Studio'))
 const lastComposer = 'libravion.composer.last'
 function previousChoice() {
@@ -201,6 +202,7 @@ function previousChoice() {
 
 export function Alpha2App(props: Alpha2AppProps) {
   const [view, setView] = useState<View>('home')
+  const previousView = useRef<View>('home')
   const [preferencesFailure, setPreferencesFailure] = useState(false)
   const nativeShell = nativeMac()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -411,10 +413,15 @@ export function Alpha2App(props: Alpha2AppProps) {
       setView('settings')
     })
   }, [manage, nativeShell])
-  function openNav(next: 'agents' | 'resources' | 'quota') {
+  function openNav(next: 'agents' | 'resources' | 'quota' | 'universe') {
     if (next === 'quota') window.dispatchEvent(new Event('libravion:open-quota'))
     else if (next === 'agents') openAgents()
-    else navigate('resources')
+    else if (next === 'universe') {
+      if (view === 'universe') return navigate(previousView.current)
+      if (nativeShell) window.dispatchEvent(new Event('libravion:show-chat'))
+      previousView.current = view
+      navigate('universe')
+    } else navigate('resources')
   }
 
   useEffect(() => {
@@ -709,11 +716,13 @@ export function Alpha2App(props: Alpha2AppProps) {
           ? ''
           : presentAgentStatus(composerManifest).label
 
+  const universeProject = projects.find(project => project.id === props.activeProjectId && !project.archived)
   const title =
     view === 'home'
       ? '新会话'
       : view === 'settings'
         ? '设置'
+        : view === 'universe' ? '协作空间'
         : view === 'agents' ? 'Agent 与账户'
         : view === 'updates' ? '软件更新'
         : view === 'identity' ? '主账户'
@@ -759,7 +768,9 @@ export function Alpha2App(props: Alpha2AppProps) {
           onAppearance={props.onAppearance}
           title={title}
           chips={
-            view === 'session' && props.codexView ? (
+            view === 'universe' ? (
+              <button tabIndex={0} type="button" className="control-chip" onClick={() => navigate(previousView.current)}>返回工作台</button>
+            ) : view === 'session' && props.codexView ? (
               <span className="control-chip is-static">
                 <AgentBadge manifest={props.codexView.manifest} />
                 <span>Codex</span>
@@ -1040,6 +1051,15 @@ export function Alpha2App(props: Alpha2AppProps) {
               <p className="alpha2-session-placeholder" role="status">正在打开会话…</p>
             )}
             {view === 'project' && !props.navigationError && <div className="alpha2-project">{projectSelectionMatches ? props.projectPanel : <p>正在切换项目…</p>}</div>}
+            {view === 'universe' && !props.navigationError && (
+              props.switching ? <p role="status">正在切换项目…</p>
+              : props.activeProjectId !== null && !universeProject ? <p role="status">当前项目不可用，请重新选择项目。</p>
+              : <Suspense fallback={<p role="status">正在打开协作空间…</p>}>
+                  <DesktopUniverse key={props.activeProjectId ?? 'independent'}
+                    projectId={props.activeProjectId} projectName={universeProject?.name ?? null}
+                    sessions={props.sessions} openSession={openSession} />
+                </Suspense>
+            )}
             {view === 'agents' && <section className="workbench-page workbench-agents">{props.agentAccountPanel}</section>}
             {view === 'resources' && <LocalResources projects={projects} activeProjectId={props.activeProjectId} macHost={props.googleIdentity?.macHost === true} noProviderMode={props.noProviderMode ?? null} />}
             {view === 'updates' && <section className="workbench-page software-update-settings-card">{props.updatePanel}</section>}

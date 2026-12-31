@@ -5,7 +5,8 @@
 // without a node is not connected, and an instance whose node the host did
 // not report stays unknown.
 
-import type { Flow, NodeRun, NodeSpec, NodeState, WorkflowEvent } from '../../workflow/contract.ts'
+import { productForDisplay } from '../../productAgents.ts'
+import type { Agent, Flow, NodeRun, NodeSpec, NodeState, WorkflowEvent } from '../../workflow/contract.ts'
 import type { PlanetStatus, RouteStatus, Space } from '../model.ts'
 import type { SharedContextEntry } from '../sharedContext.ts'
 import {
@@ -16,7 +17,9 @@ import {
   type PlanetMaterial,
 } from './workflow.ts'
 
+export type NodeChoice = Pick<NodeSpec, 'id' | 'title' | 'agent' | 'kind'>
 export type WorkflowNodeProjection = {
+  agent: Agent | null
   id: string
   title: string
   kind: string
@@ -104,14 +107,15 @@ export function projectFlow(flow: Flow | null, space: Space): FlowProjection {
       continue
     }
     const run = runs.get(nodeId)
-    if (!run) {
+    const spec = specs.get(nodeId)
+    if (!run || (spec?.agent && productForDisplay(spec.agent) !== planet.agent)) {
       // The host was asked and did not report this node.
       planets[planet.id] = 'unknown'
       continue
     }
-    const spec = specs.get(nodeId)
     planets[planet.id] = planetStatusFromNodeState(run.state)
     nodes[planet.id] = {
+      agent: spec?.kind === 'agent' ? spec.agent ?? null : null,
       id: run.id,
       title: spec?.title ?? run.id,
       kind: spec?.kind ?? 'agent',

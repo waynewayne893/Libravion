@@ -7,7 +7,7 @@
 
 import type { PlanetStatus, RouteStatus, Space } from '../model.ts'
 import type { SharedContextProjection } from '../sharedContext.ts'
-import type { WorkflowNodeProjection } from './workflowProjection.ts'
+import type { NodeChoice, WorkflowNodeProjection } from './workflowProjection.ts'
 
 // The material a node was given. It comes from the host: a note the human
 // picked or a reference the node carries.
@@ -50,6 +50,7 @@ export type UniverseProjection = {
   context?: SharedContextProjection | null
   // The workflow nodes the host reported, keyed by the instance they stand
   // for. An instance without an entry was not reported.
+  choices?: NodeChoice[]
   nodes?: Record<string, WorkflowNodeProjection>
   // The details the host reported, keyed by the instance. An instance
   // without an entry has no details.
@@ -69,7 +70,7 @@ export type WorkflowSummary = {
 }
 
 export type UniverseAdapter = {
-  project: (space: Space, projectId: number | null) => Promise<UniverseProjection>
+  project: (space: Space, projectId: number | null, refresh?: number) => Promise<UniverseProjection>
   // The workflows of a project, as the host reports them. Missing means the
   // host offers no list to bind.
   flows?: (projectId: number) => Promise<WorkflowSummary[]>

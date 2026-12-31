@@ -202,7 +202,12 @@ export function reduce(runtime: UniverseRuntime, action: UniverseAction): Reduce
       if (!space) return { runtime, error: '空间不存在' }
       if (action.workflow && space.projectId !== null && action.workflow.projectId !== space.projectId)
         return { runtime, error: '绑定的工作流不属于当前项目' }
-      const next = replaceSpace(document, touch({ ...space, workflow: action.workflow }, now))
+      // Node ids are local to a workflow. The same name in a second flow
+      // must never silently reassign a planet or its conversation.
+      if (space.workflow?.flowId === action.workflow?.flowId &&
+          space.workflow?.projectId === action.workflow?.projectId) return { runtime, error: null }
+      const planets = space.planets.map(planet => ({ ...planet, nodeId: null, sessionId: null }))
+      const next = replaceSpace(document, touch({ ...space, planets, workflow: action.workflow }, now))
       return { runtime: withDocument(runtime, next), error: null }
     }
     case 'space/fromTemplate': {

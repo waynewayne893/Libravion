@@ -21,7 +21,8 @@ import {
   type PlanetDetails,
   type WorkflowSummary,
 } from './adapters/workflow.ts'
-import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
+import { productForDisplay } from '../productAgents.ts'
+import type { NodeChoice, WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 
 const ROLES = Object.keys(roleNames) as Role[]
 
@@ -35,11 +36,13 @@ export type InspectorProps = {
   nodes: Record<string, WorkflowNodeProjection>
   // The workflows of the project a space may be bound to.
   flows: WorkflowSummary[]
+  choices: NodeChoice[]
+  onBindNode: (id: string, nodeId: string | null) => void
   // The details the host reported, keyed by the instance.
   details: Record<string, PlanetDetails>
   // The controls the host offers for the whole run.
   controls: string[]
-  onOpenSession?: ((sessionId: string) => void) | undefined
+  sessionAction?: ((node: WorkflowNodeProjection) => (() => void) | undefined) | undefined
   // The run view shows the same details without the fields to change them.
   readOnly?: boolean | undefined
   // The host decides which action a node accepts. The space only forwards
@@ -64,10 +67,12 @@ export function Inspector({
   routeStatuses,
   nodes,
   flows,
+  choices,
+  onBindNode,
   details,
   controls,
   readOnly = false,
-  onOpenSession,
+  sessionAction,
   onRequestAction,
   onRequestControl,
   onBindWorkflow,
@@ -91,6 +96,7 @@ export function Inspector({
             <dd>
               <select
                 aria-label="绑定工作流"
+                disabled={readOnly || projectId === null || projectId !== space.projectId || (!space.workflow && !flows.some(flow => !flow.unavailable))}
                 value={space.workflow ? String(space.workflow.flowId) : ''}
                 onChange={(event) => {
                   const id = Number(event.target.value)
@@ -98,14 +104,16 @@ export function Inspector({
                     onBindWorkflow(null)
                     return
                   }
-                  const owner = space.projectId ?? projectId
-                  if (owner === null) return
-                  onBindWorkflow({ projectId: owner, flowId: id })
+                  if (projectId === null || projectId !== space.projectId ||
+                      !flows.some(flow => flow.id === id && !flow.unavailable)) return
+                  onBindWorkflow({ projectId, flowId: id })
                 }}
               >
                 <option value="">不绑定</option>
+                {space.workflow && !flows.some(flow => flow.id === space.workflow?.flowId) &&
+                  <option value={space.workflow.flowId} disabled>未找到已绑定的工作流</option>}
                 {flows.map((flow) => (
-                  <option key={flow.id} value={flow.id}>
+                  <option key={flow.id} value={flow.id} disabled={flow.unavailable}>
                     {flow.name}（{flow.state}）
                   </option>
                 ))}
@@ -148,7 +156,9 @@ export function Inspector({
       </aside>
     )
   }
-  const session = node?.sessionId ?? planet?.sessionId ?? null
+  const session = node?.sessionId
+  const open = node && session ? sessionAction?.(node) : undefined
+  const compatible = choices.filter(choice => !choice.agent || productForDisplay(choice.agent) === planet?.agent)
   const detail = planet ? details[planet.id] : undefined
   // A route shows what it carries and what happened around it: the results
   // of the side it comes from and the events of both sides.
@@ -195,13 +205,28 @@ export function Inspector({
             </dd>
             <dt>状态</dt>
             <dd>{planetStatusLabels[statuses[planet.id] ?? 'unknown']}</dd>
+            {space.workflow && !readOnly && <>
+              <dt>关联节点</dt>
+              <dd>
+                <select aria-label="关联工作流节点" value={planet.nodeId ?? ''}
+                  disabled={!planet.nodeId && compatible.length === 0}
+                  onChange={event => onBindNode(planet.id, event.target.value || null)}>
+                  <option value="">未关联</option>
+                  {planet.nodeId && !compatible.some(item => item.id === planet.nodeId) &&
+                    <option value={planet.nodeId} disabled>节点不可用</option>}
+                  {compatible.map(item => <option key={item.id} value={item.id}>
+                    {item.title} · {item.id}
+                  </option>)}
+                </select>
+              </dd>
+            </>}
             <dt>会话</dt>
             <dd>
               {session ? (
                 <span className="uni-detail-session">
                   <code>{session}</code>
-                  {onOpenSession && (
-                    <button tabIndex={0} type="button" onClick={() => onOpenSession(session)}>
+                  {sessionAction && (
+                    <button tabIndex={0} type="button" disabled={!open} title={open ? undefined : '当前项目中没有可唯一匹配的会话。'} onClick={open}>
                       打开会话
                     </button>
                   )}

@@ -35,6 +35,7 @@ export function fixtureProjection(space: Space): UniverseProjection {
         .map((planet) => [
           planet.id,
           {
+            agent: planet.agent,
             id: planet.nodeId!,
             title: planet.name,
             kind: 'agent',

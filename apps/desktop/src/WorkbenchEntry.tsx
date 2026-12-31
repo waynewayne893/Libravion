@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowUpRight, CircleUserRound, FolderPlus, Gauge, History, NotebookTabs, PlugZap, Search } from 'lucide-react'
+import { ArrowUpRight, CircleUserRound, FolderPlus, Gauge, History, NotebookTabs, Orbit, PlugZap, Search } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import type { AgentCapabilityManifest, AgentId } from './agentCapability'
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
@@ -73,10 +73,10 @@ export function WorkbenchEntry(props: EntryProps) {
 
 export function WorkspaceNavigation({ compact, active, onOpen }: {
   compact: boolean; active: string
-  onOpen: (view: 'agents' | 'resources' | 'quota') => void
+  onOpen: (view: 'agents' | 'resources' | 'quota' | 'universe') => void
 }) {
   return <nav className={'workbench-links' + (compact ? ' compact' : '')} aria-label="工作台">
-    {([['agents', 'Agent 与账户', PlugZap], ['quota', '额度中心', Gauge], ['resources', '本机资源', NotebookTabs]] as const)
+    {([['agents', 'Agent 与账户', PlugZap], ['quota', '额度中心', Gauge], ['resources', '本机资源', NotebookTabs], ['universe', '协作空间', Orbit]] as const)
       .map(([view, label, Icon]) => <button tabIndex={0} key={view} type="button" aria-label={label} title={label}
         aria-current={active === view ? 'page' : undefined} onClick={() => onOpen(view)}>
         <Icon size={15} aria-hidden="true" />{!compact && <span>{label}</span>}

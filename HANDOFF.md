@@ -1,5 +1,9 @@
 # Personal Stable 01 接续
 
+## PR #87 · 个人工作台与协作空间
+
+　　从 `c43393a` 接续的[桌面入口和联合回归](docs/delivery/UNIVERSE-IMPLEMENTATION-STATUS.md)已在独立工作树完成。只读映像内离线试用，保留稳定安装。下列历史授权不沿用。本轮无真实 Provider、远端写入或正式发布。
+
 ## 0.3.0 Unified Workspace · Mac 集成候选
 
 从 [试用入口、复用清单与验证状态](docs/delivery/UNIFIED-WORKSPACE-030.md) 接续。以本地候选目录的提交号和校验值为准。仅本轮获准 Mac 终端逐次原生确认和有限原生账户验证。Codex 一次测试已用，不重复发送。没有授权替换稳定版、解除旧限制、合并、签发或发布。

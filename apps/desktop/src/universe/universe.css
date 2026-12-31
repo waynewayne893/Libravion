@@ -1197,3 +1197,17 @@
 :root[data-theme='light'] .uni-planet-orbit-track {
   opacity: 0.9;
 }
+
+/* Keep a usable canvas inside the desktop rail, activity drawer and split panes. */
+.workbench-universe {
+  height: 100%;
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+}
+.workbench-universe .universe { flex: 1; height: auto; }
+.workbench-universe .universe-bar { max-height: 36%; overflow: auto; }
+.workbench-universe .universe-main { min-height: 220px; }
+.workbench-universe .is-narrow .universe-main { min-height: 390px; }
+.workbench-universe .is-narrow .universe-inspector { max-height: 185px; }
+.workbench-universe .uni-detail select { max-width: 100%; }

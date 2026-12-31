@@ -9,6 +9,7 @@ import '../src/styles.css'
 import '../src/alpha2-narrow-window.css'
 import '../src/workbench.css'
 import '../src/patterns.css'
+import { createFixtureAdapter } from '../src/universe/adapters/fixture'
 import { UniverseView } from '../src/universe/Universe'
 import {
   browserStorage,
@@ -19,6 +20,7 @@ import {
 import { CONSTELLATION_KEY } from '../src/universe/templates'
 import type { UniverseDocument } from '../src/universe/model'
 
+const demoAdapter = createFixtureAdapter()
 const counters = { space: 0, planet: 0, route: 0 }
 const planets = [
   { id: 'planet-1', agent: 'codex', name: '架构规划', role: 'planner', sessionId: null, goal: '产出接口与数据结构方案', x: 60, y: 120 },
@@ -34,7 +36,7 @@ const seed: UniverseDocument = {
       id: 'space-1',
       projectId: 1,
       name: '软件开发',
-      planets,
+      planets: planets.map(planet => ({ ...planet, nodeId: planet.id })),
       routes: [
         { id: 'route-1', sourcePlanetId: 'planet-1', targetPlanetId: 'planet-2', kind: 'dependency', label: '任务依赖' },
         { id: 'route-2', sourcePlanetId: 'planet-2', targetPlanetId: 'planet-3', kind: 'handoff', label: '上下文交接' },
@@ -64,6 +66,7 @@ function scaledDocument(count: number): UniverseDocument {
       id: 'planet-' + (index + 1),
       agent: productAgentIds[index % productAgentIds.length],
       name: '实例 ' + (index + 1),
+      nodeId: 'demo-node-' + (index + 1),
       role: null,
       sessionId: index % 3 === 0 ? 'demo-session-' + (index + 1) : null,
       goal: '验证第 ' + (index + 1) + ' 个实例的排布与投影',
@@ -187,7 +190,7 @@ function Harness() {
         </button>
       </div>
       <div className="harness-surface">
-        <UniverseView
+        <UniverseView adapter={demoAdapter}
           projectId={1}
           projectName="临时项目"
           storage={storage}
@@ -197,7 +200,7 @@ function Harness() {
             const node = document.getElementById('notice')
             if (node) node.textContent = message
           }}
-          onOpenSession={(sessionId) => {
+          sessionAction={({ sessionId }) => () => {
             const node = document.getElementById('notice')
             if (node) node.textContent = '打开会话：' + sessionId
           }}

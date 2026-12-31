@@ -27,7 +27,7 @@ export type CommandCenterProps = {
   // The state of every relation, as the host reported it.
   routeStatuses: Record<string, RouteStatus>
   context: SharedContextProjection | null
-  onOpenSession?: ((sessionId: string) => void) | undefined
+  sessionAction?: ((node: WorkflowNodeProjection) => (() => void) | undefined) | undefined
   onFocus?: ((planetId: string) => void) | undefined
   // The host decides whether a goal becomes a task. The command center only
   // states the goal and hands it over.
@@ -37,17 +37,16 @@ export type CommandCenterProps = {
 function Item({
   item,
   node,
-  onOpenSession,
+  sessionAction,
   onFocus,
 }: {
   item: CommandCenterItem
   node: WorkflowNodeProjection | undefined
-  onOpenSession?: ((sessionId: string) => void) | undefined
+  sessionAction?: ((node: WorkflowNodeProjection) => (() => void) | undefined) | undefined
   onFocus?: ((planetId: string) => void) | undefined
 }) {
-  // The session the host bound to the node comes first; the session the
-  // space was laid out with is the fallback.
-  const session = node?.sessionId ?? item.sessionId
+  const session = node?.sessionId
+  const open = node && session ? sessionAction?.(node) : undefined
   return (
     <li className="uni-cc-item" data-status={item.status}>
       <div className="uni-cc-item-head">
@@ -63,12 +62,12 @@ function Item({
         {session ? (
           <>
             <code className="uni-cc-session">{session}</code>
-            {onOpenSession && (
+            {sessionAction && (
               <button
                 tabIndex={0}
                 type="button"
                 className="uni-button"
-                onClick={() => onOpenSession(session)}
+                disabled={!open} title={open ? undefined : '当前项目中没有可唯一匹配的会话。'} onClick={open}
               >
                 打开会话
               </button>
@@ -98,7 +97,7 @@ export function CommandCenter({
   nodes,
   routeStatuses,
   context,
-  onOpenSession,
+  sessionAction,
   onFocus,
   onProposeGoal,
 }: CommandCenterProps) {
@@ -149,7 +148,7 @@ export function CommandCenter({
                   key={item.planetId}
                   item={item}
                   node={nodes[item.planetId]}
-                  onOpenSession={onOpenSession}
+                  sessionAction={sessionAction}
                   onFocus={onFocus}
                 />
               ))}

@@ -17,11 +17,45 @@ const READ_FAILED = '工作流状态读取失败，实例状态未知。'
 const UNAVAILABLE = '宿主报告该工作流暂时不可用，实例状态未知。'
 const CONTEXT_FAILED = '共享上下文读取失败。'
 
+async function readSnapshot(projectId: number, flowId: number) {
+  let note: string | null = null
+  let flow = null
+  try {
+    const rows = await listWorkflows(projectId)
+    const summary = rows.find((row) => row.id === flowId)
+    if (!summary) {
+      note = NO_FLOW
+    } else if (summary.unavailable) {
+      note = UNAVAILABLE
+    } else {
+      flow = await readWorkflow(projectId, flowId)
+    }
+  } catch (error) {
+    note = problem(error, READ_FAILED)
+  }
+
+  let context = null
+  try {
+    const records = await contextRequest(projectId, 'list', {})
+    if (records?.projectId !== projectId || !Array.isArray(records.entries)) throw new Error(CONTEXT_FAILED)
+    context = {
+      entries: projectContextEntries(records.entries, categories),
+      note: null,
+    }
+  } catch (error) {
+    context = { entries: [], note: problem(error, CONTEXT_FAILED) }
+  }
+
+  return { flow, note, context }
+}
+
 export function createHostWorkflowAdapter(): UniverseAdapter {
+  let cached: { key: string; read: ReturnType<typeof readSnapshot> } | undefined
   return {
-    async project(space: Space, projectId: number | null): Promise<UniverseProjection> {
+    async project(space: Space, projectId: number | null, refresh?: number): Promise<UniverseProjection> {
       const binding = space.workflow
-      if (!binding || projectId === null || binding.projectId !== projectId) {
+      if (!binding || projectId === null || space.projectId !== projectId || binding.projectId !== projectId) {
+        cached = undefined
         return {
           mode: 'live',
           planets: {},
@@ -30,41 +64,21 @@ export function createHostWorkflowAdapter(): UniverseAdapter {
           details: {},
           controls: [],
           context: null,
-          note: NO_BINDING,
+          note: projectId === null ? '未选择项目。可编辑本地布局，工作流与会话未连接。' : NO_BINDING,
         }
       }
 
-      let note: string | null = null
-      let flow = null
-      try {
-        const rows = await listWorkflows(binding.projectId)
-        const summary = rows.find((row) => row.id === binding.flowId)
-        if (!summary) {
-          note = NO_FLOW
-        } else if (summary.unavailable) {
-          note = UNAVAILABLE
-        } else {
-          flow = await readWorkflow(binding.projectId, binding.flowId)
-        }
-      } catch (error) {
-        note = problem(error, READ_FAILED)
+      // A move or zoom changes only geometry. Reproject the same checked
+      // snapshot until the binding changes or the user requests a refresh.
+      const key = JSON.stringify([projectId, space.id, binding.flowId, refresh])
+      if (refresh === undefined || cached?.key !== key) {
+        cached = { key, read: readSnapshot(projectId, binding.flowId) }
       }
-
+      const { flow, context, note } = await cached.read
       const projection = projectFlow(flow, space)
-
-      let context = null
-      try {
-        const records = await contextRequest(binding.projectId, 'list', {})
-        context = {
-          entries: projectContextEntries(records?.entries ?? [], categories),
-          note: null,
-        }
-      } catch (error) {
-        context = { entries: [], note: problem(error, CONTEXT_FAILED) }
-      }
-
       return {
         mode: 'live',
+        choices: flow?.definition.nodes.map(({ id, title, agent, kind }) => ({ id, title, agent, kind })) ?? [],
         planets: projection.planets,
         routes: projection.routes,
         nodes: projection.nodes,

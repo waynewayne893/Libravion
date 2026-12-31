@@ -39,7 +39,7 @@ export type Alpha2SidebarProps = {
   onManage: (session: UnifiedSession) => void
   onArchiveList: () => void
   activeView?: string | undefined
-  onWorkbench?: (view: 'agents' | 'resources' | 'quota') => void
+  onWorkbench?: (view: 'agents' | 'resources' | 'quota' | 'universe') => void
 }
 
 export function Alpha2Sidebar({
