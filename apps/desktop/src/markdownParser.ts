@@ -251,6 +251,30 @@ export function parseMarkdown(source: string): Block[] {
   return parseBlocks(source, 0)
 }
 
+type Checkpoint = { line: number; count: number }
+export type MarkdownCache = {
+  source: string
+  blocks: Block[]
+  sealed: number
+  offset: number
+  reused: number
+}
+
+// Keep only the last committed parse for one live answer. The parser itself
+// certifies a boundary. A blank line consumed inside a code fence never
+// reaches the outer loop, and a trailing newline alone is still ambiguous.
+export function extendMarkdown(input: string, previous?: MarkdownCache): MarkdownCache {
+  const source = input.replace(/\r\n?/g, '\n')
+  const prior = previous && source.startsWith(previous.source) ? previous : undefined
+  const reused = prior?.sealed ?? 0
+  let offset = prior?.offset ?? 0
+  const cut = { line: 0, count: 0 }
+  const suffix = parseBlocks(source.slice(offset), 0, cut)
+  for (let i = 0; i < cut.line; i++) offset = source.indexOf('\n', offset) + 1
+  const blocks = prior && reused ? prior.blocks.slice(0, reused).concat(suffix) : suffix
+  return { source, blocks, sealed: reused + cut.count, offset, reused }
+}
+
 // A quote nests the block parser inside itself. An answer that quotes itself
 // hundreds of times walks the call stack into a RangeError, and the RangeError
 // takes the whole conversation down with it. The nesting stops here: the rest
@@ -311,7 +335,7 @@ function findClosedMathBlock(lines: string[], startIndex: number): ClosedMathBlo
   return null
 }
 
-function parseBlocks(source: string, depth: number): Block[] {
+function parseBlocks(source: string, depth: number, cut?: Checkpoint): Block[] {
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
   const blocks: Block[] = []
   let index = 0
@@ -319,6 +343,10 @@ function parseBlocks(source: string, depth: number): Block[] {
     const line = lines[index]!
     if (!line.trim()) {
       index += 1
+      if (cut && index < lines.length) {
+        cut.line = index
+        cut.count = blocks.length
+      }
       continue
     }
     const mathBlock = findClosedMathBlock(lines, index)

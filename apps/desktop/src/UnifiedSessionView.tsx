@@ -23,7 +23,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import { AlertTriangle, ArrowUp, Check, Copy, Square, XOctagon } from 'lucide-react'
 import { copyToClipboard } from './clipboard'
 import { AgentBadge, AgentBadgeMark, AgentPicker } from './AgentPicker'
-import { Markdown } from './Markdown'
+import { Markdown, StreamingMarkdown } from './Markdown'
 import type { AgentCapabilityManifest, AgentId } from './agentCapability'
 import type { UnifiedMessage } from './unifiedSession'
 import {
@@ -574,7 +574,9 @@ export function UnifiedSessionView({
                   {streaming ? '正在回复…' : '已接收的片段 · 请核对结果'}
                 </span>
               </div>
-              <div className="alpha2-message-body is-markdown"><Markdown value={answer} /></div>
+              <div className="alpha2-message-body is-markdown">
+                <StreamingMarkdown key={JSON.stringify([sessionKey, request])} value={answer} />
+              </div>
             </article>
           )}
 
