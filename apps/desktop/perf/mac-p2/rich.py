@@ -23,6 +23,7 @@ def summarize(folder, count):
     ledger = hashlib.sha256(run.ledger()).hexdigest()
     trials = []
     digests = set()
+    code_digests = set()
     for v in ("before", "after"):
         bundle = folder/"rich-apps"/v/"Libravion.app"
         exe, code = verify.signed_program(bundle)
@@ -42,12 +43,18 @@ def summarize(folder, count):
             assert len(e["digest"]) == 64 and len(e["sizes"]) == len(e["terminalSizes"]) == 4
             assert all(min(size)>0 for size in e["sizes"]+e["terminalSizes"])
             digests.add(e["digest"])
+            begin, end = ev["codeBegin"], ev["codeEnd"]
+            assert end["lanes"] == 4 and end["revisions"] == 16 and len(end["codeDigest"]) == 64
+            code_digests.add(end["codeDigest"])
+            samples = raw["loaded"]["samples"][begin["idx"]:end["idx"]+1]
+            peak = max(sum(point[k][2] for k in verify.ROLES) for _,point in samples)/1048576
             trials.append(dict(version=v, pair=n, source=raw["build"], plainMs=e["plainMs"],
-                               styledMs=e["styledMs"], sizes=e["sizes"], terminalSizes=e["terminalSizes"]))
-    assert len(digests) == 1
+                               styledMs=e["styledMs"], sizes=e["sizes"], terminalSizes=e["terminalSizes"],
+                               codeMs=round(end["wallMs"]-begin["wallMs"],3), codePeakMiB=round(peak,3)))
+    assert len(digests) == len(code_digests) == 1
     stats = {k:{v:median(t[k] for t in trials if t["version"]==v) for v in ("before","after")}
-             for k in ("plainMs","styledMs")}
-    return dict(pairs=count, digest=digests.pop(), trials=trials, stats=stats)
+             for k in ("plainMs","styledMs","codeMs","codePeakMiB")}
+    return dict(pairs=count, digest=digests.pop(), codeDigest=code_digests.pop(), trials=trials, stats=stats)
 
 
 if __name__ == "__main__":

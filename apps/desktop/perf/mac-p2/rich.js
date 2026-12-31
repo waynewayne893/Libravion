@@ -28,7 +28,11 @@ async function rich() {
       md().querySelector('pre code')?.textContent === code(k) && md().querySelector('button.lr-md-copy')
     const ready = k => present(k) && md().querySelector('.lr-tok-keyword')?.textContent === 'const' &&
       md().querySelector('annotation[encoding="application/x-tex"]')?.textContent === formula(k)
-    return { box, root, render, md, present, ready }
+    const grow = (text, live) => root.render(h(UnifiedSessionView, {
+      ...props, title:id, sessionKey:id, streaming:live,
+      streamingText:'~~~ts\n' + text + (live ? '' : '\n~~~')
+    }))
+    return { box, root, render, md, present, ready, grow }
   })
   const started = now()
   lanes.forEach(lane => lane.render(1))
@@ -65,6 +69,24 @@ async function rich() {
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(html))),
     b => b.toString(16).padStart(2,'0')).join('')
   await mark('richEnd', { plainMs, styledMs, digest, sizes, terminalSizes })
+  // Exercise the highlighter beyond the inline code in the frozen workload.
+  // Wait for each actual revision, so batching cannot drop an intermediate tree.
+  step = 'code'
+  const sources = lanes.map((_, i) => Array.from({length:300}, (_, j) =>
+    'const p' + i + '_' + j + ' = ' + (i*512+j) + ' // 中英文样本'))
+  await mark('codeBegin')
+  for (let n=0; n<16; n++) {
+    const count = 150 + 10*n
+    const text = sources.map(lines => lines.slice(0,count).join('\n'))
+    lanes.forEach((lane,i) => lane.grow(text[i], n < 15))
+    await until(() => lanes.every((lane,i) => lane.md()?.querySelector('pre code')?.textContent === text[i]))
+    check(lanes.every(lane => lane.md().querySelectorAll('.lr-tok-keyword').length === count), 'missing tokens')
+  }
+  await paint()
+  const code = lanes.map(l => l.md().querySelector('pre code').innerHTML).join('\n')
+  const codeDigest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))),
+    b => b.toString(16).padStart(2,'0')).join('')
+  await mark('codeEnd', { codeDigest, lanes:lanes.length, revisions:16 })
   lanes.forEach(lane => lane.root.unmount())
   panel.remove()
   await paint()
