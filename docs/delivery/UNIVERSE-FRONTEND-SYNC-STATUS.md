@@ -76,6 +76,8 @@
 | `EnergyCard` 算力证据 | `details[planetId].energy` | `workflow/energy.ts` 的 `EnergyFrame` / `EnergySlot` / `Sample` | `PlanetDetails` 没有 energy 位 |
 | `CommandCenter` 预算胶囊 | `node.budget` | `Flow.projectBudget`（`limits` / `usedAgentTurns` / `outstanding` / `unknown` / `blocked`） | `UniverseProjection` 没有预算位；`hostWorkflow.ts` 的 `view()` 也没返回 |
 | Universe 顶栏提示 | `projection.note` | `Flow.budgetUnavailable`、`Flow.requirementsUnavailable` | `hostWorkflow.ts` 的 note 链只覆盖 `executionUnavailable` 与 `publicationsUnavailable` |
+| `Constellation` 可执行星座卡 | `Flow.definition.nodes[]` 的 `role`、`fallback`、`acceptance`、`goal`、`energy`（`Requirement`：complexity／preference／candidate） | 核心线的 `NodeChoice = Pick<NodeSpec, 'id'｜'title'｜'agent'｜'kind'>`，只投影四个字段，验收标准、角色、备用 Agent 与分配偏好都没有真实来源 |
+| `Inspector` 节点绑定下拉 | `choices[].kind` | 已投影 ✓（`human`／`approval`／`agent`／`checkpoint`），但下拉目前只写「title · id」，没告诉人这个节点是人工门禁还是 Agent 节点 |
 
 　　读法一栏是前端实际的取法（宽 cast）：核心线把字段挂到节点投影或详情上，界面立刻有真实数据；不挂，界面写「宿主未报告」，不会空、也不会编。
 
