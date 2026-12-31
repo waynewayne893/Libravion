@@ -1,0 +1,2029 @@
+{
+  "type": "synthetic offline Mac desktop",
+  "nPairs": 8,
+  "ids": {
+    "html": {
+      "paced": "40cd990bddf3452abe7250c17ff7fa9f26a5ed2d46c69bb7c530b931570e5f1d",
+      "burst": "a403a86295ccb751ba66bed69f18f0b039d2e9c15b9943f5633dd8413d7576c1",
+      "history": "3774999681f053878067c4c9b4edf254c863dfb082f2b0f080b88e80dfcc2f84"
+    },
+    "ledger": "cdba095e2e41a2f1b487b704c81336b53e12abc3a1f9f0dc268b5854864ba2c4",
+    "beforeSource": "eec682757e2f03bd8db85f23a1c63a4a7988f270",
+    "beforeExe": "c3ea1db448c936a320f44a556f0b52cab8b6a18a59eff73c59837026121b6dad",
+    "afterSource": "482333f8ef6c65a7d2d09fa65ab927db5058e2f0",
+    "afterExe": "408947782c577de42b100200c141d13d9dae5d203db1f4e4fd4a081487f1504b"
+  },
+  "stats": {
+    "hostOneMinuteLoad": {
+      "before": 17.051,
+      "after": 17.45,
+      "reductionPct": -2.34,
+      "pairedDelta": 1.255,
+      "afterLower": 3,
+      "beforeRange": [
+        9.0024,
+        27.1616
+      ],
+      "afterRange": [
+        10.6123,
+        28.062
+      ]
+    },
+    "emptyReadyMs": {
+      "before": 558.79,
+      "after": 542.28,
+      "reductionPct": 2.95,
+      "pairedDelta": -8.755,
+      "afterLower": 4,
+      "beforeRange": [
+        321.779,
+        3719.557
+      ],
+      "afterRange": [
+        402.531,
+        1665.102
+      ]
+    },
+    "loadedReadyMs": {
+      "before": 404.481,
+      "after": 389.995,
+      "reductionPct": 3.58,
+      "pairedDelta": -16.304,
+      "afterLower": 5,
+      "beforeRange": [
+        359.601,
+        1540.747
+      ],
+      "afterRange": [
+        358.486,
+        840.119
+      ]
+    },
+    "openMs": {
+      "before": 174.0,
+      "after": 48.5,
+      "reductionPct": 72.13,
+      "pairedDelta": -115.0,
+      "afterLower": 8,
+      "beforeRange": [
+        116,
+        522
+      ],
+      "afterRange": [
+        46,
+        76
+      ]
+    },
+    "openDomMs": {
+      "before": 60.0,
+      "after": 27.0,
+      "reductionPct": 55.0,
+      "pairedDelta": -30.0,
+      "afterLower": 7,
+      "beforeRange": [
+        28,
+        272
+      ],
+      "afterRange": [
+        24,
+        35
+      ]
+    },
+    "openLayoutMs": {
+      "before": 140.0,
+      "after": 27.5,
+      "reductionPct": 80.36,
+      "pairedDelta": -110.0,
+      "afterLower": 8,
+      "beforeRange": [
+        100,
+        396
+      ],
+      "afterRange": [
+        24,
+        36
+      ]
+    },
+    "openDomToLayoutMs": {
+      "before": 75.5,
+      "after": 0.0,
+      "reductionPct": 100.0,
+      "pairedDelta": -75.5,
+      "afterLower": 8,
+      "beforeRange": [
+        71,
+        124
+      ],
+      "afterRange": [
+        0,
+        1
+      ]
+    },
+    "openLayoutToFrameMs": {
+      "before": 28.5,
+      "after": 21.5,
+      "reductionPct": 24.56,
+      "pairedDelta": 0.0,
+      "afterLower": 4,
+      "beforeRange": [
+        16,
+        126
+      ],
+      "afterRange": [
+        18,
+        42
+      ]
+    },
+    "switchMs": {
+      "before": 105.5,
+      "after": 33.0,
+      "reductionPct": 68.72,
+      "pairedDelta": -71.0,
+      "afterLower": 8,
+      "beforeRange": [
+        97,
+        178
+      ],
+      "afterRange": [
+        32,
+        35
+      ]
+    },
+    "switchLayoutMs": {
+      "before": 93.5,
+      "after": 14.0,
+      "reductionPct": 85.03,
+      "pairedDelta": -80.0,
+      "afterLower": 8,
+      "beforeRange": [
+        90,
+        151
+      ],
+      "afterRange": [
+        12,
+        16
+      ]
+    },
+    "switchTotalMs": {
+      "before": 538.5,
+      "after": 158.5,
+      "reductionPct": 70.57,
+      "pairedDelta": -367.0,
+      "afterLower": 8,
+      "beforeRange": [
+        497,
+        903
+      ],
+      "afterRange": [
+        155,
+        188
+      ]
+    },
+    "wallMs": {
+      "before": 10898.357,
+      "after": 10388.019,
+      "reductionPct": 4.68,
+      "pairedDelta": -495.233,
+      "afterLower": 8,
+      "beforeRange": [
+        10792.422,
+        13218.784
+      ],
+      "afterRange": [
+        10342.706,
+        10850.43
+      ]
+    },
+    "oldestMs": {
+      "before": 48.5,
+      "after": 56.5,
+      "reductionPct": -16.49,
+      "pairedDelta": 11.5,
+      "afterLower": 1,
+      "beforeRange": [
+        39,
+        90
+      ],
+      "afterRange": [
+        49,
+        74
+      ]
+    },
+    "historyCheckedMs": {
+      "before": 398.087,
+      "after": 4997.119,
+      "reductionPct": -1155.28,
+      "pairedDelta": 4586.899,
+      "afterLower": 0,
+      "beforeRange": [
+        372.538,
+        658.182
+      ],
+      "afterRange": [
+        4979.214,
+        5013.757
+      ]
+    },
+    "historyPeakMiB": {
+      "before": 463.73,
+      "after": 453.09,
+      "reductionPct": 2.29,
+      "pairedDelta": -10.265,
+      "afterLower": 6,
+      "beforeRange": [
+        446.4881,
+        490.238
+      ],
+      "afterRange": [
+        441.1757,
+        498.1757
+      ]
+    },
+    "statusReads": {
+      "before": 3.0,
+      "after": 3.0,
+      "reductionPct": 0.0,
+      "pairedDelta": 0.0,
+      "afterLower": 0,
+      "beforeRange": [
+        3,
+        3
+      ],
+      "afterRange": [
+        3,
+        3
+      ]
+    },
+    "peakFootprintMiB": {
+      "before": 496.293,
+      "after": 407.902,
+      "reductionPct": 17.81,
+      "pairedDelta": -91.594,
+      "afterLower": 8,
+      "beforeRange": [
+        477.5661,
+        512.9256
+      ],
+      "afterRange": [
+        385.5974,
+        432.2537
+      ]
+    },
+    "peakRssMiB": {
+      "before": 394.711,
+      "after": 364.859,
+      "reductionPct": 7.56,
+      "pairedDelta": -45.039,
+      "afterLower": 7,
+      "beforeRange": [
+        269.2344,
+        510.2344
+      ],
+      "afterRange": [
+        290.7812,
+        410.75
+      ]
+    },
+    "maxSampleGapMs": {
+      "before": 23.369,
+      "after": 23.977,
+      "reductionPct": -2.6,
+      "pairedDelta": 0.18,
+      "afterLower": 4,
+      "beforeRange": [
+        21.361,
+        108.769
+      ],
+      "afterRange": [
+        21.455,
+        30.49
+      ]
+    },
+    "pacedMs": {
+      "before": 2020.5,
+      "after": 2016.0,
+      "reductionPct": 0.22,
+      "pairedDelta": -4.5,
+      "afterLower": 6,
+      "beforeRange": [
+        2014,
+        2157
+      ],
+      "afterRange": [
+        2013,
+        2023
+      ]
+    },
+    "pacedReceiveMs": {
+      "before": 1986.5,
+      "after": 1986.0,
+      "reductionPct": 0.03,
+      "pairedDelta": -0.5,
+      "afterLower": 4,
+      "beforeRange": [
+        1983,
+        2115
+      ],
+      "afterRange": [
+        1984,
+        1991
+      ]
+    },
+    "pacedBatches": {
+      "before": 266.0,
+      "after": 267.5,
+      "reductionPct": -0.56,
+      "pairedDelta": 1.0,
+      "afterLower": 0,
+      "beforeRange": [
+        229,
+        267
+      ],
+      "afterRange": [
+        265,
+        268
+      ]
+    },
+    "pacedFirstMs": {
+      "before": 4.25,
+      "after": 3.5,
+      "reductionPct": 17.65,
+      "pairedDelta": -0.5,
+      "afterLower": 6,
+      "beforeRange": [
+        2.5,
+        126.0
+      ],
+      "afterRange": [
+        2.5,
+        4.5
+      ]
+    },
+    "pacedLastSentMs": {
+      "before": 1983.988,
+      "after": 1983.975,
+      "reductionPct": 0.0,
+      "pairedDelta": -0.115,
+      "afterLower": 4,
+      "beforeRange": [
+        1982.179,
+        1989.428
+      ],
+      "afterRange": [
+        1982.517,
+        1984.795
+      ]
+    },
+    "pacedLongFrames": {
+      "before": 0.0,
+      "after": 0.0,
+      "reductionPct": null,
+      "pairedDelta": 0.0,
+      "afterLower": 1,
+      "beforeRange": [
+        0,
+        5
+      ],
+      "afterRange": [
+        0,
+        0
+      ]
+    },
+    "pacedMaxFrameMs": {
+      "before": 22.0,
+      "after": 20.5,
+      "reductionPct": 6.82,
+      "pairedDelta": -2.5,
+      "afterLower": 7,
+      "beforeRange": [
+        19,
+        132
+      ],
+      "afterRange": [
+        19,
+        38
+      ]
+    },
+    "burstMs": {
+      "before": 291.0,
+      "after": 283.0,
+      "reductionPct": 2.75,
+      "pairedDelta": 0.5,
+      "afterLower": 3,
+      "beforeRange": [
+        282,
+        344
+      ],
+      "afterRange": [
+        281,
+        300
+      ]
+    },
+    "burstReceiveMs": {
+      "before": 242.5,
+      "after": 244.0,
+      "reductionPct": -0.62,
+      "pairedDelta": 1.5,
+      "afterLower": 2,
+      "beforeRange": [
+        240,
+        259
+      ],
+      "afterRange": [
+        241,
+        250
+      ]
+    },
+    "burstBatches": {
+      "before": 43.5,
+      "after": 59.0,
+      "reductionPct": -35.63,
+      "pairedDelta": 14.0,
+      "afterLower": 0,
+      "beforeRange": [
+        32,
+        48
+      ],
+      "afterRange": [
+        49,
+        62
+      ]
+    },
+    "burstFirstMs": {
+      "before": 3.25,
+      "after": 2.25,
+      "reductionPct": 30.77,
+      "pairedDelta": -0.5,
+      "afterLower": 5,
+      "beforeRange": [
+        2.0,
+        26.5
+      ],
+      "afterRange": [
+        2.0,
+        4.5
+      ]
+    },
+    "burstLastSentMs": {
+      "before": 239.264,
+      "after": 239.244,
+      "reductionPct": 0.01,
+      "pairedDelta": -0.009,
+      "afterLower": 4,
+      "beforeRange": [
+        239.222,
+        239.5
+      ],
+      "afterRange": [
+        239.204,
+        241.647
+      ]
+    },
+    "burstLongFrames": {
+      "before": 0.0,
+      "after": 0.0,
+      "reductionPct": null,
+      "pairedDelta": 0.0,
+      "afterLower": 0,
+      "beforeRange": [
+        0,
+        0
+      ],
+      "afterRange": [
+        0,
+        0
+      ]
+    },
+    "burstMaxFrameMs": {
+      "before": 26.0,
+      "after": 23.5,
+      "reductionPct": 9.62,
+      "pairedDelta": -2.0,
+      "afterLower": 5,
+      "beforeRange": [
+        22,
+        35
+      ],
+      "afterRange": [
+        21,
+        39
+      ]
+    },
+    "activeMs": {
+      "before": 3397.532,
+      "after": 2912.722,
+      "reductionPct": 14.27,
+      "pairedDelta": -472.804,
+      "afterLower": 8,
+      "beforeRange": [
+        3295.601,
+        5466.747
+      ],
+      "afterRange": [
+        2863.673,
+        3367.119
+      ]
+    },
+    "readyMiB": {
+      "before": 331.253,
+      "after": 282.691,
+      "reductionPct": 14.66,
+      "pairedDelta": -49.359,
+      "afterLower": 8,
+      "beforeRange": [
+        321.2846,
+        353.8941
+      ],
+      "afterRange": [
+        281.1753,
+        318.7846
+      ]
+    },
+    "idleEndMiB": {
+      "before": 203.136,
+      "after": 184.105,
+      "reductionPct": 9.37,
+      "pairedDelta": -17.375,
+      "afterLower": 8,
+      "beforeRange": [
+        192.3003,
+        209.1908
+      ],
+      "afterRange": [
+        179.566,
+        192.2533
+      ]
+    },
+    "openEndMiB": {
+      "before": 318.207,
+      "after": 294.691,
+      "reductionPct": 7.39,
+      "pairedDelta": -26.297,
+      "afterLower": 8,
+      "beforeRange": [
+        310.066,
+        329.5035
+      ],
+      "afterRange": [
+        282.5972,
+        302.9723
+      ]
+    },
+    "switchEndMiB": {
+      "before": 415.933,
+      "after": 365.949,
+      "reductionPct": 12.02,
+      "pairedDelta": -57.242,
+      "afterLower": 8,
+      "beforeRange": [
+        400.9724,
+        433.6443
+      ],
+      "afterRange": [
+        335.2378,
+        379.4723
+      ]
+    },
+    "pacedEndMiB": {
+      "before": 392.691,
+      "after": 311.98,
+      "reductionPct": 20.55,
+      "pairedDelta": -74.281,
+      "afterLower": 8,
+      "beforeRange": [
+        369.5194,
+        415.0037
+      ],
+      "afterRange": [
+        300.4725,
+        327.5349
+      ]
+    },
+    "burstEndMiB": {
+      "before": 428.84,
+      "after": 365.043,
+      "reductionPct": 14.88,
+      "pairedDelta": -66.461,
+      "afterLower": 8,
+      "beforeRange": [
+        385.3944,
+        435.5663
+      ],
+      "afterRange": [
+        353.8631,
+        380.9098
+      ]
+    },
+    "measuredMiB": {
+      "before": 383.629,
+      "after": 330.949,
+      "reductionPct": 13.73,
+      "pairedDelta": -49.946,
+      "afterLower": 8,
+      "beforeRange": [
+        348.1444,
+        397.285
+      ],
+      "afterRange": [
+        319.4567,
+        341.1129
+      ]
+    },
+    "idleCpuMs": {
+      "before": 70.186,
+      "after": 66.311,
+      "reductionPct": 5.52,
+      "pairedDelta": 7.418,
+      "afterLower": 3,
+      "beforeRange": [
+        35.726,
+        166.442
+      ],
+      "afterRange": [
+        40.273,
+        119.181
+      ]
+    },
+    "idleCpuPct": {
+      "before": 1.132,
+      "after": 1.069,
+      "reductionPct": 5.53,
+      "pairedDelta": 0.12,
+      "afterLower": 3,
+      "beforeRange": [
+        0.5761,
+        2.68
+      ],
+      "afterRange": [
+        0.6495,
+        1.9218
+      ]
+    },
+    "openCpuMs": {
+      "before": 212.065,
+      "after": 85.996,
+      "reductionPct": 59.45,
+      "pairedDelta": -127.901,
+      "afterLower": 8,
+      "beforeRange": [
+        156.724,
+        548.658
+      ],
+      "afterRange": [
+        73.155,
+        101.181
+      ]
+    },
+    "openCpuPct": {
+      "before": 126.292,
+      "after": 165.177,
+      "reductionPct": -30.79,
+      "pairedDelta": 32.411,
+      "afterLower": 0,
+      "beforeRange": [
+        100.9105,
+        153.6895
+      ],
+      "afterRange": [
+        121.8574,
+        190.8564
+      ]
+    },
+    "switchCpuMs": {
+      "before": 703.711,
+      "after": 259.772,
+      "reductionPct": 63.09,
+      "pairedDelta": -467.654,
+      "afterLower": 8,
+      "beforeRange": [
+        677.044,
+        1110.888
+      ],
+      "afterRange": [
+        207.285,
+        295.673
+      ]
+    },
+    "switchCpuPct": {
+      "before": 132.492,
+      "after": 154.653,
+      "reductionPct": -16.73,
+      "pairedDelta": 25.87,
+      "afterLower": 0,
+      "beforeRange": [
+        119.4665,
+        136.0376
+      ],
+      "afterRange": [
+        132.7899,
+        174.877
+      ]
+    },
+    "pacedCpuMs": {
+      "before": 1037.48,
+      "after": 710.238,
+      "reductionPct": 31.54,
+      "pairedDelta": -349.475,
+      "afterLower": 8,
+      "beforeRange": [
+        945.707,
+        1375.678
+      ],
+      "afterRange": [
+        624.097,
+        843.897
+      ]
+    },
+    "pacedCpuPct": {
+      "before": 51.229,
+      "after": 35.244,
+      "reductionPct": 31.2,
+      "pairedDelta": -17.29,
+      "afterLower": 8,
+      "beforeRange": [
+        46.7595,
+        63.5495
+      ],
+      "afterRange": [
+        30.9475,
+        41.6935
+      ]
+    },
+    "burstCpuMs": {
+      "before": 337.174,
+      "after": 297.137,
+      "reductionPct": 11.87,
+      "pairedDelta": -26.291,
+      "afterLower": 5,
+      "beforeRange": [
+        269.951,
+        381.178
+      ],
+      "afterRange": [
+        247.047,
+        339.511
+      ]
+    },
+    "burstCpuPct": {
+      "before": 112.428,
+      "after": 101.775,
+      "reductionPct": 9.48,
+      "pairedDelta": -7.828,
+      "afterLower": 6,
+      "beforeRange": [
+        95.2739,
+        120.6561
+      ],
+      "afterRange": [
+        87.26,
+        118.9226
+      ]
+    },
+    "bootCpuMs": {
+      "before": 521.312,
+      "after": 472.567,
+      "reductionPct": 9.35,
+      "pairedDelta": -34.256,
+      "afterLower": 6,
+      "beforeRange": [
+        447.834,
+        871.921
+      ],
+      "afterRange": [
+        442.95,
+        660.585
+      ]
+    },
+    "bootCpuPct": {
+      "before": 121.74,
+      "after": 120.06,
+      "reductionPct": 1.38,
+      "pairedDelta": -3.67,
+      "afterLower": 5,
+      "beforeRange": [
+        56.5908,
+        138.0442
+      ],
+      "afterRange": [
+        78.6299,
+        123.7301
+      ]
+    },
+    "totalCpuMs": {
+      "before": 2978.349,
+      "after": 2077.974,
+      "reductionPct": 30.23,
+      "pairedDelta": -983.603,
+      "afterLower": 8,
+      "beforeRange": [
+        2802.224,
+        4758.197
+      ],
+      "afterRange": [
+        1782.933,
+        2270.113
+      ]
+    },
+    "totalCpuPct": {
+      "before": 27.372,
+      "after": 19.991,
+      "reductionPct": 26.97,
+      "pairedDelta": -8.221,
+      "afterLower": 8,
+      "beforeRange": [
+        25.9647,
+        35.9957
+      ],
+      "afterRange": [
+        17.2362,
+        21.3176
+      ]
+    },
+    "appCpuMs": {
+      "before": 446.673,
+      "after": 422.101,
+      "reductionPct": 5.5,
+      "pairedDelta": -45.447,
+      "afterLower": 6,
+      "beforeRange": [
+        391.108,
+        854.083
+      ],
+      "afterRange": [
+        344.207,
+        487.749
+      ]
+    },
+    "appOpenCpuMs": {
+      "before": 6.048,
+      "after": 5.844,
+      "reductionPct": 3.37,
+      "pairedDelta": -0.253,
+      "afterLower": 4,
+      "beforeRange": [
+        3.621,
+        29.436
+      ],
+      "afterRange": [
+        4.849,
+        9.312
+      ]
+    },
+    "webCpuMs": {
+      "before": 2200.957,
+      "after": 1296.684,
+      "reductionPct": 41.09,
+      "pairedDelta": -942.534,
+      "afterLower": 8,
+      "beforeRange": [
+        2085.498,
+        3338.84
+      ],
+      "afterRange": [
+        1138.7,
+        1413.708
+      ]
+    },
+    "webOpenCpuMs": {
+      "before": 158.368,
+      "after": 40.242,
+      "reductionPct": 74.59,
+      "pairedDelta": -118.482,
+      "afterLower": 8,
+      "beforeRange": [
+        124.494,
+        389.802
+      ],
+      "afterRange": [
+        36.476,
+        49.146
+      ]
+    },
+    "gpuCpuMs": {
+      "before": 328.547,
+      "after": 321.007,
+      "reductionPct": 2.29,
+      "pairedDelta": -9.351,
+      "afterLower": 5,
+      "beforeRange": [
+        294.953,
+        539.016
+      ],
+      "afterRange": [
+        285.435,
+        374.495
+      ]
+    },
+    "gpuOpenCpuMs": {
+      "before": 46.998,
+      "after": 38.591,
+      "reductionPct": 17.89,
+      "pairedDelta": -7.965,
+      "afterLower": 5,
+      "beforeRange": [
+        28.48,
+        127.323
+      ],
+      "afterRange": [
+        31.256,
+        43.099
+      ]
+    },
+    "netCpuMs": {
+      "before": 18.759,
+      "after": 16.709,
+      "reductionPct": 10.93,
+      "pairedDelta": -1.163,
+      "afterLower": 5,
+      "beforeRange": [
+        14.934,
+        26.258
+      ],
+      "afterRange": [
+        14.15,
+        25.376
+      ]
+    },
+    "netOpenCpuMs": {
+      "before": 0.348,
+      "after": 0.192,
+      "reductionPct": 44.89,
+      "pairedDelta": -0.087,
+      "afterLower": 7,
+      "beforeRange": [
+        0.129,
+        2.097
+      ],
+      "afterRange": [
+        0.134,
+        0.405
+      ]
+    }
+  },
+  "trials": [
+    {
+      "pair": 1,
+      "before": {
+        "hostOneMinuteLoad": 27.1616,
+        "emptyReadyMs": 3719.557,
+        "loadedReadyMs": 1540.747,
+        "openMs": 522,
+        "openDomMs": 272,
+        "openLayoutMs": 396,
+        "openDomToLayoutMs": 124,
+        "openLayoutToFrameMs": 126,
+        "switchMs": 178,
+        "switchLayoutMs": 151,
+        "switchTotalMs": 903,
+        "wallMs": 13218.784,
+        "oldestMs": 90,
+        "historyCheckedMs": 658.182,
+        "historyPeakMiB": 490.238,
+        "statusReads": 3,
+        "peakFootprintMiB": 477.5661,
+        "peakRssMiB": 269.2344,
+        "maxSampleGapMs": 108.769,
+        "pacedMs": 2157,
+        "pacedReceiveMs": 2115,
+        "pacedBatches": 229,
+        "pacedFirstMs": 126.0,
+        "pacedLastSentMs": 1989.428,
+        "pacedLongFrames": 5,
+        "pacedMaxFrameMs": 132,
+        "burstMs": 344,
+        "burstReceiveMs": 259,
+        "burstBatches": 32,
+        "burstFirstMs": 26.5,
+        "burstLastSentMs": 239.5,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 35,
+        "activeMs": 5466.747,
+        "readyMiB": 342.2064,
+        "idleEndMiB": 194.5501,
+        "openEndMiB": 317.7534,
+        "switchEndMiB": 413.0816,
+        "pacedEndMiB": 399.0817,
+        "burstEndMiB": 428.4255,
+        "measuredMiB": 380.4099,
+        "idleCpuMs": 166.442,
+        "idleCpuPct": 2.68,
+        "openCpuMs": 548.658,
+        "openCpuPct": 101.8752,
+        "switchCpuMs": 1110.888,
+        "switchCpuPct": 119.4665,
+        "pacedCpuMs": 1375.678,
+        "pacedCpuPct": 63.5495,
+        "burstCpuMs": 381.178,
+        "burstCpuPct": 111.6851,
+        "bootCpuMs": 871.921,
+        "bootCpuPct": 56.5908,
+        "totalCpuMs": 4758.197,
+        "totalCpuPct": 35.9957,
+        "appCpuMs": 854.083,
+        "appOpenCpuMs": 29.436,
+        "webCpuMs": 3338.84,
+        "webOpenCpuMs": 389.802,
+        "gpuCpuMs": 539.016,
+        "gpuOpenCpuMs": 127.323,
+        "netCpuMs": 26.258,
+        "netOpenCpuMs": 2.097
+      },
+      "after": {
+        "hostOneMinuteLoad": 28.062,
+        "emptyReadyMs": 684.827,
+        "loadedReadyMs": 358.486,
+        "openMs": 48,
+        "openDomMs": 28,
+        "openLayoutMs": 28,
+        "openDomToLayoutMs": 0,
+        "openLayoutToFrameMs": 20,
+        "switchMs": 33,
+        "switchLayoutMs": 14,
+        "switchTotalMs": 160,
+        "wallMs": 10344.115,
+        "oldestMs": 72,
+        "historyCheckedMs": 5011.716,
+        "historyPeakMiB": 459.8164,
+        "statusReads": 3,
+        "peakFootprintMiB": 408.8474,
+        "peakRssMiB": 364.8438,
+        "maxSampleGapMs": 21.455,
+        "pacedMs": 2016,
+        "pacedReceiveMs": 1986,
+        "pacedBatches": 268,
+        "pacedFirstMs": 4.0,
+        "pacedLastSentMs": 1983.827,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 38,
+        "burstMs": 283,
+        "burstReceiveMs": 242,
+        "burstBatches": 62,
+        "burstFirstMs": 2.0,
+        "burstLastSentMs": 239.208,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 21,
+        "activeMs": 2865.486,
+        "readyMiB": 285.1127,
+        "idleEndMiB": 181.8783,
+        "openEndMiB": 282.5972,
+        "switchEndMiB": 348.7223,
+        "pacedEndMiB": 327.5349,
+        "burstEndMiB": 361.5974,
+        "measuredMiB": 332.6599,
+        "idleCpuMs": 41.235,
+        "idleCpuPct": 0.6649,
+        "openCpuMs": 73.155,
+        "openCpuPct": 148.3333,
+        "switchCpuMs": 237.997,
+        "switchCpuPct": 147.4241,
+        "pacedCpuMs": 624.097,
+        "pacedCpuPct": 30.9475,
+        "burstCpuMs": 247.047,
+        "burstCpuPct": 87.26,
+        "bootCpuMs": 443.555,
+        "bootCpuPct": 123.7301,
+        "totalCpuMs": 1782.933,
+        "totalCpuPct": 17.2362,
+        "appCpuMs": 344.207,
+        "appOpenCpuMs": 5.109,
+        "webCpuMs": 1138.7,
+        "webOpenCpuMs": 36.476,
+        "gpuCpuMs": 285.435,
+        "gpuOpenCpuMs": 31.256,
+        "netCpuMs": 14.591,
+        "netOpenCpuMs": 0.314
+      }
+    },
+    {
+      "pair": 2,
+      "before": {
+        "hostOneMinuteLoad": 19.8691,
+        "emptyReadyMs": 624.938,
+        "loadedReadyMs": 359.601,
+        "openMs": 116,
+        "openDomMs": 28,
+        "openLayoutMs": 100,
+        "openDomToLayoutMs": 72,
+        "openLayoutToFrameMs": 16,
+        "switchMs": 104,
+        "switchLayoutMs": 93,
+        "switchTotalMs": 516,
+        "wallMs": 10792.422,
+        "oldestMs": 40,
+        "historyCheckedMs": 385.417,
+        "historyPeakMiB": 465.3944,
+        "statusReads": 3,
+        "peakFootprintMiB": 492.4881,
+        "peakRssMiB": 495.9844,
+        "maxSampleGapMs": 23.751,
+        "pacedMs": 2021,
+        "pacedReceiveMs": 1983,
+        "pacedBatches": 267,
+        "pacedFirstMs": 2.5,
+        "pacedLastSentMs": 1982.179,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 30,
+        "burstMs": 283,
+        "burstReceiveMs": 244,
+        "burstBatches": 48,
+        "burstFirstMs": 2.5,
+        "burstLastSentMs": 239.271,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 26,
+        "activeMs": 3295.601,
+        "readyMiB": 331.5971,
+        "idleEndMiB": 203.0346,
+        "openEndMiB": 310.066,
+        "switchEndMiB": 417.6755,
+        "pacedEndMiB": 377.9568,
+        "burstEndMiB": 428.6912,
+        "measuredMiB": 368.7225,
+        "idleCpuMs": 69.095,
+        "idleCpuPct": 1.1143,
+        "openCpuMs": 156.724,
+        "openCpuPct": 134.7769,
+        "switchCpuMs": 686.47,
+        "switchCpuPct": 132.4005,
+        "pacedCpuMs": 945.707,
+        "pacedCpuPct": 46.7595,
+        "burstCpuMs": 334.69,
+        "burstCpuPct": 118.1052,
+        "bootCpuMs": 447.834,
+        "bootCpuPct": 124.5364,
+        "totalCpuMs": 2802.224,
+        "totalCpuPct": 25.9647,
+        "appCpuMs": 406.358,
+        "appOpenCpuMs": 3.621,
+        "webCpuMs": 2085.498,
+        "webOpenCpuMs": 124.494,
+        "gpuCpuMs": 294.953,
+        "gpuOpenCpuMs": 28.48,
+        "netCpuMs": 15.415,
+        "netOpenCpuMs": 0.129
+      },
+      "after": {
+        "hostOneMinuteLoad": 23.5254,
+        "emptyReadyMs": 576.429,
+        "loadedReadyMs": 402.663,
+        "openMs": 49,
+        "openDomMs": 30,
+        "openLayoutMs": 31,
+        "openDomToLayoutMs": 1,
+        "openLayoutToFrameMs": 18,
+        "switchMs": 33,
+        "switchLayoutMs": 13,
+        "switchTotalMs": 166,
+        "wallMs": 10394.51,
+        "oldestMs": 57,
+        "historyCheckedMs": 4995.305,
+        "historyPeakMiB": 441.1757,
+        "statusReads": 3,
+        "peakFootprintMiB": 407.6285,
+        "peakRssMiB": 371.6562,
+        "maxSampleGapMs": 23.417,
+        "pacedMs": 2016,
+        "pacedReceiveMs": 1986,
+        "pacedBatches": 268,
+        "pacedFirstMs": 3.0,
+        "pacedLastSentMs": 1984.026,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 21,
+        "burstMs": 285,
+        "burstReceiveMs": 246,
+        "burstBatches": 55,
+        "burstFirstMs": 2.0,
+        "burstLastSentMs": 239.283,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 26,
+        "activeMs": 2918.663,
+        "readyMiB": 281.1908,
+        "idleEndMiB": 186.3314,
+        "openEndMiB": 295.3471,
+        "switchEndMiB": 370.6597,
+        "pacedEndMiB": 321.5192,
+        "burstEndMiB": 362.5973,
+        "measuredMiB": 319.4567,
+        "idleCpuMs": 100.338,
+        "idleCpuPct": 1.6181,
+        "openCpuMs": 80.213,
+        "openCpuPct": 161.4886,
+        "switchCpuMs": 243.289,
+        "switchCpuPct": 144.7933,
+        "pacedCpuMs": 688.504,
+        "pacedCpuPct": 34.1379,
+        "burstCpuMs": 339.511,
+        "burstCpuPct": 118.9226,
+        "bootCpuMs": 479.431,
+        "bootCpuPct": 119.0651,
+        "totalCpuMs": 2056.942,
+        "totalCpuPct": 19.7887,
+        "appCpuMs": 487.749,
+        "appOpenCpuMs": 5.78,
+        "webCpuMs": 1256.825,
+        "webOpenCpuMs": 39.785,
+        "gpuCpuMs": 296.907,
+        "gpuOpenCpuMs": 34.485,
+        "netCpuMs": 15.461,
+        "netOpenCpuMs": 0.163
+      }
+    },
+    {
+      "pair": 3,
+      "before": {
+        "hostOneMinuteLoad": 19.1011,
+        "emptyReadyMs": 321.779,
+        "loadedReadyMs": 374.093,
+        "openMs": 117,
+        "openDomMs": 28,
+        "openLayoutMs": 101,
+        "openDomToLayoutMs": 73,
+        "openLayoutToFrameMs": 16,
+        "switchMs": 104,
+        "switchLayoutMs": 92,
+        "switchTotalMs": 534,
+        "wallMs": 10826.401,
+        "oldestMs": 41,
+        "historyCheckedMs": 393.59,
+        "historyPeakMiB": 446.4881,
+        "statusReads": 3,
+        "peakFootprintMiB": 481.3163,
+        "peakRssMiB": 510.2344,
+        "maxSampleGapMs": 22.434,
+        "pacedMs": 2020,
+        "pacedReceiveMs": 1987,
+        "pacedBatches": 267,
+        "pacedFirstMs": 3.0,
+        "pacedLastSentMs": 1984.384,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 21,
+        "burstMs": 282,
+        "burstReceiveMs": 240,
+        "burstBatches": 47,
+        "burstFirstMs": 2.5,
+        "burstLastSentMs": 239.222,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 22,
+        "activeMs": 3327.093,
+        "readyMiB": 332.7065,
+        "idleEndMiB": 203.2378,
+        "openEndMiB": 312.1129,
+        "switchEndMiB": 403.8161,
+        "pacedEndMiB": 375.8787,
+        "burstEndMiB": 385.3944,
+        "measuredMiB": 348.1444,
+        "idleCpuMs": 35.726,
+        "idleCpuPct": 0.5761,
+        "openCpuMs": 158.83,
+        "openCpuPct": 135.3542,
+        "switchCpuMs": 699.411,
+        "switchCpuPct": 130.7912,
+        "pacedCpuMs": 1023.851,
+        "pacedCpuPct": 50.6767,
+        "burstCpuMs": 269.951,
+        "burstCpuPct": 95.2739,
+        "bootCpuMs": 469.795,
+        "bootCpuPct": 125.5824,
+        "totalCpuMs": 2819.829,
+        "totalCpuPct": 26.0459,
+        "appCpuMs": 391.108,
+        "appOpenCpuMs": 3.885,
+        "webCpuMs": 2117.483,
+        "webOpenCpuMs": 125.556,
+        "gpuCpuMs": 296.155,
+        "gpuOpenCpuMs": 29.227,
+        "netCpuMs": 15.083,
+        "netOpenCpuMs": 0.162
+      },
+      "after": {
+        "hostOneMinuteLoad": 16.7041,
+        "emptyReadyMs": 454.588,
+        "loadedReadyMs": 363.673,
+        "openMs": 46,
+        "openDomMs": 26,
+        "openLayoutMs": 27,
+        "openDomToLayoutMs": 1,
+        "openLayoutToFrameMs": 19,
+        "switchMs": 33,
+        "switchLayoutMs": 12,
+        "switchTotalMs": 155,
+        "wallMs": 10342.706,
+        "oldestMs": 56,
+        "historyCheckedMs": 4979.214,
+        "historyPeakMiB": 444.7227,
+        "statusReads": 3,
+        "peakFootprintMiB": 385.5974,
+        "peakRssMiB": 410.75,
+        "maxSampleGapMs": 23.128,
+        "pacedMs": 2016,
+        "pacedReceiveMs": 1984,
+        "pacedBatches": 267,
+        "pacedFirstMs": 2.5,
+        "pacedLastSentMs": 1982.925,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 20,
+        "burstMs": 283,
+        "burstReceiveMs": 241,
+        "burstBatches": 61,
+        "burstFirstMs": 2.0,
+        "burstLastSentMs": 239.268,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 21,
+        "activeMs": 2863.673,
+        "readyMiB": 282.2691,
+        "idleEndMiB": 179.566,
+        "openEndMiB": 284.1442,
+        "switchEndMiB": 345.3317,
+        "pacedEndMiB": 300.4725,
+        "burstEndMiB": 370.0506,
+        "measuredMiB": 322.0038,
+        "idleCpuMs": 66.951,
+        "idleCpuPct": 1.0795,
+        "openCpuMs": 86.206,
+        "openCpuPct": 190.8564,
+        "switchCpuMs": 207.285,
+        "switchCpuPct": 132.7899,
+        "pacedCpuMs": 656.07,
+        "pacedCpuPct": 32.5326,
+        "burstCpuMs": 283.079,
+        "burstCpuPct": 99.728,
+        "bootCpuMs": 442.95,
+        "bootCpuPct": 121.799,
+        "totalCpuMs": 1854.185,
+        "totalCpuPct": 17.9275,
+        "appCpuMs": 383.21,
+        "appOpenCpuMs": 5.849,
+        "webCpuMs": 1170.572,
+        "webOpenCpuMs": 43.438,
+        "gpuCpuMs": 286.253,
+        "gpuOpenCpuMs": 36.772,
+        "netCpuMs": 14.15,
+        "netOpenCpuMs": 0.147
+      }
+    },
+    {
+      "pair": 4,
+      "before": {
+        "hostOneMinuteLoad": 11.2539,
+        "emptyReadyMs": 492.643,
+        "loadedReadyMs": 384.529,
+        "openMs": 216,
+        "openDomMs": 92,
+        "openLayoutMs": 170,
+        "openDomToLayoutMs": 78,
+        "openLayoutToFrameMs": 46,
+        "switchMs": 97,
+        "switchLayoutMs": 90,
+        "switchTotalMs": 497,
+        "wallMs": 10895.516,
+        "oldestMs": 39,
+        "historyCheckedMs": 372.538,
+        "historyPeakMiB": 464.5038,
+        "statusReads": 3,
+        "peakFootprintMiB": 512.3319,
+        "peakRssMiB": 366.4688,
+        "maxSampleGapMs": 22.987,
+        "pacedMs": 2014,
+        "pacedReceiveMs": 1986,
+        "pacedBatches": 266,
+        "pacedFirstMs": 4.5,
+        "pacedLastSentMs": 1984.218,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 19,
+        "burstMs": 282,
+        "burstReceiveMs": 240,
+        "burstBatches": 48,
+        "burstFirstMs": 2.0,
+        "burstLastSentMs": 239.238,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 26,
+        "activeMs": 3393.529,
+        "readyMiB": 330.9096,
+        "idleEndMiB": 208.9409,
+        "openEndMiB": 324.3785,
+        "switchEndMiB": 433.6443,
+        "pacedEndMiB": 410.4882,
+        "burstEndMiB": 435.5663,
+        "measuredMiB": 386.8475,
+        "idleCpuMs": 47.633,
+        "idleCpuPct": 0.7681,
+        "openCpuMs": 219.89,
+        "openCpuPct": 100.9105,
+        "switchCpuMs": 677.044,
+        "switchCpuPct": 136.0376,
+        "pacedCpuMs": 955.308,
+        "pacedCpuPct": 47.4205,
+        "burstCpuMs": 285.69,
+        "burstCpuPct": 101.1428,
+        "bootCpuMs": 530.82,
+        "bootCpuPct": 138.0442,
+        "totalCpuMs": 2885.268,
+        "totalCpuPct": 26.4812,
+        "appCpuMs": 406.059,
+        "appOpenCpuMs": 6.396,
+        "webCpuMs": 2131.221,
+        "webOpenCpuMs": 164.086,
+        "gpuCpuMs": 328.725,
+        "gpuOpenCpuMs": 48.354,
+        "netCpuMs": 19.263,
+        "netOpenCpuMs": 1.054
+      },
+      "after": {
+        "hostOneMinuteLoad": 13.5879,
+        "emptyReadyMs": 402.531,
+        "loadedReadyMs": 397.644,
+        "openMs": 46,
+        "openDomMs": 25,
+        "openLayoutMs": 25,
+        "openDomToLayoutMs": 0,
+        "openLayoutToFrameMs": 21,
+        "switchMs": 32,
+        "switchLayoutMs": 13,
+        "switchTotalMs": 155,
+        "wallMs": 10373.915,
+        "oldestMs": 56,
+        "historyCheckedMs": 4997.521,
+        "historyPeakMiB": 455.8633,
+        "statusReads": 3,
+        "peakFootprintMiB": 398.5974,
+        "peakRssMiB": 359.0312,
+        "maxSampleGapMs": 24.174,
+        "pacedMs": 2014,
+        "pacedReceiveMs": 1986,
+        "pacedBatches": 267,
+        "pacedFirstMs": 4.0,
+        "pacedLastSentMs": 1983.939,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 21,
+        "burstMs": 283,
+        "burstReceiveMs": 244,
+        "burstBatches": 62,
+        "burstFirstMs": 2.5,
+        "burstLastSentMs": 239.208,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 21,
+        "activeMs": 2895.644,
+        "readyMiB": 282.5971,
+        "idleEndMiB": 181.8002,
+        "openEndMiB": 284.316,
+        "switchEndMiB": 361.2379,
+        "pacedEndMiB": 310.8161,
+        "burstEndMiB": 364.3787,
+        "measuredMiB": 329.2381,
+        "idleCpuMs": 40.273,
+        "idleCpuPct": 0.6495,
+        "openCpuMs": 80.15,
+        "openCpuPct": 173.9404,
+        "switchCpuMs": 272.593,
+        "switchCpuPct": 174.877,
+        "pacedCpuMs": 624.138,
+        "pacedCpuPct": 30.9853,
+        "burstCpuMs": 254.968,
+        "burstCpuPct": 89.9939,
+        "bootCpuMs": 474.999,
+        "bootCpuPct": 119.4533,
+        "totalCpuMs": 1883.706,
+        "totalCpuPct": 18.1581,
+        "appCpuMs": 353.669,
+        "appOpenCpuMs": 5.839,
+        "webCpuMs": 1193.064,
+        "webOpenCpuMs": 40.092,
+        "gpuCpuMs": 319.926,
+        "gpuOpenCpuMs": 34.059,
+        "netCpuMs": 17.047,
+        "netOpenCpuMs": 0.16
+      }
+    },
+    {
+      "pair": 5,
+      "before": {
+        "hostOneMinuteLoad": 24.7764,
+        "emptyReadyMs": 2415.072,
+        "loadedReadyMs": 794.469,
+        "openMs": 239,
+        "openDomMs": 103,
+        "openLayoutMs": 203,
+        "openDomToLayoutMs": 100,
+        "openLayoutToFrameMs": 36,
+        "switchMs": 124,
+        "switchLayoutMs": 108,
+        "switchTotalMs": 606,
+        "wallMs": 11484.648,
+        "oldestMs": 56,
+        "historyCheckedMs": 477.968,
+        "historyPeakMiB": 455.5976,
+        "statusReads": 3,
+        "peakFootprintMiB": 496.9413,
+        "peakRssMiB": 322.2812,
+        "maxSampleGapMs": 34.828,
+        "pacedMs": 2019,
+        "pacedReceiveMs": 1988,
+        "pacedBatches": 265,
+        "pacedFirstMs": 6.5,
+        "pacedLastSentMs": 1984.098,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 30,
+        "burstMs": 299,
+        "burstReceiveMs": 244,
+        "burstBatches": 42,
+        "burstFirstMs": 4.0,
+        "burstLastSentMs": 239.264,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 27,
+        "activeMs": 3957.469,
+        "readyMiB": 353.8941,
+        "idleEndMiB": 192.3003,
+        "openEndMiB": 315.3786,
+        "switchEndMiB": 400.9724,
+        "pacedEndMiB": 369.5194,
+        "burstEndMiB": 433.285,
+        "measuredMiB": 388.0663,
+        "idleCpuMs": 96.322,
+        "idleCpuPct": 1.5533,
+        "openCpuMs": 285.429,
+        "openCpuPct": 117.8076,
+        "switchCpuMs": 818.398,
+        "switchCpuPct": 134.8542,
+        "pacedCpuMs": 1265.11,
+        "pacedCpuPct": 62.616,
+        "burstCpuMs": 359.689,
+        "burstCpuPct": 120.0392,
+        "bootCpuMs": 759.403,
+        "bootCpuPct": 95.5862,
+        "totalCpuMs": 3818.188,
+        "totalCpuPct": 33.246,
+        "appCpuMs": 698.062,
+        "appOpenCpuMs": 11.856,
+        "webCpuMs": 2670.581,
+        "webOpenCpuMs": 218.403,
+        "gpuCpuMs": 428.404,
+        "gpuOpenCpuMs": 54.351,
+        "netCpuMs": 21.141,
+        "netOpenCpuMs": 0.819
+      },
+      "after": {
+        "hostOneMinuteLoad": 21.5947,
+        "emptyReadyMs": 834.411,
+        "loadedReadyMs": 424.329,
+        "openMs": 70,
+        "openDomMs": 35,
+        "openLayoutMs": 36,
+        "openDomToLayoutMs": 1,
+        "openLayoutToFrameMs": 34,
+        "switchMs": 32,
+        "switchLayoutMs": 14,
+        "switchTotalMs": 155,
+        "wallMs": 10459.457,
+        "oldestMs": 74,
+        "historyCheckedMs": 5013.757,
+        "historyPeakMiB": 467.5038,
+        "statusReads": 3,
+        "peakFootprintMiB": 432.2537,
+        "peakRssMiB": 290.7812,
+        "maxSampleGapMs": 23.78,
+        "pacedMs": 2023,
+        "pacedReceiveMs": 1987,
+        "pacedBatches": 266,
+        "pacedFirstMs": 3.5,
+        "pacedLastSentMs": 1984.147,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 22,
+        "burstMs": 299,
+        "burstReceiveMs": 244,
+        "burstBatches": 60,
+        "burstFirstMs": 2.0,
+        "burstLastSentMs": 239.204,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 28,
+        "activeMs": 2971.329,
+        "readyMiB": 286.894,
+        "idleEndMiB": 190.0971,
+        "openEndMiB": 295.691,
+        "switchEndMiB": 379.4723,
+        "pacedEndMiB": 323.738,
+        "burstEndMiB": 365.7068,
+        "measuredMiB": 336.2849,
+        "idleCpuMs": 56.396,
+        "idleCpuPct": 0.9094,
+        "openCpuMs": 101.181,
+        "openCpuPct": 142.0962,
+        "switchCpuMs": 264.023,
+        "switchCpuPct": 169.7712,
+        "pacedCpuMs": 843.897,
+        "pacedCpuPct": 41.6935,
+        "burstCpuMs": 302.711,
+        "burstCpuPct": 100.9148,
+        "bootCpuMs": 511.204,
+        "bootCpuPct": 120.4735,
+        "totalCpuMs": 2229.708,
+        "totalCpuPct": 21.3176,
+        "appCpuMs": 440.914,
+        "appOpenCpuMs": 9.312,
+        "webCpuMs": 1413.708,
+        "webOpenCpuMs": 49.146,
+        "gpuCpuMs": 358.036,
+        "gpuOpenCpuMs": 42.318,
+        "netCpuMs": 17.05,
+        "netOpenCpuMs": 0.405
+      }
+    },
+    {
+      "pair": 6,
+      "before": {
+        "hostOneMinuteLoad": 15.001,
+        "emptyReadyMs": 428.253,
+        "loadedReadyMs": 404.535,
+        "openMs": 132,
+        "openDomMs": 38,
+        "openLayoutMs": 111,
+        "openDomToLayoutMs": 73,
+        "openLayoutToFrameMs": 21,
+        "switchMs": 106,
+        "switchLayoutMs": 94,
+        "switchTotalMs": 543,
+        "wallMs": 10901.198,
+        "oldestMs": 48,
+        "historyCheckedMs": 401.997,
+        "historyPeakMiB": 462.2069,
+        "statusReads": 3,
+        "peakFootprintMiB": 512.9256,
+        "peakRssMiB": 422.9531,
+        "maxSampleGapMs": 21.361,
+        "pacedMs": 2022,
+        "pacedReceiveMs": 1986,
+        "pacedBatches": 266,
+        "pacedFirstMs": 2.5,
+        "pacedLastSentMs": 1983.349,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 22,
+        "burstMs": 300,
+        "burstReceiveMs": 243,
+        "burstBatches": 42,
+        "burstFirstMs": 3.0,
+        "burstLastSentMs": 239.222,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 27,
+        "activeMs": 3401.535,
+        "readyMiB": 325.3628,
+        "idleEndMiB": 206.9253,
+        "openEndMiB": 327.0504,
+        "switchEndMiB": 430.7067,
+        "pacedEndMiB": 415.0037,
+        "burstEndMiB": 428.9881,
+        "measuredMiB": 397.285,
+        "idleCpuMs": 71.278,
+        "idleCpuPct": 1.1493,
+        "openCpuMs": 204.241,
+        "openCpuPct": 153.6895,
+        "switchCpuMs": 708.012,
+        "switchCpuPct": 130.2146,
+        "pacedCpuMs": 1029.558,
+        "pacedCpuPct": 50.8799,
+        "burstCpuMs": 363.696,
+        "burstCpuPct": 120.6561,
+        "bootCpuMs": 511.803,
+        "bootCpuPct": 126.5164,
+        "totalCpuMs": 3058.481,
+        "totalCpuPct": 28.0564,
+        "appCpuMs": 464.791,
+        "appOpenCpuMs": 5.7,
+        "webCpuMs": 2247.067,
+        "webOpenCpuMs": 152.649,
+        "gpuCpuMs": 328.368,
+        "gpuOpenCpuMs": 45.641,
+        "netCpuMs": 18.255,
+        "netOpenCpuMs": 0.251
+      },
+      "after": {
+        "hostOneMinuteLoad": 18.1963,
+        "emptyReadyMs": 459.253,
+        "loadedReadyMs": 382.347,
+        "openMs": 51,
+        "openDomMs": 26,
+        "openLayoutMs": 26,
+        "openDomToLayoutMs": 0,
+        "openLayoutToFrameMs": 25,
+        "switchMs": 35,
+        "switchLayoutMs": 16,
+        "switchTotalMs": 188,
+        "wallMs": 10394.427,
+        "oldestMs": 49,
+        "historyCheckedMs": 4990.172,
+        "historyPeakMiB": 450.3165,
+        "statusReads": 3,
+        "peakFootprintMiB": 411.0818,
+        "peakRssMiB": 364.875,
+        "maxSampleGapMs": 27.519,
+        "pacedMs": 2016,
+        "pacedReceiveMs": 1986,
+        "pacedBatches": 268,
+        "pacedFirstMs": 3.5,
+        "pacedLastSentMs": 1984.011,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 20,
+        "burstMs": 282,
+        "burstReceiveMs": 250,
+        "burstBatches": 52,
+        "burstFirstMs": 3.0,
+        "burstLastSentMs": 239.276,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 24,
+        "activeMs": 2919.347,
+        "readyMiB": 281.1753,
+        "idleEndMiB": 187.9253,
+        "openEndMiB": 302.9723,
+        "switchEndMiB": 374.7068,
+        "pacedEndMiB": 308.6131,
+        "burstEndMiB": 353.8631,
+        "measuredMiB": 321.9412,
+        "idleCpuMs": 72.226,
+        "idleCpuPct": 1.1647,
+        "openCpuMs": 88.178,
+        "openCpuPct": 168.8651,
+        "switchCpuMs": 295.673,
+        "switchCpuPct": 152.9401,
+        "pacedCpuMs": 734.196,
+        "pacedCpuPct": 36.4061,
+        "burstCpuMs": 291.562,
+        "burstCpuPct": 102.9949,
+        "bootCpuMs": 470.136,
+        "bootCpuPct": 122.9606,
+        "totalCpuMs": 2099.006,
+        "totalCpuPct": 20.1936,
+        "appCpuMs": 407.83,
+        "appOpenCpuMs": 6.534,
+        "webCpuMs": 1336.542,
+        "webOpenCpuMs": 39.68,
+        "gpuCpuMs": 337.773,
+        "gpuOpenCpuMs": 41.744,
+        "netCpuMs": 16.861,
+        "netOpenCpuMs": 0.22
+      }
+    },
+    {
+      "pair": 7,
+      "before": {
+        "hostOneMinuteLoad": 13.2959,
+        "emptyReadyMs": 395.533,
+        "loadedReadyMs": 404.427,
+        "openMs": 123,
+        "openDomMs": 35,
+        "openLayoutMs": 106,
+        "openDomToLayoutMs": 71,
+        "openLayoutToFrameMs": 17,
+        "switchMs": 105,
+        "switchLayoutMs": 92,
+        "switchTotalMs": 525,
+        "wallMs": 10859.672,
+        "oldestMs": 49,
+        "historyCheckedMs": 394.178,
+        "historyPeakMiB": 462.9569,
+        "statusReads": 3,
+        "peakFootprintMiB": 510.1444,
+        "peakRssMiB": 470.25,
+        "maxSampleGapMs": 21.773,
+        "pacedMs": 2026,
+        "pacedReceiveMs": 1988,
+        "pacedBatches": 265,
+        "pacedFirstMs": 4.0,
+        "pacedLastSentMs": 1983.605,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 20,
+        "burstMs": 282,
+        "burstReceiveMs": 242,
+        "burstBatches": 41,
+        "burstFirstMs": 3.5,
+        "burstLastSentMs": 239.286,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 22,
+        "activeMs": 3360.427,
+        "readyMiB": 321.2846,
+        "idleEndMiB": 199.1283,
+        "openEndMiB": 318.6597,
+        "switchEndMiB": 420.8317,
+        "pacedEndMiB": 412.7381,
+        "burstEndMiB": 431.1756,
+        "measuredMiB": 388.9725,
+        "idleCpuMs": 73.744,
+        "idleCpuPct": 1.1891,
+        "openCpuMs": 180.722,
+        "openCpuPct": 146.3146,
+        "switchCpuMs": 697.574,
+        "switchCpuPct": 132.5841,
+        "pacedCpuMs": 1045.402,
+        "pacedCpuPct": 51.5772,
+        "burstCpuMs": 303.201,
+        "burstCpuPct": 107.1423,
+        "bootCpuMs": 449.424,
+        "bootCpuPct": 111.1261,
+        "totalCpuMs": 2898.217,
+        "totalCpuPct": 26.6879,
+        "appCpuMs": 428.554,
+        "appOpenCpuMs": 4.799,
+        "webCpuMs": 2154.847,
+        "webOpenCpuMs": 137.876,
+        "gpuCpuMs": 299.882,
+        "gpuOpenCpuMs": 37.912,
+        "netCpuMs": 14.934,
+        "netOpenCpuMs": 0.135
+      },
+      "after": {
+        "hostOneMinuteLoad": 12.1255,
+        "emptyReadyMs": 508.132,
+        "loadedReadyMs": 372.781,
+        "openMs": 46,
+        "openDomMs": 24,
+        "openLayoutMs": 24,
+        "openDomToLayoutMs": 0,
+        "openLayoutToFrameMs": 22,
+        "switchMs": 34,
+        "switchLayoutMs": 14,
+        "switchTotalMs": 171,
+        "wallMs": 10381.611,
+        "oldestMs": 56,
+        "historyCheckedMs": 4997.648,
+        "historyPeakMiB": 498.1757,
+        "statusReads": 3,
+        "peakFootprintMiB": 387.941,
+        "peakRssMiB": 373.75,
+        "maxSampleGapMs": 27.523,
+        "pacedMs": 2017,
+        "pacedReceiveMs": 1986,
+        "pacedBatches": 265,
+        "pacedFirstMs": 3.5,
+        "pacedLastSentMs": 1982.517,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 19,
+        "burstMs": 300,
+        "burstReceiveMs": 246,
+        "burstBatches": 58,
+        "burstFirstMs": 2.5,
+        "burstLastSentMs": 241.647,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 39,
+        "activeMs": 2906.781,
+        "readyMiB": 282.7845,
+        "idleEndMiB": 181.3157,
+        "openEndMiB": 294.0346,
+        "switchEndMiB": 335.2378,
+        "pacedEndMiB": 301.2848,
+        "burstEndMiB": 380.9098,
+        "measuredMiB": 338.3473,
+        "idleCpuMs": 119.181,
+        "idleCpuPct": 1.9218,
+        "openCpuMs": 85.787,
+        "openCpuPct": 184.4247,
+        "switchCpuMs": 267.492,
+        "switchCpuPct": 156.3668,
+        "pacedCpuMs": 780.197,
+        "pacedCpuPct": 38.6748,
+        "burstCpuMs": 308.615,
+        "burstCpuPct": 102.6349,
+        "bootCpuMs": 446.018,
+        "bootCpuPct": 119.6461,
+        "totalCpuMs": 2138.824,
+        "totalCpuPct": 20.602,
+        "appCpuMs": 436.372,
+        "appOpenCpuMs": 4.849,
+        "webCpuMs": 1363.805,
+        "webOpenCpuMs": 40.393,
+        "gpuCpuMs": 322.089,
+        "gpuOpenCpuMs": 40.411,
+        "netCpuMs": 16.558,
+        "netOpenCpuMs": 0.134
+      }
+    },
+    {
+      "pair": 8,
+      "before": {
+        "hostOneMinuteLoad": 9.0024,
+        "emptyReadyMs": 968.827,
+        "loadedReadyMs": 472.621,
+        "openMs": 225,
+        "openDomMs": 82,
+        "openLayoutMs": 169,
+        "openDomToLayoutMs": 87,
+        "openLayoutToFrameMs": 56,
+        "switchMs": 123,
+        "switchLayoutMs": 107,
+        "switchTotalMs": 620,
+        "wallMs": 11140.848,
+        "oldestMs": 49,
+        "historyCheckedMs": 428.186,
+        "historyPeakMiB": 472.4725,
+        "statusReads": 3,
+        "peakFootprintMiB": 495.6443,
+        "peakRssMiB": 345.0156,
+        "maxSampleGapMs": 50.162,
+        "pacedMs": 2015,
+        "pacedReceiveMs": 1986,
+        "pacedBatches": 266,
+        "pacedFirstMs": 5.5,
+        "pacedLastSentMs": 1983.879,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 22,
+        "burstMs": 299,
+        "burstReceiveMs": 242,
+        "burstBatches": 45,
+        "burstFirstMs": 4.0,
+        "burstLastSentMs": 239.264,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 26,
+        "activeMs": 3631.621,
+        "readyMiB": 328.8471,
+        "idleEndMiB": 209.1908,
+        "openEndMiB": 329.5035,
+        "switchEndMiB": 414.1911,
+        "pacedEndMiB": 386.3006,
+        "burstEndMiB": 405.0194,
+        "measuredMiB": 364.2694,
+        "idleCpuMs": 51.784,
+        "idleCpuPct": 0.8348,
+        "openCpuMs": 248.678,
+        "openCpuPct": 109.6938,
+        "switchCpuMs": 831.274,
+        "switchCpuPct": 133.789,
+        "pacedCpuMs": 1159.781,
+        "pacedCpuPct": 57.5459,
+        "burstCpuMs": 339.659,
+        "burstCpuPct": 113.1714,
+        "bootCpuMs": 562.151,
+        "bootCpuPct": 118.9433,
+        "totalCpuMs": 3384.444,
+        "totalCpuPct": 30.3787,
+        "appCpuMs": 506.623,
+        "appOpenCpuMs": 10.189,
+        "webCpuMs": 2469.161,
+        "webOpenCpuMs": 179.556,
+        "gpuCpuMs": 389.147,
+        "gpuOpenCpuMs": 58.489,
+        "netCpuMs": 19.513,
+        "netOpenCpuMs": 0.444
+      },
+      "after": {
+        "hostOneMinuteLoad": 10.6123,
+        "emptyReadyMs": 1665.102,
+        "loadedReadyMs": 840.119,
+        "openMs": 76,
+        "openDomMs": 34,
+        "openLayoutMs": 34,
+        "openDomToLayoutMs": 0,
+        "openLayoutToFrameMs": 42,
+        "switchMs": 32,
+        "switchLayoutMs": 14,
+        "switchTotalMs": 157,
+        "wallMs": 10850.43,
+        "oldestMs": 57,
+        "historyCheckedMs": 4996.718,
+        "historyPeakMiB": 441.9413,
+        "statusReads": 3,
+        "peakFootprintMiB": 408.1755,
+        "peakRssMiB": 313.0156,
+        "maxSampleGapMs": 30.49,
+        "pacedMs": 2013,
+        "pacedReceiveMs": 1991,
+        "pacedBatches": 268,
+        "pacedFirstMs": 4.5,
+        "pacedLastSentMs": 1984.795,
+        "pacedLongFrames": 0,
+        "pacedMaxFrameMs": 19,
+        "burstMs": 281,
+        "burstReceiveMs": 241,
+        "burstBatches": 49,
+        "burstFirstMs": 4.5,
+        "burstLastSentMs": 239.22,
+        "burstLongFrames": 0,
+        "burstMaxFrameMs": 23,
+        "activeMs": 3367.119,
+        "readyMiB": 318.7846,
+        "idleEndMiB": 192.2533,
+        "openEndMiB": 295.6909,
+        "switchEndMiB": 372.066,
+        "pacedEndMiB": 313.1442,
+        "burstEndMiB": 373.6129,
+        "measuredMiB": 341.1129,
+        "idleCpuMs": 65.672,
+        "idleCpuPct": 1.0589,
+        "openCpuMs": 93.344,
+        "openCpuPct": 121.8574,
+        "switchCpuMs": 255.521,
+        "switchCpuPct": 162.0791,
+        "pacedCpuMs": 731.973,
+        "pacedCpuPct": 36.3504,
+        "burstCpuMs": 317.798,
+        "burstCpuPct": 112.8953,
+        "bootCpuMs": 660.585,
+        "bootCpuPct": 78.6299,
+        "totalCpuMs": 2270.113,
+        "totalCpuPct": 20.9219,
+        "appCpuMs": 468.12,
+        "appOpenCpuMs": 6.162,
+        "webCpuMs": 1402.122,
+        "webOpenCpuMs": 43.781,
+        "gpuCpuMs": 374.495,
+        "gpuOpenCpuMs": 43.099,
+        "netCpuMs": 25.376,
+        "netOpenCpuMs": 0.302
+      }
+    }
+  ]
+}
