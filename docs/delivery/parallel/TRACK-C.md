@@ -76,3 +76,32 @@
 - 验收：`npm run typecheck`、`npm run build`、`npm test`（1070 项，0 失败）、`studio-workspace-check`（10 张）、wave1–wave3 与 stage1 各 4 张、wave4 6 张，五道门禁全绿且控制台零报错零警告；截图在 `docs/delivery/evidence/universe/`。本轮重拍与上一版的逐张比对，最大差 76 字节，是动效帧噪，无内容变化。
 - 阻塞：无。awaiting / failed 状态与 Energy 额度证据目前只由开发用 harness 的合成场景提供，产品路径待核心线投影。
 - 下一步：跟随核心线后续投影（额度窗口、主备排序、协作结构捕获、摘录发布与锁信息）持续对齐，并配合 Track D 的独立验证（真实订阅回执、真实额度、原生 IPC 可见表现）；本线侧缺字段一律写「宿主未报告」，不伪造状态。
+
+## 核心线落地新能力后，本线怎么接续
+
+　　接续的人（人或下一次会话）不必从头推一遍，按下面六步走：
+
+1. **先只读核核心线的新提交**，看它改了哪些已提交的类型：
+
+```sh
+cd /Users/brantwayne/Desktop/Libravion/native-multi-agent-core
+git fetch origin feat/native-multi-agent-core
+git log --oneline 08eee80..origin/feat/native-multi-agent-core -- \
+  apps/desktop/src/universe/adapters apps/desktop/src/workflow
+git show origin/feat/native-multi-agent-core:apps/desktop/src/workflow/contract.ts
+```
+
+2. **跑字段名守卫**，它会直接报出核心线改了哪些名字（视图靠宽 cast 读，改名不会编译报错，只会安静地变成「宿主未报告」）：
+
+```sh
+cd /Users/brantwayne/Desktop/Libravion/universe-multi-agent-ui
+node --test apps/desktop/test/universe-contract-alignment.test.mjs
+```
+
+3. **按接线清单对号入座**：`docs/delivery/UNIVERSE-FRONTEND-SYNC-STATUS.md` 的 A／B／C 三层——A 类（契约已有·投影未带）核心线加字段即可，前端零改动；B 类（契约尚无）核心线先定形状，前端已按可选字段留好位置；C 类（前端已就绪）只等真实数据。
+
+4. **合并核心线**：本分支带着核心线的提交，先合核心线再合本线（或反过来），git 层零冲突；手工调和时只有六个视图文件需要逐处取舍：`Planet`、`Inspector`、`CommandCenter`、`SpaceCanvas`、`Constellation`、`universe.css`。
+
+5. **视图侧若出现新视觉态**：先改 `apps/desktop/harness/universe.tsx` 的合成场景覆盖它，再在对应门禁里加一条能判别的断言，最后重拍证据——不要只加单测，门禁与截图才是它被看过的证据。
+
+6. **收口**：`npm run typecheck`、`npm run build`、`npm test`，再跑六道门禁（端口 5201–5204）与 `studio-workspace-check`，证据入 `docs/delivery/evidence/universe/`，并把新的对齐项写回接线清单。
