@@ -463,7 +463,7 @@ export function UnifiedSessionView({
     <div className="alpha2-session" aria-label={title} onKeyDown={find.keyDown}>
       <p className="sr-only" role="status" aria-live="polite">{liveStatus}</p>
       {find.bar}
-      {history.failed && <button type="button" className="control-chip" aria-label="重试加载历史"
+      {history.failed && <button tabIndex={0} type="button" className="control-chip" aria-label="重试加载历史"
         onClick={history.retry}>历史消息加载失败，点击重试</button>}
       {history.loading && <span role="status">正在加载更早的消息…</span>}
       {/* The conversation is the reading surface, and it is a scroll
@@ -494,7 +494,9 @@ export function UnifiedSessionView({
           })
         }}
         onKeyDown={event => {
-          if (event.target === event.currentTarget && (event.key === 'Home' || event.key === 'End')) {
+          const jump = (event.key === 'Home' && (view.earlier || history.more)) ||
+            (event.key === 'End' && (view.later || history.restoring))
+          if (event.target === event.currentTarget && jump) {
             event.preventDefault()
             history.edge(event.key === 'End')
           } else scrollPaneWithKeyboard(event)
@@ -504,7 +506,7 @@ export function UnifiedSessionView({
           {messages.length === 0 && !streaming && !execution && (
             <p className="alpha2-stream-empty">这段会话还没有消息。</p>
           )}
-          {(view.earlier || history.more) && <button type="button" className="control-chip" aria-label="查看更早消息"
+          {(view.earlier || history.more) && <button tabIndex={0} type="button" className="control-chip" aria-label="查看更早消息"
             onClick={() => history.previous()}>查看更早消息</button>}
           {view.rows.map((message, index) => {
             if (message.role === 'system') return null
@@ -512,9 +514,9 @@ export function UnifiedSessionView({
               match={view.start + index === find.selected ? match : null} />
           })}
           {view.later && <div>
-            <button type="button" className="control-chip" aria-label="查看更新消息"
+            <button tabIndex={0} type="button" className="control-chip" aria-label="查看更新消息"
               onClick={() => view.move(1)}>查看更新消息</button>
-            <button type="button" className="control-chip" onClick={() => view.edge(true)}>跳至最新消息</button>
+            <button tabIndex={0} type="button" className="control-chip" onClick={() => history.edge(true)}>跳至最新消息</button>
           </div>}
 
           {execution && <ExecutionVisibilityPanel key={execution.request} input={execution.input} conversation={execution} />}

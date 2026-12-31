@@ -34,6 +34,21 @@ test('small conversations still render in full', async t => {
   const root = await render(t, {messages:props.messages.slice(0,8)})
   assert.deepEqual(rows(root), props.messages.slice(0,8).map(r => r.id))
 })
+test('Home and End move the window when focused, but leave child controls alone', async t => {
+  const root = await render(t)
+  const pane = root.findByProps({className:'alpha2-stream'})
+  const el = { scrollTop:100, clientHeight:100, scrollHeight:1000 }
+  let intercepted = 0
+  const key = (key, target=el)=>act(async()=>pane.props.onKeyDown({key,target,currentTarget:el,
+    preventDefault(){intercepted++}}))
+  await key('Home',{})
+  assert.equal(intercepted,0)
+  await key('Home')
+  assert.equal(rows(root)[0],'r0')
+  await key('End')
+  assert.equal(rows(root).at(-1),'r255')
+  assert.equal(intercepted,2)
+})
 test('load only on demand, retry errors and fetch until search has a complete transcript', async t=>{
   let calls = 0
   const loadEarlier = async()=>{ calls++; return false }
