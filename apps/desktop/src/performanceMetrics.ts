@@ -16,19 +16,28 @@ export function measureLocal(metric: Metric, start: number, end = performance.no
 // A background / suspended webview is not evidence of a slow frame.
 let until = 0
 let sampling = false
-export function watchFrames() {
+let startupOnly = false
+export function watchFrames(reason: 'workspace' | 'interaction' = 'interaction') {
   if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined' ||
       document.visibilityState !== 'visible') return
   let previous = performance.now()
   until = previous + 750
-  if (sampling) return
+  if (sampling) {
+    if (reason === 'interaction') startupOnly = false
+    return
+  }
   sampling = true
+  startupOnly = reason === 'workspace'
+  let steady = 0
   function sample() {
     const now = performance.now()
     if (document.visibilityState !== 'visible') { sampling = false; return }
     if (now - previous >= 50) measureLocal('frameGap', previous, now)
+    // A stationary shell needs no continuous frame loop. A slow frame
+    // restarts the settling period. A real interaction keeps the full window.
+    steady = now - previous <= 34 ? steady + 1 : 0
     previous = now
-    if (now < until) requestAnimationFrame(sample)
+    if (now < until && (!startupOnly || steady < 6)) requestAnimationFrame(sample)
     else sampling = false
   }
   requestAnimationFrame(sample)
@@ -40,7 +49,7 @@ export function observeWorkspace(root: HTMLElement) {
     observer.disconnect()
     clearTimeout(timeout)
     measureLocal('workspace', 0)
-    watchFrames()
+    watchFrames('workspace')
   })
   const timeout = setTimeout(() => observer.disconnect(), 60_000)
   observer.observe(root, { childList: true, subtree: true })

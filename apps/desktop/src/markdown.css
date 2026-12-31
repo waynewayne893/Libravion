@@ -23,9 +23,9 @@
    code or table surface, even with a single very long unbroken line. */
 .alpha2-message-body.is-markdown { min-width: 0; }
 
-/* The pane fixes the width of each reply. Contain its layout and intrinsic
-   width, but leave its real block height available to scroll anchoring. */
-.alpha2-message-body.is-markdown > .lr-md {
+/* Restrict layout containment to the changing reply. Keep its real
+   block height available for scrolling and the enclosing pane's anchor. */
+.alpha2-message.is-streaming .lr-md {
   contain: inline-size layout;
 }
 

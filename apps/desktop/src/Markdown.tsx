@@ -72,6 +72,23 @@ function renderInline(items: Inline[], keyPrefix: string): ReactNode[] {
 // a fence changes language or is edited while the chunk is loading.
 let loadedSyntax: typeof import('./markdownHighlight') | undefined
 
+// Re-lex the full source (a closing quote can recolor earlier text). Skip
+// rebuilding unchanged spans only after comparing the actual token output.
+const TokenRun = memo(function TokenRun({ tokens }: { tokens: HighlightToken[] }) {
+  return tokens.map((tok, index) => tok.className
+    ? <span key={index} className={tok.className}>{tok.text}</span>
+    : tok.text)
+}, (a, b) => a.tokens.length === b.tokens.length && a.tokens.every((token, i) =>
+  token.text === b.tokens[i]!.text && token.className === b.tokens[i]!.className))
+
+function codeRuns(tokens: HighlightToken[]) {
+  const result: ReactNode[] = []
+  for (let i = 0; i < tokens.length; i += 64) {
+    result.push(<TokenRun key={i} tokens={tokens.slice(i, i + 64)} />)
+  }
+  return result
+}
+
 function CodeBlock({ lang, value }: { lang: string; value: string }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -120,11 +137,7 @@ function CodeBlock({ lang, value }: { lang: string; value: string }) {
         ref={preRef}
         {...scrollSurfaceProps(overflows, lang ? `代码块（${lang}）` : '代码块')}
       >
-        <code>{tokens.map((tok, index) => (
-          tok.className
-            ? <span key={index} className={tok.className}>{tok.text}</span>
-            : tok.text
-        ))}</code>
+        <code>{codeRuns(tokens)}</code>
       </pre>
     </figure>
   )

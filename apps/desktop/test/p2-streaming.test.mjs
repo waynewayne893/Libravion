@@ -58,3 +58,20 @@ test('late highlighter applies to the newest source and keeps the copy control a
   assert.equal(root.root.findByProps({'aria-label':'复制代码'}),button)
   assert.equal(textOf(root.root.findByProps({className:'lr-tok-keyword'})), 'const')
 })
+
+test('appending to a long fence reuses unchanged spans while correcting earlier keywords', async t => {
+  const code = Array.from({length:80},(_,n) => 'const x' + n + ' = ' + n).join('\n')
+  const display = value => React.createElement(StreamingMarkdown,{value:'~~~ts\n'+value})
+  let root
+  await act(async()=>{root=TestRenderer.create(display(code))})
+  t.after(()=>act(async()=>root.unmount()))
+  await act(async()=>{await loadDesktopModule('/src/markdownHighlight.ts')})
+  const first = () => root.root.findAllByProps({className:'lr-tok-keyword'})[0].props
+  const prior = first()
+  await act(async()=>root.update(display(code+'\nconst more = 1')))
+  assert.equal(first() === prior,true,'unchanged keyword span was rebuilt')
+  const corrected = code.replace('const','let')
+  await act(async()=>root.update(display(corrected)))
+  assert.equal(first().children,'let')
+  assert.equal(textOf(root.root.findByType('code')),corrected)
+})
