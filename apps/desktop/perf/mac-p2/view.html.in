@@ -10,14 +10,43 @@
 section,details,.grid>*{min-width:0}.legend span{white-space:nowrap}
 .metrics .card{margin:0}.legend{display:flex}#gates-note{font-size:14px}h2 small{font-weight:500}
 .chart{grid-template-columns:minmax(30px,1fr) 126px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:720px){.grid{grid-template-columns:1fr}.line{align-items:baseline}}
+#cohort{font:inherit;font-size:14px;color:#173d3e;background:#fff;border:1px solid #afc2bd;border-radius:6px;padding:6px 10px;min-height:35px}
+#cohort:focus-visible{outline:3px solid #de8d3a}
+@media(max-width:720px){
+  .grid{grid-template-columns:1fr}.line{align-items:baseline}
+  .metrics .card{display:grid;grid-template-columns:1fr auto;row-gap:0}
+  .metrics small{grid-column:1/-1}
+  nav{gap:10px}.legend{order:1}#pick{order:2;width:100%;display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
+  #pick button{min-width:0;padding-inline:2px}#pick button:first-child{grid-column:1/-1}
+  .scroll table,.scroll tbody{display:block}
+  .scroll thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+  .scroll tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px;row-gap:3px;
+    border-top:1px solid #d9e2dd;padding:9px 0}
+  .scroll td{display:block;border:none;text-align:left;padding:0;white-space:normal;font-variant-numeric:tabular-nums}
+  .scroll td:first-child{font-weight:650;grid-column:1/-1}
+  .scroll td:not(:first-child)::before{content:attr(data-label);display:block;color:#546768;font-size:12px}
+  #gates td:first-child,#extra td:first-child{grid-row:1;grid-column:1/-1;padding-right:60px}
+  #gates td:nth-child(5),#extra td:nth-child(5){grid-row:1;grid-column:2;text-align:right}
+  #gates td:nth-child(5)::before,#extra td:nth-child(5)::before{display:none}
+  #gates td:nth-child(2),#gates td:last-child{grid-row:3}
+  #extra td:nth-child(2){grid-row:1;grid-column:2;align-self:start;text-align:right;font-size:12px}
+  #extra td:nth-child(2)::before{display:none}#extra td:nth-child(2)::after{content:' 对'}
+  #extra td:nth-child(5){padding-right:35px}
+  #extra td:first-child{padding-right:95px}
+  #replication tr,#cycles tr,#raw tr{grid-template-columns:1fr}
+  #replication td:not(:first-child),#cycles td:not(:first-child),#raw td:not(:first-child){display:flex;justify-content:space-between}
+  #comparison tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #raw td:first-child::before{content:'第 ' }#raw td:first-child::after{content:' 组'}
+  #cycles td:first-child::before{content:'第 '}#cycles td:first-child::after{content:' 轮'}
+}
 </style>
 </head>
 <body><main>
 <header><span>Libravion　/　Build 686　/　Track D</span><span>完整 Mac 应用　·　合成数据验证</span></header>
 <h1>P1 与 P2 桌面性能对照</h1>
-<p>两版各启动独立的空工作区和带有 100 个会话的工作区。在同一台 Mac 上交替运行八组。每组打开 128 轮对话，切换五次，再让四路会话同时接收定速和密集输出。</p>
-<nav><div id="pick" role="group" aria-label="选择主场景对照组"></div>
+<p>两版分别启动空工作区和带有 100 个会话的工作区。每轮测试在同一台 Mac 上交替运行八组。每组打开 128 轮对话，切换五次，再让四路会话同时接收定速和密集输出。</p>
+<nav><select id="cohort" aria-label="选择主测或复测" hidden><option>首次主测</option><option>同程序复测</option></select>
+<div id="pick" role="group" aria-label="选择主场景对照组"></div>
 <div class="legend"><span><i></i>P1 基线</span><span><i class="green"></i>P2 候选</span></div></nav>
 <div class="metrics" id="cards" aria-live="polite"></div>
 <section class="card"><h2 id="score"></h2>
@@ -29,13 +58,14 @@ section,details,.grid>*{min-width:0}.legend span{white-space:nowrap}
 <div class="scroll"><table><thead><tr><th>项目</th><th>配对数</th><th>P1</th><th>P2</th><th>相对变化</th></tr></thead><tbody id="extra"></tbody></table></div>
 <p>提前打开在工作台就绪约 300 毫秒后触发。历史操作每组使用四个长会话，先上滚加载一页，再按 Home 到首轮、End 回末轮，随后再按一次 Home。<span id="drift"></span></p>
 <p>另起进程对照空工作区与 100 个会话。两种工作区都在就绪 300 毫秒后计时 6.2 秒。持续空闲另测 36.2 秒。以上补测各三组，均保留原有轮询。<span id="segments"></span></p>
+<p id="windows"></p>
 <p>富文本测试也有三组。先在四个视图中同时加载公式、代码和表格，再把各自的代码由 150 行追加至 300 行，逐次核验 16 个版本。</p></section>
-<details class="card"><summary>展开全部八组主场景原始对照值</summary>
+<details class="card"><summary id="raw-title">展开全部八组主场景原始对照值</summary>
 <div class="scroll"><table><thead><tr><th>组别</th><th>主峰 (MiB)</th><th>空闲 CPU (%)</th><th>定速 CPU (%)</th><th>首开 (ms)</th><th>查到首轮 (ms)</th></tr></thead><tbody id="raw"></tbody></table></div></details>
 <section class="card" id="confirmation" hidden>
 <h2>同一程序复测　<small>每列依次为 P1 → P2</small></h2>
 <div class="scroll"><table><thead><tr><th>主场景指标</th><th>首次 8 对</th><th>复测 8 对</th><th>合看 16 对</th></tr></thead><tbody id="replication"></tbody></table></div>
-<p>保留上面的首次主测结果。另用相同的两个应用、同一份脚本与合成账本再完整运行八对。每次各排除一对预跑。合看一列使用 16 组原始数值的中位数。两次均逐组核对片段、归属、历史与渲染摘要。</p>
+<p>可在页首切换两轮结果。使用相同的两个应用、同一份脚本与合成账本再完整运行八对。每次各排除一对预跑。合看一列使用 16 组原始数值的中位数。两次均逐组核对片段、归属、历史与渲染摘要。</p>
 </section>
 <section class="card" id="lookup" hidden>
 <h2>从打开到查找首轮　<small>三版独立对照，单位为毫秒</small></h2>
@@ -45,7 +75,7 @@ section,details,.grid>*{min-width:0}.legend span{white-space:nowrap}
 <details class="card" id="repeat" hidden>
 <summary>连续五轮四路输出的峰值与结束后的内存</summary>
 <div class="scroll"><table><thead><tr><th>轮次</th><th>输出峰值（MiB）</th><th>结束 2.5 秒后（MiB）</th><th>输出期间 CPU</th></tr></thead><tbody id="cycles"></tbody></table></div>
-<p>三对新进程，每对不重启地连续回放五轮，每版每组共 6,800 片。各列为三次中位数，按 P1 → P2 排列。输出期间含两种回放及中间的短暂停顿。<span id="recovery"></span>短时观测无法判断长期是否泄漏。</p>
+<p>三对新进程，就绪约 300 毫秒后开始打开和切换，不经过主测的 6.2 秒空闲。每对不重启地连续回放五轮，每版每组共 6,800 片。各列为三次中位数，按 P1 → P2 排列。输出期间含两种回放及中间的短暂停顿。<span id="recovery"></span>短时观测无法判断长期是否泄漏。</p>
 </details>
 <footer>
 <p>主场景按 P1 → P2 排列。变化率为 P2 相对 P1 的变化，负数表示减少。各行独立刻度。冷启动指新进程启动到工作台就绪，未清空系统缓存。两版均先显示最近 8 轮，以末条回复可见且经过两次动画帧回调为首屏。</p>
@@ -73,7 +103,8 @@ const cost=[
 ]
 const fmt=(x,u)=>x.toLocaleString('zh-CN',{minimumFractionDigits:u==='%'?3:2,maximumFractionDigits:u==='%'?3:2})+' '+u
 const versions=['before','after']
-function values(i,k){return versions.map(v=>i?d.trials[i-1][v][k]:d.stats[k][v])}
+let current=d
+function values(i,k){return versions.map(v=>i?current.trials[i-1][v][k]:current.stats[k][v])}
 function delta(a,b){
   const x=100*(b/a-1), flat=Math.abs(x)<.05
   return '<span class="delta '+(flat?'neutral':x<0?'gain':'loss')+'">'+(flat?'0.0':(x<0?'−':'+')+Math.abs(x).toFixed(1))+'%</span>'
@@ -92,18 +123,28 @@ function render(i){
   el('time').innerHTML=time.map(x=>draw(x)).join('')
   el('cost').innerHTML=cost.map(x=>draw(x)).join('')
   const verified=t=>versions.every(v=>t[v].verified.chunks===1360 && t[v].verified.turns===512)
-  const count=d.trials.filter(verified).length
-  const intact=i?verified(d.trials[i-1]):count===d.nPairs
+  const count=current.trials.filter(verified).length
+  const intact=i?verified(current.trials[i-1]):count===d.nPairs
   let score=Number(intact)
   el('gates').innerHTML=gates.map(([k,label,u])=>{
     const [a,b]=values(i,k),limit=d.limits[k],passed=b<=limit
     score+=Number(passed)
-    const count=d.trials.filter(t=>t.after[k]<=limit).length
+    const count=current.trials.filter(t=>t.after[k]<=limit).length
     const verdict=passed?'<span class="gain">达标</span>':'<span class="loss">未达标</span>'
     return row([label,'≤ '+limit+' '+u,fmt(a,u),fmt(b,u),verdict,count+' / '+d.nPairs])
   }).join('')+row(['丢失或串线',0,...versions.map(()=>intact?'未检出':'待核验'),
     intact?'<span class="gain">达标</span>':'待核验',count+' / '+d.nPairs])
-  el('score').textContent=(i?'第 '+i+' 组':'八组中位数')+'　'+score+' / 6 达标'
+  const label=current===d?'首次主测':'同程序复测'
+  el('score').textContent=label+' · '+(i?'第 '+i+' 组':'八组中位数')+'　'+score+' / 6 达标'
+  el('raw-title').textContent='展开'+label+'八组原始对照值'
+  el('raw').innerHTML=current.trials.map(t=>row([t.pair,...['peakFootprintMiB','idleCpuPct','pacedCpuPct','openMs','oldestMs']
+    .map(k=>values(t.pair,k).map(v=>v.toFixed(k.endsWith('Pct')?3:2)).join(' → '))])).join('')
+  for(const table of document.querySelectorAll('table')){
+    const headings=Array.from(table.tHead.rows[0].cells,c=>c.textContent)
+    for(const field of table.tBodies[0].querySelectorAll('td:not([data-label])')){
+      field.dataset.label=headings[field.cellIndex]
+    }
+  }
 }
 for(let i=0;i<=d.nPairs;i++){
   const button=document.createElement('button')
@@ -132,12 +173,19 @@ const segment=k=>versions.map(v=>fmt(d.segments[v][k],'%')).join(' → ')
 el('segments').textContent='持续空闲的前约 6.2 秒为 '+segment('first')+
   '，随后约 30 秒为 '+segment('rest')+'。两版各次状态读取次数为 '+
   versions.map(v=>d.segments[v].reads.join('、')).join(' → ')+'。'
-el('raw').innerHTML=d.trials.map(t=>row([t.pair,...['peakFootprintMiB','idleCpuPct','pacedCpuPct','openMs','oldestMs']
-  .map(k=>values(t.pair,k).map(v=>v.toFixed(k.endsWith('Pct')?3:2)).join(' → '))])).join('')
+el('windows').textContent='把每次状态读取前后各 20 ms 与重叠的采样间隔算在一起。带历史的独立 6.2 秒空闲中，窗口以外的 CPU 时间为 '+
+  versions.map(v=>fmt(d.windows.control[v].outsideMs,'ms')).join(' → ')+
+  '。窗口内也有其他任务，无法由此推断状态读取本身的耗时。'
 el('identities').textContent='P1 基线 '+d.ids.beforeSource.slice(0,12)+'　P2 候选 '+d.ids.afterSource.slice(0,12)
 if(d.confirmation){
+  el('cohort').hidden=false
+  el('cohort').onchange=()=>{
+    current=el('cohort').selectedIndex?d.replica:d
+    render(0)
+  }
   el('confirmation').hidden=false
-  const items=[...gates,['oldestMs','查到首轮','ms'],['historyPeakMiB','回看峰值','MiB'],
+  const items=[...gates,topRows[0],['burstPeakMiB','密集输出峰值','MiB'],['oldestMs','查到首轮','ms'],
+    ['findSumMs','查找 CPU 时间','ms'],['historyPeakMiB','回看峰值','MiB'],
     ['activeMs','操作合计','ms'],['totalCpuMs','主场景 CPU 时间','ms']]
   el('replication').innerHTML=items.map(([k,title,u])=>row([title+' ('+u+')',
     ...[0,1,2].map(i=>versions.map(v=>d.confirmation[k][v][i].toFixed(u==='%'?3:2)).join(' → '))])).join('')

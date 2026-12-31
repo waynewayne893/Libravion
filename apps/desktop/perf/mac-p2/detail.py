@@ -37,8 +37,37 @@ def reduce_phases(raw):
     return {k:round(v,4) for k,v in values.items()}
 
 
-def calculate(folder):
-    root = folder/"captures"
+def idle_windows(folder, captures, count, margin=20):
+    """Time overlap only. An interval may contain unrelated work."""
+    assert captures in ("control-captures", "idle-captures") and margin >= 0
+    result = {}
+    for v in VERSIONS:
+        outside, share = [], []
+        for n in range(1, count+1):
+            raw = json.loads((folder/captures/f"{v}-{n}.json").read_text())["loaded"]
+            ev = {e["stage"]: e for e in raw["events"]}
+            a, b = ev["idleBegin"], ev["idleEnd"]
+            points = raw["samples"][a["idx"]:b["idx"]+1]
+            scale = (b["wallMs"] - a["wallMs"]) / (b["at"] - a["at"])
+            spans = []
+            for begin, elapsed in b["polls"]:
+                start = a["wallMs"] + (begin - a["at"]) * scale
+                spans.append((start - margin, start + elapsed*scale + margin))
+            total = near = 0
+            for (t, p), (u, q) in zip(points, points[1:]):
+                cpu = sum(q[k][0]-p[k][0] for k in ROLES)
+                total += cpu
+                if any(t <= end and u >= start for start, end in spans):
+                    near += cpu
+            outside.append(total - near)
+            share.append(100*near/total)
+        result[v] = dict(outsideMs=median(outside), overlapPct=median(share))
+    return result
+
+
+def calculate(folder, captures="captures"):
+    assert captures in ("captures", "confirm-captures")
+    root = folder/captures
     report = summarize(root, 8)
     rows = []
     for t in report["trials"]:

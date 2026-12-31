@@ -11,7 +11,7 @@ import lookup
 import repeat
 import rich
 from pair import HERE, HARNESS, verify_pair, verify
-from summary import VERSIONS, ROLES, MIB, summarize
+from summary import VERSIONS, ROLES, MIB, reduce_run, summarize
 
 
 def gates(folder, version, n, digests, captures="captures"):
@@ -32,7 +32,25 @@ def gates(folder, version, n, digests, captures="captures"):
                 idleCpuPct=cpu("idle"), pacedCpuPct=cpu("paced")), verified
 
 
-def confirmation(folder, primary):
+def annotate(folder, name, cohort, phases):
+    assert phases["ids"] == cohort["ids"] and len(phases["trials"]) == cohort["nPairs"]
+    assert not (phases["stats"].keys() & cohort["stats"].keys())
+    cohort["stats"].update(phases["stats"])
+    for row, extra in zip(cohort["trials"], phases["trials"]):
+        assert row["pair"] == extra["pair"]
+        for v in VERSIONS:
+            row[v].update(extra[v])
+            exact, verified = gates(folder, v, row["pair"], cohort["ids"]["html"], name)
+            assert all(abs(row[v][k]-x) < .00006 for k, x in exact.items())
+            row[v].update(exact)
+            row[v]["verified"] = verified
+    # Use full precision for borderline observations. Round once for display.
+    for k in cohort["stats"]:
+        for v in VERSIONS:
+            cohort["stats"][k][v] = median(t[v][k] for t in cohort["trials"])
+
+
+def confirmation(folder, primary, *, include_trials=False):
     # The repeat uses the very same signed pair. Validate the warm-up too,
     # but never mix it into either cohort or move the original thresholds.
     name = "confirm-captures"
@@ -47,15 +65,13 @@ def confirmation(folder, primary):
             assert raw["ledgerSHA256"] == primary["ids"]["ledger"]
             ev = {e["stage"]:e for e in raw["loaded"]["events"]}
             assert ev["measured"]["statusReads"] >= 2
-            exact, _ = gates(folder, v, n, primary["ids"]["html"], name)
-            if n:
-                row = second["trials"][n-1][v]
-                assert all(abs(row[k]-x) < .00006 for k,x in exact.items())
-                row.update(exact)
-    return {k:{v:[median(t[v][k] for t in rows) for rows in
-                   (primary["trials"], second["trials"], primary["trials"]+second["trials"])]
-               for v in VERSIONS}
-            for k in second["stats"]}
+            if not n:
+                assert reduce_run(raw)[1] == primary["ids"]["html"]
+    annotate(folder, name, second, detail.calculate(folder, name))
+    cohorts = (primary["trials"], second["trials"], primary["trials"]+second["trials"])
+    stats = {k: {v: [median(t[v][k] for t in rows) for rows in cohorts] for v in VERSIONS}
+             for k in primary["stats"]}
+    return (stats, second) if include_trials else stats
 
 
 def idle_segments(folder, runs):
@@ -85,25 +101,9 @@ def validate(folder, candidate):
     verify_pair(folder, candidate)
     report = read("p2")
     phases = read("phases")
-    assert phases == detail.calculate(folder) and phases["ids"] == report["ids"]
-    assert not (phases["stats"].keys() & report["stats"].keys())
-    report["stats"].update(phases["stats"])
-    for row, extra in zip(report["trials"], phases["trials"]):
-        assert row["pair"] == extra["pair"]
-        for v in VERSIONS:
-            row[v].update(extra[v])
-            # Use full-precision values for the thresholds, including borderline observations.
-            exact, verified = gates(folder, v, row["pair"], report["ids"]["html"])
-            for k, x in exact.items():
-                assert abs(x-row[v][k]) < .00006
-            row[v].update(exact)
-            row[v]["verified"] = verified
+    assert phases == detail.calculate(folder)
+    annotate(folder, "captures", report, phases)
     report["limits"] = verify.LIMIT
-    # Avoid rounding a median to three decimals and then rounding it again
-    # for display. The gate values above retain the raw samples' precision.
-    for k in report["stats"]:
-        for v in VERSIONS:
-            report["stats"][k][v] = median(t[v][k] for t in report["trials"])
     report["early"] = read("early")["stats"]
     for kind, calculate, count in (("idle",idle.summarize,3),
                                    ("control",lambda path,n: idle.summarize(path,n,control=True),3),
@@ -115,6 +115,8 @@ def validate(folder, candidate):
             assert t["source"] == report["ids"][t["version"]+"Source"]
         report[kind] = extra
     report["segments"] = idle_segments(folder, report["idle"]["pairs"])
+    report["windows"] = {k: detail.idle_windows(folder, k+"-captures", report[k]["pairs"])
+                         for k in ("control", "idle")}
     if (folder/"lookup-captures").is_dir() or (folder/"lookup-mac-686.json").exists():
         report["lookup"] = read("lookup")
         assert report["lookup"] == lookup.summarize(folder)
@@ -122,7 +124,7 @@ def validate(folder, candidate):
         report["repeat"] = read("repeat")
         assert report["repeat"] == repeat.summarize(folder, 3)
     if (folder/"confirm-captures").is_dir() or (folder/"confirm-mac-686.json").exists():
-        report["confirmation"] = confirmation(folder, report)
+        report["confirmation"], report["replica"] = confirmation(folder, report, include_trials=True)
     return report
 
 
