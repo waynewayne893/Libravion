@@ -115,6 +115,7 @@ def launch(binary, folder, init):
     index = {x["stage"]:x for x in records}
     error = index.get("fail",{}).get("error","")
     if error in ("Error: visibility changed during run","Error: hidden after frames") or (
+        error == "Error: history layout" and index["fail"].get("hidden") is True) or (
         not error and any(x.get("hidden") for x in records if x["stage"] != "shell")):
         assert "starts" in index and not any(index["starts"]["counts"].values())
         raise VisibilityChanged(records)
@@ -165,26 +166,38 @@ def run(bundle, fixture, out, version, pair):
 
 
 def visible_run(bundle, inputs, output, version, pair):
-    for attempt in range(4):
+    first = len(list(output.glob(f"invalid-{version}-{pair}-*.json")))
+    for attempt in range(first,first+8):
         try:
             return run(bundle, inputs, output, version, pair)
         except VisibilityChanged as interrupted:
             with (output/f"invalid-{version}-{pair}-{attempt}.json").open("x") as f:
                 json.dump(interrupted.args[0],f)
             print("visibility interruption",pair,version,attempt,flush=True)
-            if attempt == 3:
+            if attempt == first+7:
                 raise
             time.sleep(3)
 
 
 if __name__ == "__main__":
     source, output = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-    output.mkdir()
+    resume = sys.argv[4:] == ["--resume"]
+    output.mkdir(exist_ok=resume)
     inputs = ledger()
     # Pair 0 checks both bundles. It is retained but never included in the timed cohorts.
     for n in range(0,int(sys.argv[3])+1):
         for v in (["before","after"] if n%2 else ["after","before"]):
-            visible_run(source/v/"Libravion.app",inputs,output,v,n)
+            bundle = source/v/"Libravion.app"
+            capture = output/f"{v}-{n}.json"
+            if resume and capture.exists():
+                prior = json.loads(capture.read_text())
+                assert prior["version"] == v and prior["pair"] == n
+                assert prior["ledgerSHA256"] == hashlib.sha256(inputs).hexdigest()
+                assert prior["binarySHA256"] == hashlib.sha256((bundle/"Contents/MacOS/Libravion").read_bytes()).hexdigest()
+                assert (bundle/"Contents/Resources/Scenario.js").read_bytes() == Path(__file__).with_name("Scenario.js").read_bytes()
+                print("kept valid capture",v,n,flush=True)
+            else:
+                visible_run(bundle,inputs,output,v,n)
         trials = [json.loads((output/f"{v}-{n}.json").read_text()) for v in ("before","after")]
         for group in ("burstCheck","pacedCheck","historyCheck"):
             digests = [next(e["digest"] for e in t["loaded"]["events"] if e["stage"]==group) for t in trials]
