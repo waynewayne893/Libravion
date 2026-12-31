@@ -4,8 +4,12 @@
 // saves the current space as a template, builds a space from a template,
 // replaces a space with one, and imports or exports a template as text. It
 // never carries a run, a session or an account.
+//
+// Every template is shown as a picture of itself: a small star map of the
+// instances and the relations between them. The proposal of an agent is
+// previewed over the canvas as a ghost while it is read and edited.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { productAgentIds } from '../productAgents.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
 import { roleNames, type Agent, type Role } from '../workflow/contract.ts'
@@ -17,6 +21,7 @@ import {
   type ConstellationProposal,
   type ConstellationTemplate,
 } from './templates.ts'
+import { ConstellationMiniMap } from './ConstellationMiniMap.tsx'
 import { routeKindLabels, type Space } from './model.ts'
 
 export type ConstellationProps = {
@@ -33,6 +38,9 @@ export type ConstellationProps = {
   onSaveProposal: (template: ConstellationTemplate) => void
   // A copy of a template, with its own identity.
   onCopyTemplate: (template: ConstellationTemplate) => void
+  // The proposal that is read right now, or null when there is none. The
+  // canvas draws it as a ghost and never writes it down.
+  onProposalChange?: ((proposal: ConstellationProposal | null) => void) | undefined
 }
 
 // A sample proposal, so the flow can be read without an agent behind it.
@@ -177,7 +185,9 @@ function ProposalEditor({
   )
 }
 
-function TemplateItem({
+// One template as a card: the picture of the shape and the actions that
+// make it a space.
+function TemplateCard({
   template,
   onCreate,
   onReplace,
@@ -195,13 +205,27 @@ function TemplateItem({
   onDelete?: ((id: string) => void) | undefined
 }) {
   return (
-    <li className="uni-tpl-item">
-      <h5>{template.name}</h5>
-      <p>
-        {template.description || '没有说明。'}
-        {' · '}
-        {template.planets.length} 实例 · {template.routes.length} 连线
-      </p>
+    <li className="uni-tpl-card">
+      <ConstellationMiniMap
+        planets={template.planets.map((planet) => ({
+          key: planet.key,
+          agent: planet.agent,
+          x: planet.x,
+          y: planet.y,
+        }))}
+        routes={template.routes.map((route) => ({
+          sourceKey: route.sourceKey,
+          targetKey: route.targetKey,
+          kind: route.kind,
+        }))}
+      />
+      <div className="uni-tpl-card-head">
+        <strong>{template.name}</strong>
+        <small>
+          {template.planets.length} 实例 · {template.routes.length} 连线
+        </small>
+      </div>
+      <p>{template.description || '没有说明。'}</p>
       <div className="uni-tpl-actions">
         <button
           tabIndex={0}
@@ -273,6 +297,7 @@ export function Constellation({
   onExport,
   onSaveProposal,
   onCopyTemplate,
+  onProposalChange,
 }: ConstellationProps) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -285,6 +310,19 @@ export function Constellation({
   // place: editing it writes a new one.
   const [proposalSource, setProposalSource] = useState<string | null>(null)
   const builtins = builtinConstellations()
+  // The callback is held in a reference, so the report of the proposal does
+  // not depend on the identity of the function the parent passes.
+  const reportRef = useRef(onProposalChange)
+  reportRef.current = onProposalChange
+
+  // The proposal that is read right now is shown over the canvas as a
+  // ghost. It leaves the panel the moment it is confirmed or abandoned.
+  useEffect(() => {
+    reportRef.current?.(proposal)
+  }, [proposal])
+
+  // The ghost leaves the canvas with the panel that draws it.
+  useEffect(() => () => reportRef.current?.(null), [])
 
   // A proposal is read before it is used. A broken one is reported and
   // never half applied.
@@ -365,9 +403,9 @@ export function Constellation({
 
       <section className="uni-tpl-group">
         <h4>内置星座</h4>
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        <ul className="uni-tpl-gallery">
           {builtins.map((template) => (
-            <TemplateItem
+            <TemplateCard
               key={template.id}
               template={template}
               onCreate={onCreateFromTemplate}
@@ -383,9 +421,9 @@ export function Constellation({
       {templates.length > 0 && (
         <section className="uni-tpl-group">
           <h4>我的模板</h4>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          <ul className="uni-tpl-gallery">
             {templates.map((template) => (
-              <TemplateItem
+              <TemplateCard
                 key={template.id}
                 template={template}
                 onCreate={onCreateFromTemplate}
@@ -403,7 +441,7 @@ export function Constellation({
       <section className="uni-tpl-group">
         <h4>Agent 方案</h4>
         <p className="uni-cc-muted">
-          这里预留由 Agent 按目标提出方案的接口。方案先被读取，再由你编辑，确认之后才成为模板。
+          这里预留由 Agent 按目标提出方案的接口。方案先被读取，再由你编辑，确认之后才成为模板。读取之后，画布会用虚影预览它的形状。
         </p>
         <textarea
           className="uni-tpl-text"

@@ -13,12 +13,24 @@ export type UniverseEdgeData = {
   route: UniverseRoute
   status: RouteStatus
   label: string
+  // The relation is not part of the selection and steps back.
+  dimmed: boolean
 }
 
-export type UniverseFlowEdge = Edge<UniverseEdgeData>
+export type UniverseFlowEdge = Edge<UniverseEdgeData> & {
+  // The pinned stub of React Flow does not name the handle a relation
+  // leaves from, but the library does and the routing needs it.
+  sourceHandle?: string | null | undefined
+  targetHandle?: string | null | undefined
+}
 
-export function routeEdgeData(route: UniverseRoute, status: RouteStatus, label: string): UniverseEdgeData {
-  return { route, status, label }
+export function routeEdgeData(
+  route: UniverseRoute,
+  status: RouteStatus,
+  label: string,
+  dimmed = false,
+): UniverseEdgeData {
+  return { route, status, label, dimmed }
 }
 
 // The colour of a route follows the state the host reported.
@@ -130,7 +142,11 @@ export function UniverseRouteEdge(props: EdgeProps<UniverseFlowEdge>) {
         id={props.id}
         path={path}
         markerEnd={'url(#uni-arrow-' + kind + '-' + status + ')'}
-        className={'uni-route is-' + kind + ' is-' + status + (props.selected ? ' is-selected' : '')}
+        className={
+          'uni-route is-' + kind + ' is-' + status +
+          (props.selected ? ' is-selected' : '') +
+          (props.data?.dimmed ? ' is-dimmed' : '')
+        }
         interactionWidth={22}
       />
       {label && (

@@ -2,9 +2,10 @@
 //
 // React Flow provides the interaction: dragging, panning, zooming, selecting
 // and connecting. The space stays the only source of truth, so every change
-// on the canvas is written back into the document.
+// on the canvas is written back into the document. The ghost of a proposal
+// is a picture on top of the canvas and never reaches the document.
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import {
   Background,
   Controls,
@@ -21,8 +22,14 @@ import {
 import '@xyflow/react/dist/style.css'
 import { UniversePlanetNode, planetNodeData, type UniverseFlowNode } from './Planet'
 import { UniverseRouteEdge, UniverseRouteMarkers, routeEdgeData, type UniverseFlowEdge } from './Route'
-import { PLANET_SIZE } from './layout'
-import type { PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
+import { GhostPreview } from './GhostPreview'
+import { PLANET_HEIGHT, PLANET_WIDTH } from './layout'
+import { hasSelection, relatedIds, routeAnchors } from './routing'
+import { POD_HEIGHT, POD_WIDTH, type GhostDrawing } from './spatial.ts'
+import { podSessionBound, podSummary } from './podView.ts'
+import type { PlanetDetails } from './adapters/workflow.ts'
+import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
+import type { Planet, PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
 
 const nodeTypes = { universePlanet: UniversePlanetNode }
 const edgeTypes = { universeRoute: UniverseRouteEdge }
@@ -53,6 +60,12 @@ export type SpaceCanvasProps = {
   // A space that is not on screen stops its animations.
   backgrounded: boolean
   focusRequest: { id: string; nonce: number } | null
+  // What the host reported about every instance.
+  details: Record<string, PlanetDetails>
+  // The workflow nodes the host reported, keyed by the instance.
+  workflowNodes: Record<string, WorkflowNodeProjection>
+  // The shape of a proposal, drawn over the canvas as a ghost.
+  ghost: GhostDrawing | null
   onGestureStart: () => void
   onSelectPlanet: (id: string | null) => void
   onSelectRoute: (id: string | null) => void
@@ -75,6 +88,9 @@ function CanvasInner({
   editable,
   backgrounded,
   focusRequest,
+  details,
+  workflowNodes,
+  ghost,
   onGestureStart,
   onSelectPlanet,
   onSelectRoute,
@@ -88,11 +104,36 @@ function CanvasInner({
 }: SpaceCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<UniverseFlowNode>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<UniverseFlowEdge>([])
+  // What the selection keeps lit. The set is a view calculation: it never
+  // reaches the space or the local store.
+  const dimming = hasSelection(selectedPlanetId, selectedRouteId)
+  const related = useMemo(
+    () => relatedIds(space, selectedPlanetId, selectedRouteId),
+    [space, selectedPlanetId, selectedRouteId],
+  )
   const flow = useReactFlow()
   const focusSeen = useRef(0)
   const canvasRef = useRef<HTMLDivElement>(null)
   // The shortcut menu of an instance: it opens where the pointer is.
   const [menu, setMenu] = useState<{ x: number; y: number; planetId: string } | null>(null)
+  // A move the canvas made on its own is not a view the reader chose, so it
+  // is never written back as one.
+  const programmaticMove = useRef(false)
+  const programmaticTimer = useRef<number | null>(null)
+  const fitted = useRef(false)
+
+  // The one line of the card: the last thing that happened to this
+  // instance, or its goal when nothing happened yet. An event of another
+  // instance never lands on this card.
+  const summaryOf = useCallback(
+    (planet: Planet, status: PlanetStatus) =>
+      podSummary({
+        status,
+        goal: planet.goal,
+        events: details[planet.id]?.events ?? [],
+      }),
+    [details],
+  )
 
   // The nodes follow the space. An instance keeps its identity while the
   // space is rebuilt, so a running session stays attached to its instance.
@@ -102,18 +143,26 @@ function CanvasInner({
       return space.planets.map((planet) => {
         const status = statuses[planet.id] ?? 'unlinked'
         const selected = planet.id === selectedPlanetId
+        const dimmed = dimming && !related.has(planet.id)
+        const summary = summaryOf(planet, status)
+        // The session the host observed is the truth: the space may still
+        // remember a binding that the host does not report any more.
+        const bound = podSessionBound(planet, workflowNodes[planet.id])
         const existing = byId.get(planet.id)
         if (existing) {
           const sameData =
             existing.data.planet === planet &&
             existing.data.status === status &&
-            existing.data.editable === editable
+            existing.data.editable === editable &&
+            existing.data.dimmed === dimmed &&
+            existing.data.summary === summary &&
+            existing.data.bound === bound
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
           if (sameData && samePlace && existing.selected === selected) return existing
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status, editable),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound),
             selected,
           }
         }
@@ -121,12 +170,13 @@ function CanvasInner({
           id: planet.id,
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
-          data: planetNodeData(planet, status, editable),
+          style: { width: POD_WIDTH, height: POD_HEIGHT },
+          data: planetNodeData(planet, status, editable, dimmed, summary, bound),
           selected,
         }
       })
     })
-  }, [space.planets, statuses, selectedPlanetId, editable])
+  }, [space.planets, statuses, selectedPlanetId, editable, dimming, related, summaryOf, workflowNodes])
 
   useEffect(() => {
     setEdges((current) => {
@@ -135,14 +185,32 @@ function CanvasInner({
         const status = routeStatuses[route.id] ?? 'planned'
         const label = route.label ?? ''
         const selected = route.id === selectedRouteId
+        const dimmed = dimming && !related.has(route.id)
+        // The relation takes the short way between the two instances: it
+        // leaves through the side that faces the other one, so it never
+        // crosses the card of an instance.
+        const source = space.planets.find(planet => planet.id === route.sourcePlanetId)
+        const target = space.planets.find(planet => planet.id === route.targetPlanetId)
+        const anchors = source && target ? routeAnchors(source, target) : null
+        // Every anchor carries both roles, so the edge names the side it
+        // leaves from and the side it enters through.
+        const sourceHandle = anchors ? anchors.source + '-source' : null
+        const targetHandle = anchors ? anchors.target + '-target' : null
         const existing = byId.get(route.id)
         if (existing) {
-          const sameData = existing.data?.route === route && existing.data?.status === status
-          if (sameData && existing.selected === selected) return existing
+          const sameData =
+            existing.data?.route === route &&
+            existing.data?.status === status &&
+            existing.data?.dimmed === dimmed
+          const sameHandles =
+            existing.sourceHandle === sourceHandle && existing.targetHandle === targetHandle
+          if (sameData && sameHandles && existing.selected === selected) return existing
           return {
             ...existing,
+            sourceHandle,
+            targetHandle,
             selected,
-            data: sameData ? existing.data : routeEdgeData(route, status, label),
+            data: sameData ? existing.data : routeEdgeData(route, status, label, dimmed),
           }
         }
         return {
@@ -150,12 +218,14 @@ function CanvasInner({
           type: 'universeRoute' as const,
           source: route.sourcePlanetId,
           target: route.targetPlanetId,
+          sourceHandle,
+          targetHandle,
           selected,
-          data: routeEdgeData(route, status, label),
+          data: routeEdgeData(route, status, label, dimmed),
         }
       })
     })
-  }, [space.routes, routeStatuses, selectedRouteId])
+  }, [space.routes, routeStatuses, selectedRouteId, dimming, related])
 
   const handleNodesChange = useCallback(
     (changes: NodeChangeset<UniverseFlowNode>) => {
@@ -208,24 +278,73 @@ function CanvasInner({
     })
   }, [])
 
-  // A focus request centres one instance without changing the layout.
+  // The first look at a space is framed by the canvas itself: the reader
+  // never has to hunt for the instances in a corner of the board. A view
+  // the reader chose is never overwritten.
+  useEffect(() => {
+    if (fitted.current) return
+    if (nodes.length === 0) return
+    const viewport = space.viewport
+    const untouched = viewport.x === 0 && viewport.y === 0 && viewport.zoom === 1
+    if (!untouched) {
+      fitted.current = true
+      return
+    }
+    fitted.current = true
+    programmaticMove.current = true
+    if (programmaticTimer.current !== null) window.clearTimeout(programmaticTimer.current)
+    programmaticTimer.current = window.setTimeout(() => {
+      programmaticMove.current = false
+    }, 800)
+    const frame = window.requestAnimationFrame(() => {
+      void flow.fitView({
+        padding: 0.18,
+        maxZoom: 1.05,
+        duration: reducedMotion ? 0 : 320,
+      })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [nodes.length, flow, reducedMotion, space.viewport])
+
+  // A focus request centres one instance without changing the layout. The
+  // instance may not be on the canvas yet, so the request waits for it.
   useEffect(() => {
     if (!focusRequest || focusRequest.nonce === focusSeen.current) return
-    focusSeen.current = focusRequest.nonce
     const node = flow.getNode(focusRequest.id)
     if (!node) return
-    void flow.setCenter(node.position.x + PLANET_SIZE / 2, node.position.y + PLANET_SIZE / 2, {
-      zoom: 1,
-      duration: reducedMotion ? 0 : 320,
-    })
-  }, [focusRequest, flow, reducedMotion])
+    focusSeen.current = focusRequest.nonce
+    void flow.setCenter(
+      node.position.x + PLANET_WIDTH / 2,
+      node.position.y + PLANET_HEIGHT / 2,
+      { zoom: 1, duration: reducedMotion ? 0 : 320 },
+    )
+  }, [focusRequest, flow, reducedMotion, nodes])
+
+  // A move the canvas made on its own is not a view the reader chose.
+  const handleMoveEnd = useCallback(
+    (_event: unknown, viewport: Viewport) => {
+      if (programmaticMove.current) {
+        programmaticMove.current = false
+        if (programmaticTimer.current !== null) {
+          window.clearTimeout(programmaticTimer.current)
+          programmaticTimer.current = null
+        }
+        return
+      }
+      onViewportChange(viewport)
+    },
+    [onViewportChange],
+  )
 
   return (
     <div
       className={
         'uni-canvas' +
         (reducedMotion ? ' is-reduced-motion' : '') +
-        (backgrounded ? ' is-background' : '')
+        (backgrounded ? ' is-background' : '') +
+        // The ghost of a proposal stands over the space: the real pods
+        // step back so the shape of the plan can be read.
+        (ghost ? ' is-ghosting' : '')
       }
       ref={canvasRef}
       role="region"
@@ -250,7 +369,8 @@ function CanvasInner({
           onSelectRoute(null)
         }}
         onNodeDragStart={onGestureStart}
-        onMoveEnd={(_, viewport) => onViewportChange(viewport)}
+        onNodeDragStop={(_, node) => onSelectPlanet(node.id)}
+        onMoveEnd={handleMoveEnd}
         defaultViewport={space.viewport}
         minZoom={0.25}
         maxZoom={2.2}
@@ -263,9 +383,10 @@ function CanvasInner({
         nodeDragThreshold={2}
         proOptions={{ hideAttribution: true }}
       >
-        <Background gap={28} size={1} color="var(--lr-border-subtle)" />
+        <Background gap={32} size={1} color="var(--uni-dot)" />
         <Controls showInteractive={false} />
       </ReactFlow>
+      {ghost && <GhostPreview drawing={ghost} />}
       {menu && (
         <div className="uni-context" role="menu" style={{ left: menu.x, top: menu.y }}>
           <button

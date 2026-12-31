@@ -1,9 +1,12 @@
-// The list of spaces.
+// The switch between spaces.
 //
 // The manager owns the lifecycle of a space: create, activate, rename, copy,
 // archive and remove. The layout of a space is stored with the space, so
 // switching back restores the arrangement. An archived space is kept, but it
 // steps out of the way until it is asked for.
+//
+// The list of spaces opens under the name of the current one, so the top bar
+// stays a single line.
 
 import { useState, type RefObject } from 'react'
 import type { UniverseRuntime } from './store.ts'
@@ -12,9 +15,16 @@ import type { Space, SpaceId } from './model.ts'
 export type SpaceManagerProps = {
   runtime: UniverseRuntime
   projectId: number | null
+  // The project the space belongs to. It is a hint of the switcher, not a
+  // title of its own.
+  projectName?: string | null | undefined
   // The search field. The parent keeps the reference, so the keyboard can
   // send the focus here.
   searchRef?: RefObject<HTMLInputElement | null> | undefined
+  // The list of spaces opens under the current one.
+  open: boolean
+  onToggle: () => void
+  onClose: () => void
   onActivate: (id: SpaceId) => void
   onCreate: (name: string) => void
   onRename: (id: SpaceId, name: string) => void
@@ -119,7 +129,11 @@ function SpaceItem({
 
 export function SpaceManager({
   runtime,
+  projectName,
   searchRef,
+  open,
+  onToggle,
+  onClose,
   onActivate,
   onCreate,
   onRename,
@@ -138,6 +152,7 @@ export function SpaceManager({
   const live = spaces.filter((space) => !space.archived && matches(space))
   const archived = spaces.filter((space) => space.archived && matches(space))
   const hidden = spaces.length - live.length - archived.length
+  const current = spaces.find((space) => space.id === runtime.document.activeSpaceId)
 
   const startEdit = (id: SpaceId | null) => {
     if (id === null) {
@@ -172,42 +187,73 @@ export function SpaceManager({
   )
 
   return (
-    <nav className="universe-spaces" aria-label="协作空间">
-      <input
-        ref={searchRef}
-        className="uni-space-search"
-        type="search"
-        aria-label="搜索空间"
-        placeholder="搜索空间"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      {live.map(renderSpace)}
-      {hidden > 0 && (
-        <p className="uni-cc-muted">
-          {hidden} 个空间不匹配「{query.trim()}」。
-        </p>
-      )}
-      {archived.length > 0 && (
-        <button
-          tabIndex={0}
-          type="button"
-          className="uni-button"
-          aria-expanded={showArchived}
-          onClick={() => setShowArchived((value) => !value)}
-        >
-          归档 {archived.length}
-        </button>
-      )}
-      {showArchived && archived.map(renderSpace)}
+    <div className="uni-space-switcher">
       <button
         tabIndex={0}
         type="button"
-        className="uni-button is-primary"
-        onClick={() => onCreate('新建空间')}
+        className="uni-space-trigger"
+        aria-expanded={open}
+        aria-haspopup="true"
+        title={projectName ? '项目：' + projectName : undefined}
+        onClick={onToggle}
       >
-        新建空间
+        <span className="uni-space-row">
+          <span className="uni-space-current">{current?.name ?? '选择空间'}</span>
+          <span className="uni-space-caret" aria-hidden="true">
+            ▾
+          </span>
+        </span>
+        <small>
+          {current
+            ? current.planets.length + ' 实例 · ' + current.routes.length + ' 连线'
+            : '没有空间'}
+        </small>
       </button>
-    </nav>
+      {open && (
+        <div className="uni-space-pop">
+          <input
+            ref={searchRef}
+            className="uni-space-search"
+            type="search"
+            aria-label="搜索空间"
+            placeholder="搜索空间（/）"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                onClose()
+              }
+            }}
+          />
+          {live.map(renderSpace)}
+          {hidden > 0 && (
+            <p className="uni-cc-muted">
+              {hidden} 个空间不匹配「{query.trim()}」。
+            </p>
+          )}
+          {archived.length > 0 && (
+            <button
+              tabIndex={0}
+              type="button"
+              className="uni-button"
+              aria-expanded={showArchived}
+              onClick={() => setShowArchived((value) => !value)}
+            >
+              归档 {archived.length}
+            </button>
+          )}
+          {showArchived && archived.map(renderSpace)}
+          <button
+            tabIndex={0}
+            type="button"
+            className="uni-button is-primary"
+            onClick={() => onCreate('新建空间')}
+          >
+            新建空间
+          </button>
+        </div>
+      )}
+    </div>
   )
 }

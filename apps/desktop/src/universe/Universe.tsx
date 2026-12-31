@@ -9,12 +9,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { productAgentIds } from '../productAgents.ts'
 import type { Agent } from '../workflow/contract.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
+import { AgentLogo } from '../AgentLogo'
 import { SpaceCanvas } from './SpaceCanvas'
 import { SpaceManager } from './SpaceManager'
 import { Inspector } from './Inspector'
 import { CommandCenter } from './CommandCenter'
 import { Constellation } from './Constellation'
+import { PodActionsProvider, type PodActions } from './podActions.tsx'
 import { autoLayout } from './layout.ts'
+import { ghostDrawing, handoffPlacement, type GhostDrawing } from './spatial.ts'
+import { attentionSummary, attentionTargets } from './podView.ts'
 import { activeSpace, createUniverseStore, type UniverseStore } from './store.ts'
 import {
   planetStatusLabels,
@@ -39,6 +43,7 @@ import {
   parseConstellation,
   saveConstellations,
   serializeConstellation,
+  type ConstellationProposal,
   type ConstellationTemplate,
 } from './templates.ts'
 import './universe.css'
@@ -70,14 +75,16 @@ export type UniverseViewProps = {
 
 // Every kind of relation the space can draw. The toolbar shows a short
 // label, the inspector and the templates use the full wording of the model.
-const CONNECT_KINDS: { kind: RouteKind; label: string }[] = [
-  { kind: 'dependency', label: '依赖' },
-  { kind: 'delegation', label: '委派' },
-  { kind: 'handoff', label: '交接' },
-  { kind: 'delivery', label: '传递' },
-  { kind: 'parallel', label: '并行' },
-  { kind: 'branch', label: '分支' },
-  { kind: 'gate', label: '待确认' },
+const PANEL_TITLES = { inspector: '详情', command: '指挥中心', constellation: '星座' } as const
+
+const CONNECT_KINDS: { kind: RouteKind; label: string; hint: string }[] = [
+  { kind: 'dependency', label: '依赖', hint: '实心三角箭头 · 上游完成才轮到下游' },
+  { kind: 'delegation', label: '委派', hint: '双折线箭头 · 工作交给另一个实例' },
+  { kind: 'handoff', label: '交接', hint: '单折线箭头 · 把上下文交出去' },
+  { kind: 'delivery', label: '传递', hint: '实心菱形 · 把成果传过去' },
+  { kind: 'parallel', label: '并行', hint: '空心方框 · 两边同时进行' },
+  { kind: 'branch', label: '分支', hint: '空心圆 · 按条件继续' },
+  { kind: 'gate', label: '待确认', hint: '实心方块 · 等一个人来确认' },
 ]
 
 export function UniverseView({
@@ -122,6 +129,13 @@ export function UniverseView({
   const [flows, setFlows] = useState<WorkflowSummary[]>([])
   const [templates, setTemplates] = useState<ConstellationTemplate[]>([])
   const [panel, setPanel] = useState<'inspector' | 'command' | 'constellation'>('inspector')
+  // The right side of the canvas is a drawer. It opens for what is selected
+  // and for what the reader asked for, and it closes again when the
+  // selection goes, so the canvas keeps its full width.
+  const [drawerPinned, setDrawerPinned] = useState(false)
+  // The list of spaces and the two menus of the floating island.
+  const [spaceMenuOpen, setSpaceMenuOpen] = useState(false)
+  const [dockMenu, setDockMenu] = useState<'agents' | 'kinds' | null>(null)
   // The edit view arranges the space, the run view observes it. Both show
   // the same instances; only the editing handles differ.
   const [viewMode, setViewMode] = useState<'edit' | 'run'>('edit')
@@ -132,12 +146,23 @@ export function UniverseView({
   const [focusRequest, setFocusRequest] = useState<{ id: string; nonce: number } | null>(null)
   const [notice, setNotice] = useState('')
   const [nonce, setNonce] = useState(0)
+  // The shape of a proposal, drawn over the canvas as a ghost. It is never
+  // written into the space and never reaches the disk.
+  const [ghost, setGhost] = useState<GhostDrawing | null>(null)
 
   const reader = adapter
   const projection = observation && observation.space === space && observation.refresh === nonce
     ? observation.value : emptyProjection
   const { planets: statuses, routes: routeStatuses, mode, note, nodes = {}, choices = [],
     details = {}, controls = [], context = null } = projection
+
+  // The instances that wait for a human, or that failed. They are the ones
+  // the canvas points at, in both views.
+  const attention = useMemo(
+    () => attentionTargets(space?.planets ?? [], statuses),
+    [space?.planets, statuses],
+  )
+  const attentionLine = useMemo(() => attentionSummary(attention), [attention])
 
   // The templates of the local store. They are shapes, never a run.
   useEffect(() => {
@@ -229,8 +254,50 @@ export function UniverseView({
     [store, report],
   )
 
-  const onSelectPlanet = useCallback((id: string | null) => dispatch({ type: 'select/planet', id }), [dispatch])
-  const onSelectRoute = useCallback((id: string | null) => dispatch({ type: 'select/route', id }), [dispatch])
+  const onSelectPlanet = useCallback(
+    (id: string | null) => {
+      dispatch({ type: 'select/planet', id })
+      if (id) {
+        setPanel('inspector')
+        setDrawerPinned(true)
+      }
+    },
+    [dispatch],
+  )
+  const onSelectRoute = useCallback(
+    (id: string | null) => {
+      dispatch({ type: 'select/route', id })
+      if (id) {
+        setPanel('inspector')
+        setDrawerPinned(true)
+      }
+    },
+    [dispatch],
+  )
+
+  // Closing the drawer puts the canvas back to its full width and drops the
+  // selection that kept it open.
+  const closeDrawer = useCallback(() => {
+    setDrawerPinned(false)
+    dispatch({ type: 'select/planet', id: null })
+    dispatch({ type: 'select/route', id: null })
+  }, [dispatch])
+
+  // The drawer is open for what is selected, or because the reader asked for
+  // it. The run view always shows the command center.
+  const drawerOpen =
+    viewMode === 'run' ||
+    drawerPinned ||
+    Boolean(runtime.selectedPlanetId || runtime.selectedRouteId)
+
+  // The view switch. The run view brings the command center with it.
+  const switchView = useCallback((next: 'edit' | 'run') => {
+    setViewMode(next)
+    if (next === 'run') {
+      setPanel('command')
+      setDrawerPinned(true)
+    }
+  }, [])
 
   const onMovePlanet = useCallback(
     (id: string, x: number, y: number, transient: boolean) => {
@@ -418,6 +485,92 @@ export function UniverseView({
     [dispatch],
   )
 
+  // The next instance that waits for a human. The run view is a reading,
+  // and this is the shortest way into the part that needs a decision.
+  const focusNextAttention = useCallback(() => {
+    const order: PlanetStatus[] = ['awaiting', 'failed', 'unknown', 'running']
+    for (const status of order) {
+      const planet = (space?.planets ?? []).find(
+        (item) => (statuses[item.id] ?? 'unknown') === status,
+      )
+      if (planet) {
+        focusPlanet(planet.id)
+        return
+      }
+    }
+    report('这个空间里没有需要处理的实例。')
+  }, [space, statuses, focusPlanet, report])
+
+  // The handover: the next instance of the chain stands beside the one that
+  // hands the work over, and the two are joined by a handover line. Both
+  // facts go into the space through the actions it already owns.
+  const handoff = useCallback(
+    (planetId: string, agent: Agent) => {
+      const current = activeSpace(store.getState())
+      if (!current) return
+      const source = current.planets.find((planet) => planet.id === planetId)
+      if (!source) return
+      const spot = handoffPlacement(current.planets, planetId)
+      dispatch({
+        type: 'planet/add',
+        agent,
+        name: AGENT_DISPLAY_NAMES[agent],
+        role: null,
+        x: spot.x,
+        y: spot.y,
+        goal: '接续「' + source.name + '」的上下文。',
+      })
+      const created = store.getState().selectedPlanetId
+      if (!created) return
+      const linked = dispatch({
+        type: 'route/add',
+        source: planetId,
+        target: created,
+        kind: 'handoff',
+        label: '上下文交接',
+      })
+      if (linked.error) {
+        dispatch({ type: 'planet/remove', id: created })
+        return
+      }
+      dispatch({ type: 'select/planet', id: created })
+      setFocusRequest((current) => ({ id: created, nonce: (current?.nonce ?? 0) + 1 }))
+    },
+    [dispatch, store],
+  )
+
+  // The actions a pod offers on the canvas: the session the host owns and
+  // the handover the space owns.
+  const podActions = useMemo<PodActions>(
+    () => ({
+      session: (planetId: string) => {
+        const node = nodes[planetId]
+        if (!node || !node.sessionId) return null
+        return { id: node.sessionId, open: sessionAction?.(node) }
+      },
+      handoff,
+    }),
+    [nodes, sessionAction, handoff],
+  )
+
+  // The proposal that is read in the constellation panel is previewed over
+  // the canvas. It leaves the canvas the moment the panel is left.
+  const onProposalChange = useCallback((proposal: ConstellationProposal | null) => {
+    setGhost(proposal ? ghostDrawing(proposal) : null)
+  }, [])
+
+  // The pill of attention brings the reader to the instance that needs a
+  // decision and opens its cockpit, in the run view as well.
+  const focusAttention = useCallback(
+    (planetId: string) => {
+      dispatch({ type: 'select/planet', id: planetId })
+      setPanel('inspector')
+      setDrawerPinned(true)
+      setFocusRequest((current) => ({ id: planetId, nonce: (current?.nonce ?? 0) + 1 }))
+    },
+    [dispatch],
+  )
+
   // A space that leaves the screen stops its animations: the cost of the
   // view follows the view.
   useEffect(() => {
@@ -448,13 +601,18 @@ export function UniverseView({
         return
       }
       if (event.key === 'Escape') {
-        dispatch({ type: 'select/planet', id: null })
-        dispatch({ type: 'select/route', id: null })
+        // Escape drops the selection, so the drawer can close again.
+        closeDrawer()
+        setSpaceMenuOpen(false)
+        setDockMenu(null)
         return
       }
       if (event.key === '/') {
         event.preventDefault()
-        searchRef.current?.focus()
+        // The search field lives in the list of spaces, so the list opens
+        // before the focus can land in it.
+        setSpaceMenuOpen(true)
+        requestAnimationFrame(() => searchRef.current?.focus())
         return
       }
       if (event.key === 'f' || event.key === 'F') {
@@ -481,6 +639,7 @@ export function UniverseView({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
     dispatch,
+    closeDrawer,
     focusSelected,
     runtime.selectedPlanetId,
     runtime.selectedRouteId,
@@ -545,81 +704,46 @@ export function UniverseView({
         <SpaceManager
           runtime={runtime}
           projectId={projectId}
+          projectName={projectName}
           searchRef={searchRef}
-          onActivate={(id) => dispatch({ type: 'space/activate', id })}
-          onCreate={(name) => dispatch({ type: 'space/create', name, projectId })}
+          open={spaceMenuOpen}
+          onToggle={() => setSpaceMenuOpen((value) => !value)}
+          onClose={() => setSpaceMenuOpen(false)}
+          onActivate={(id) => {
+            setSpaceMenuOpen(false)
+            dispatch({ type: 'space/activate', id })
+          }}
+          onCreate={(name) => {
+            setSpaceMenuOpen(false)
+            dispatch({ type: 'space/create', name, projectId })
+          }}
           onRename={(id, name) => dispatch({ type: 'space/rename', id, name })}
           onCopy={(id) => dispatch({ type: 'space/copy', id })}
           onArchive={(id, archived) => dispatch({ type: 'space/archive', id, archived })}
           onRemove={(id) => dispatch({ type: 'space/remove', id })}
         />
-        <div className="universe-tools">
-          <button
-            tabIndex={0}
-            type="button"
-            className="uni-button is-toggle"
-            aria-pressed={viewMode === 'run'}
-            onClick={() => {
-              const next = viewMode === 'edit' ? 'run' : 'edit'
-              setViewMode(next)
-              if (next === 'run') setPanel('command')
-            }}
-          >
-            {viewMode === 'edit' ? '运行视图' : '编辑视图'}
-          </button>
-          {viewMode === 'edit' && (
-            <>
-              {productAgentIds.map((agent) => (
-                <button
-                  key={agent}
-                  tabIndex={0}
-                  type="button"
-                  className="uni-button"
-                  onClick={() => addInstance(agent)}
-                  title={'添加 ' + AGENT_DISPLAY_NAMES[agent] + ' 实例'}
-                >
-                  {AGENT_DISPLAY_NAMES[agent]}
-                </button>
-              ))}
-              <span className="universe-sep" />
-              <span className="universe-label">连线</span>
-              {CONNECT_KINDS.map((item) => (
-                <button
-                  key={item.kind}
-                  tabIndex={0}
-                  type="button"
-                  className="uni-button is-toggle"
-                  aria-pressed={connectKind === item.kind}
-                  onClick={() => setConnectKind(item.kind)}
-                >
-                  {item.label}
-                </button>
-              ))}
-              <span className="universe-sep" />
-              <button tabIndex={0} type="button" className="uni-button" onClick={layout}>
-                自动布局
-              </button>
-              <button
-                tabIndex={0}
-                type="button"
-                className="uni-button"
-                onClick={() => dispatch({ type: 'undo' })}
-                disabled={runtime.past.length === 0}
-              >
-                撤销
-              </button>
-              <button
-                tabIndex={0}
-                type="button"
-                className="uni-button"
-                onClick={() => dispatch({ type: 'redo' })}
-                disabled={runtime.future.length === 0}
-              >
-                重做
-              </button>
-            </>
-          )}
-          <span className="universe-sep" />
+        <div className="universe-bar-center">
+          <div className="uni-segmented" role="group" aria-label="视图">
+            <button
+              tabIndex={0}
+              type="button"
+              aria-pressed={viewMode === 'edit'}
+              onClick={() => switchView('edit')}
+            >
+              编辑视图
+            </button>
+            <button
+              tabIndex={0}
+              type="button"
+              aria-pressed={viewMode === 'run'}
+              onClick={() => switchView('run')}
+            >
+              运行视图
+            </button>
+          </div>
+          {viewMode === 'run' && <span className="uni-status-capsule">{runSummary}</span>}
+        </div>
+        <div className="universe-bar-right">
           <button
             tabIndex={0}
             type="button"
@@ -628,9 +752,6 @@ export function UniverseView({
             title="重新读取宿主状态"
           >
             刷新状态
-          </button>
-          <button tabIndex={0} type="button" className="uni-button" onClick={focusSelected} disabled={!runtime.selectedPlanetId}>
-            聚焦
           </button>
           {storage && !providedStore && (
             <span className="universe-save" data-state={saveState}>
@@ -648,8 +769,11 @@ export function UniverseView({
             tabIndex={0}
             type="button"
             className="uni-button is-toggle"
-            aria-pressed={panel === 'inspector'}
-            onClick={() => setPanel('inspector')}
+            aria-pressed={drawerOpen && panel === 'inspector'}
+            onClick={() => {
+              setPanel('inspector')
+              setDrawerPinned(true)
+            }}
           >
             详情
           </button>
@@ -657,8 +781,11 @@ export function UniverseView({
             tabIndex={0}
             type="button"
             className="uni-button is-toggle"
-            aria-pressed={panel === 'command'}
-            onClick={() => setPanel('command')}
+            aria-pressed={drawerOpen && panel === 'command'}
+            onClick={() => {
+              setPanel('command')
+              setDrawerPinned(true)
+            }}
           >
             指挥中心
           </button>
@@ -666,24 +793,22 @@ export function UniverseView({
             tabIndex={0}
             type="button"
             className="uni-button is-toggle"
-            aria-pressed={panel === 'constellation'}
-            onClick={() => setPanel('constellation')}
+            aria-pressed={drawerOpen && panel === 'constellation'}
+            onClick={() => {
+              setPanel('constellation')
+              setDrawerPinned(true)
+            }}
           >
             星座
           </button>
         </div>
       </header>
-      {viewMode === 'run' && (
-        <p className="universe-runbar" role="status">
-          {runSummary}
-        </p>
-      )}
       {notice && (
         <p className="universe-notice" role="status">
           {notice}
         </p>
       )}
-      {note && (
+      {note && mode !== 'fixture' && (
         <p className="universe-note" role="note">
           {note}
         </p>
@@ -701,6 +826,25 @@ export function UniverseView({
         </p>
       )}
       <div className="universe-main">
+        <div className="universe-stage">
+        {attention.length > 0 && attentionLine.text && (
+          <button
+            tabIndex={0}
+            type="button"
+            className="uni-attention"
+            data-tone={attentionLine.tone}
+            onClick={() => focusAttention(attention[0]!.planetId)}
+          >
+            <span className="uni-attention-dot" aria-hidden="true" />
+            {attentionLine.text}
+          </button>
+        )}
+        {note && mode === 'fixture' && (
+          <span className="uni-demo-chip" title={note}>
+            样例数据
+          </span>
+        )}
+        <PodActionsProvider value={podActions}>
         <SpaceCanvas
           key={space.id}
           space={space}
@@ -723,7 +867,148 @@ export function UniverseView({
           onCopyPlanet={onCopyPlanet}
           onFocusPlanet={focusPlanet}
           onViewportChange={onViewportChange}
+          details={details}
+          workflowNodes={nodes}
+          ghost={ghost}
         />
+        </PodActionsProvider>
+        {/* The floating island under the canvas. In the edit view it holds
+            the canvas actions; in the run view it becomes the control of
+            the space. */}
+        <div className="uni-dock" role="toolbar" aria-label={viewMode === 'run' ? '运行控制' : '画布操作'}>
+          {viewMode === 'edit' ? (
+            <>
+              <div className="uni-dock-menu">
+                <button
+                  tabIndex={0}
+                  type="button"
+                  className="uni-button is-primary"
+                  aria-expanded={dockMenu === 'agents'}
+                  onClick={() => setDockMenu(dockMenu === 'agents' ? null : 'agents')}
+                >
+                  + 添加星球
+                </button>
+                {dockMenu === 'agents' && (
+                  <div className="uni-dock-pop" role="menu">
+                    {productAgentIds.map((agent) => (
+                      <button
+                        key={agent}
+                        tabIndex={0}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setDockMenu(null)
+                          addInstance(agent)
+                        }}
+                      >
+                        <AgentLogo id={agent} />
+                        {AGENT_DISPLAY_NAMES[agent]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="uni-dock-menu">
+                <button
+                  tabIndex={0}
+                  type="button"
+                  className="uni-button"
+                  aria-expanded={dockMenu === 'kinds'}
+                  onClick={() => setDockMenu(dockMenu === 'kinds' ? null : 'kinds')}
+                >
+                  连线类型 · {CONNECT_KINDS.find((item) => item.kind === connectKind)?.label ?? '交接'}
+                </button>
+                {dockMenu === 'kinds' && (
+                  <div className="uni-dock-pop is-wide" role="menu">
+                    {CONNECT_KINDS.map((item) => (
+                      <button
+                        key={item.kind}
+                        tabIndex={0}
+                        type="button"
+                        role="menuitem"
+                        aria-pressed={connectKind === item.kind}
+                        onClick={() => {
+                          setDockMenu(null)
+                          setConnectKind(item.kind)
+                        }}
+                      >
+                        <strong>{item.label}</strong>
+                        <small>{item.hint}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <span className="universe-sep" />
+              <button tabIndex={0} type="button" className="uni-button" onClick={layout}>
+                自动布局
+              </button>
+              <button
+                tabIndex={0}
+                type="button"
+                className="uni-button"
+                onClick={() => dispatch({ type: 'undo' })}
+                disabled={runtime.past.length === 0}
+              >
+                撤销
+              </button>
+              <button
+                tabIndex={0}
+                type="button"
+                className="uni-button"
+                onClick={() => dispatch({ type: 'redo' })}
+                disabled={runtime.future.length === 0}
+              >
+                重做
+              </button>
+              <button
+                tabIndex={0}
+                type="button"
+                className="uni-button"
+                onClick={focusSelected}
+                disabled={!runtime.selectedPlanetId}
+              >
+                聚焦
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                tabIndex={0}
+                type="button"
+                className="uni-button"
+                onClick={() => report('运行控制由工作流引擎负责，这里只能刷新状态。')}
+              >
+                运行控制
+              </button>
+              <button
+                tabIndex={0}
+                type="button"
+                className="uni-button"
+                onClick={focusNextAttention}
+              >
+                定位下一个需处理节点
+              </button>
+            </>
+          )}
+        </div>
+        </div>
+        {/* The right side is a drawer. It opens for what is selected and
+            closes again when the selection goes. */}
+        {drawerOpen && (
+        <aside className="universe-drawer" aria-label="空间侧栏">
+          <div className="universe-drawer-head">
+            <span>{PANEL_TITLES[panel]}</span>
+            <button
+              tabIndex={0}
+              type="button"
+              className="uni-button"
+              aria-label="收起侧栏"
+              onClick={closeDrawer}
+            >
+              收起
+            </button>
+          </div>
         {panel === 'constellation' ? (
           <Constellation
             space={space}
@@ -736,6 +1021,7 @@ export function UniverseView({
             onExport={exportTemplate}
             onSaveProposal={saveProposal}
             onCopyTemplate={copyTemplate}
+            onProposalChange={onProposalChange}
           />
         ) : panel === 'command' ? (
           <CommandCenter
@@ -778,11 +1064,9 @@ export function UniverseView({
             onRemoveRoute={(id) => dispatch({ type: 'route/remove', id })}
           />
         )}
+        </aside>
+        )}
       </div>
-      <footer className="universe-foot">
-        <span>{projectName ?? '未绑定项目'}</span>
-        <span>实例 {space.planets.length} · 连线 {space.routes.length}</span>
-      </footer>
     </div>
   )
 }

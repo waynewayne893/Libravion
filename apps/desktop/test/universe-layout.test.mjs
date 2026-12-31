@@ -1,7 +1,13 @@
 // The optional automatic layout and the state projection of the adapters.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { autoLayout, spaceBounds, PLANET_SIZE } from '../src/universe/layout.ts'
+import {
+  autoLayout,
+  spaceBounds,
+  PLANET_SIZE,
+  PLANET_WIDTH,
+  PLANET_HEIGHT,
+} from '../src/universe/layout.ts'
 import { createSpace, createPlanet, createRoute } from '../src/universe/model.ts'
 import {
   planetStatusFromNodeState,
@@ -49,8 +55,11 @@ test('a space without dependencies is arranged around the centre', () => {
 
 test('the bounds of a space cover every instance', () => {
   const bounds = spaceBounds(space(2))
-  assert.ok(bounds.width >= PLANET_SIZE)
-  assert.ok(bounds.height >= PLANET_SIZE)
+  assert.ok(bounds.width >= PLANET_WIDTH, 'the bounds cover the width of a card')
+  assert.ok(bounds.height >= PLANET_HEIGHT, 'the bounds cover the height of a card')
+  // The card is wider than it is high, and the single number is its width.
+  assert.equal(PLANET_SIZE, PLANET_WIDTH)
+  assert.ok(PLANET_HEIGHT < PLANET_WIDTH)
   const empty = spaceBounds(space(0))
   assert.equal(empty.width, 800)
 })
