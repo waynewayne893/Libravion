@@ -51,7 +51,7 @@ def prepare(source, dest, script_text):
 
 
 def capture(folder, count, key, script, resume=False):
-    assert key in ("idle","rich","history","control") and count > 0
+    assert key in ("idle","rich","history","control","repeat") and count > 0
     output = folder/(key+"-captures")
     output.mkdir(exist_ok=resume)
     ledger = run.ledger()

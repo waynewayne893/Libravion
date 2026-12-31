@@ -10,7 +10,8 @@ if not __debug__:
 
 HERE = Path(__file__).resolve().parent
 HARNESS = HERE.parent / "mac-p1"
-sys.path.insert(0, str(HARNESS))
+# Keep this directory ahead of the P1 helpers. Both have a report.py.
+sys.path.insert(1, str(HARNESS))
 import build
 import verify
 

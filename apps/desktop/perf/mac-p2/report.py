@@ -8,13 +8,14 @@ import detail
 import history
 import idle
 import lookup
+import repeat
 import rich
 from pair import HERE, HARNESS, verify_pair, verify
-from summary import VERSIONS, ROLES, MIB
+from summary import VERSIONS, ROLES, MIB, summarize
 
 
-def gates(folder, version, n, digests):
-    raw = json.loads((folder/"captures"/f"{version}-{n}.json").read_text())["loaded"]
+def gates(folder, version, n, digests, captures="captures"):
+    raw = json.loads((folder/captures/f"{version}-{n}.json").read_text())["loaded"]
     ev = {e["stage"]:e for e in raw["events"]}
     def cpu(key):
         (a, s), (b, t) = [raw["samples"][ev[key+x]["idx"]] for x in ("Begin","End")]
@@ -29,6 +30,32 @@ def gates(folder, version, n, digests):
                 switchMs=median(t["frameMs"] for t in ev["switchEnd"]["turns"]),
                 peakFootprintMiB=max(sum(p[r][2] for r in ROLES)/MIB for _,p in span),
                 idleCpuPct=cpu("idle"), pacedCpuPct=cpu("paced")), verified
+
+
+def confirmation(folder, primary):
+    # The repeat uses the very same signed pair. Validate the warm-up too,
+    # but never mix it into either cohort or move the original thresholds.
+    name = "confirm-captures"
+    second = json.loads((folder/"confirm-mac-686.json").read_text())
+    assert second == summarize(folder/name, 8) and second["ids"] == primary["ids"]
+    for v in VERSIONS:
+        for n in range(9):
+            raw = json.loads((folder/name/f"{v}-{n}.json").read_text())
+            assert raw["pair"] == n and raw["version"] == v
+            assert raw["binarySHA256"] == primary["ids"][v+"Exe"]
+            assert raw["build"] == primary["ids"][v+"Source"]
+            assert raw["ledgerSHA256"] == primary["ids"]["ledger"]
+            ev = {e["stage"]:e for e in raw["loaded"]["events"]}
+            assert ev["measured"]["statusReads"] >= 2
+            exact, _ = gates(folder, v, n, primary["ids"]["html"], name)
+            if n:
+                row = second["trials"][n-1][v]
+                assert all(abs(row[k]-x) < .00006 for k,x in exact.items())
+                row.update(exact)
+    return {k:{v:[median(t[v][k] for t in rows) for rows in
+                   (primary["trials"], second["trials"], primary["trials"]+second["trials"])]
+               for v in VERSIONS}
+            for k in second["stats"]}
 
 
 def idle_segments(folder, runs):
@@ -72,7 +99,9 @@ def validate(folder, candidate):
             row[v].update(exact)
             row[v]["verified"] = verified
     report["limits"] = verify.LIMIT
-    for k in verify.LIMIT:
+    # Avoid rounding a median to three decimals and then rounding it again
+    # for display. The gate values above retain the raw samples' precision.
+    for k in report["stats"]:
         for v in VERSIONS:
             report["stats"][k][v] = median(t[v][k] for t in report["trials"])
     report["early"] = read("early")["stats"]
@@ -89,6 +118,11 @@ def validate(folder, candidate):
     if (folder/"lookup-captures").is_dir() or (folder/"lookup-mac-686.json").exists():
         report["lookup"] = read("lookup")
         assert report["lookup"] == lookup.summarize(folder)
+    if (folder/"repeat-captures").is_dir() or (folder/"repeat-mac-686.json").exists():
+        report["repeat"] = read("repeat")
+        assert report["repeat"] == repeat.summarize(folder, 3)
+    if (folder/"confirm-captures").is_dir() or (folder/"confirm-mac-686.json").exists():
+        report["confirmation"] = confirmation(folder, report)
     return report
 
 
