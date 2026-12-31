@@ -17,4 +17,4 @@
 - [√] 原生登录回执刷新、重连前的会话保护、安装后重新检测和额度返回修复。20 轮合成退出、前端全量、许可证及隔离 WKWebView 已通过。
 - [√] 代码检查点 `f8e284985a47db38661cd6f8c4a8675ebc183017`。记录半小时进程恢复、Rust 首轮全量和本机 ARM64 发布边界。与 #91 的 `836d509` 同改两处已授权 Rust 文件和 `tests/native-preview-peer.mjs`，原始修改行不重叠。集成人保留双方合成场景。
 - [ ] 按 [PR #92](https://github.com/waynewayne893/Libravion/pull/92) 最终提交回读本机复跑与双端 CI。
-- [ ] 按 [验收记录](../NATIVE-CONNECTIVITY-ACCEPTANCE.md) 分列实机证据。等待本人在原生窗口确认新指纹、受控真实联测及 Windows 节点。未证明计费的客户端继续禁止发送。
+- [ ] 按 [验收记录](../NATIVE-CONNECTIVITY-ACCEPTANCE.md) 分列实机证据。独占时完成一次无消息实测。三家握手，DeepSeek 空会话重连恢复，零模型调用。待本人核对新指纹、Codex 程序绑定复核及 Windows 节点。未证明计费的客户端继续禁止发送。

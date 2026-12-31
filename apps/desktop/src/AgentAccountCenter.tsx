@@ -42,7 +42,7 @@ import {
 import type { PreviewSnapshot } from './nativePreviewModel'
 import { describeConnection, hostUnavailable, type AccountHost } from './accountConnection'
 import type { LoginRefresh } from './accounts/useLoginRefresh'
-import type { ReconnectResult } from './accountReconnect'
+import { confirmedPreviewDisconnect, type ReconnectResult } from './accountReconnect'
 import { GoogleAccount, unsupportedNativeHost } from './GoogleAccount'
 import type { GoogleIdentityControls } from './googleIdentity'
 import { MacEnvironment, chooseMacCli, installationLabel, revealCodexInstaller, useMacEnvironment, type MacInspection } from './MacEnvironment'
@@ -157,6 +157,9 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
   const failed = lifecycle?.phase === 'failed'
   const macPreviewEnabled = !codex && (row.id === 'grok-build' ? grokRuntimeVerified(previewState) : previewState?.safeToStart === true)
   const macPreviewConnected = macPreviewEnabled && previewState?.connected === true && previewState?.blocked !== true
+  const loginChallenge = macPreviewConnected && previewState?.authState === 'needsLogin' && row.id !== 'deepseek-harness'
+  const missingFlash = macPreviewConnected && row.id === 'deepseek-harness' &&
+    previewState?.catalog?.models?.length === 0
   const agy = row.id === 'antigravity' && report?.personal && report.antigravity !== undefined &&
     report.antigravity !== 'unavailable'
   const program = !codex && report?.personal && !offline && !recovery
@@ -209,6 +212,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
     : previewKey && report?.personal && !previewState ? STATUS.pending
     : !codex ? checking ? STATUS.checking : report === null ? '连接异常'
       : macPreviewConnected && previewState?.authState === 'needsLogin' ? STATUS.needsLogin
+      : missingFlash ? STATUS.handshakeOnly
       : macPreviewConnected && row.id !== 'grok-build' && previewState?.loginAtConnect === true &&
         previewState.sendBlockedReason ? '已登录 · ' + STATUS.sendingLimited
       : macPreviewConnected ? row.id === 'grok-build' || previewState?.sendBlockedReason
@@ -242,8 +246,13 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
     : program ? program.detail
     : failed ? macPreviewEnabled ? '退出已核对。再次连接需要你手动操作。' : '请核对运行授权和程序版本。'
     : checking ? ''
+    : loginChallenge && needBinding ? '请先断开连接，重新核验本机程序，再核对厂商登录。'
+    : loginChallenge ? '厂商要求登录。断开连接后，点「' +
+      (isolatedLogin ? '登录隔离账户…' : '登录原生 CLI…') + '」。完成后重新连接，核对登录和模型。'
     : macPreviewConnected && previewState?.authState === 'needsLogin'
-      ? '厂商要求登录。请先断开连接，登录完成后再连接以读取新状态和模型。'
+      ? '请在 DeepSeek Harness 中核对账户。隔离会话不会读取个人登录。'
+    : missingFlash ? '本次目录未确认账户版 V4.1 Flash。请核对 DeepSeek Harness 账户和版本。' +
+      (previewState?.sendBlockedReason ? '订阅计费尚未核实，按量付费未获授权。' : '不会切换到其他模型或 API。')
     : macPreviewConnected && previewState?.sendBlockedReason
       ? '订阅计费尚未核实，按量付费未获授权。当前连接不能发送消息。'
     : agy ? report.antigravity === 'bound'
@@ -299,6 +308,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
       : recovery.record ? action('reconcileExit', recovery.record.label, userBusy, true)
       : action('refreshExit', '刷新连接状态', userBusy, true)
     : autoBind ? action('autoBind', agy && report.antigravity === 'changed' ? '重新核验本机程序…' : '核验并复用已有 CLI', userBusy || checking, true)
+    : loginChallenge ? action('disconnectPreview', '断开连接', userBusy || checking, true)
     : needBinding ? select(true)
     : canRenew ? action('enableRuntime', '重新核验并授权…', userBusy || checking, true)
     : program ? action('refreshExit', '重新检测程序', userBusy || checking, true)
@@ -357,7 +367,8 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
       </details>}
       {!recovery && !codex && !offline && report?.personal && isolatedLogin &&
         <p className="agent-account-meta">运行时与登录入口使用同一隔离配置 libravion-iso。个人终端使用默认配置。</p>}
-      {!offline && report?.personal && !report.offline && !recovery && !program && !needBinding && !connected && !macPreviewConnected && row.id !== 'deepseek-harness' &&
+      {!offline && report?.personal && !report.offline && !recovery && !program && !needBinding && !connected &&
+        !previewState?.connected && !previewState?.connecting && row.id !== 'deepseek-harness' &&
         <button tabIndex={0} type="button" className="control-chip" disabled={locked || userBusy || waiting}
           onClick={() => window.dispatchEvent(new CustomEvent('libravion:login-cli', { detail: isolatedLogin ? { agent: row.id, isolatedLogin: true } : row.id }))}>
           {isolatedLogin ? '登录隔离账户…' : '登录原生 CLI…'}
@@ -376,7 +387,7 @@ function MacAgentCard({ row, status, host, local, admitted, offline, task, waiti
           {macPreviewConnected && lifecycle?.authorized && report?.personal && previewState?.authState === 'needsLogin' && host.onReconnectAgent &&
             row.id !== 'grok-build' && host.previewSnapshot?.sessions.every(s => s.agent !== previewKey || (!s.open && !s.locked)) &&
             action('reconnect', '重新连接并核对登录', userBusy || checking)}
-          {!codex && !offline && report?.personal && previewState?.connected &&
+          {!codex && !offline && report?.personal && previewState?.connected && !loginChallenge &&
             action('disconnectPreview', '断开连接', userBusy || checking)}
           {!codex && !offline && report?.personal && (previewState?.safeToStart || lifecycle?.authorized) &&
             action('disableRuntime', '停用运行', userBusy || checking)}
@@ -747,10 +758,11 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
         case 'disconnectPreview': {
           const previewKey = previewKeyFor(agent)
           if (!previewKey) break
-          await provider.acp({ op: 'disconnect', agent: previewKey }, () => {})
+          const result = await provider.acp({ op: 'disconnect', agent: previewKey }, () => {})
           await props.onAfterAuthProbe?.()
           if (generation === permissionGeneration.current) {
-            setNotice('已断开该本机运行时连接。')
+            setNotice(confirmedPreviewDisconnect(result, previewKey)
+              ? '已断开该本机运行时连接。' : MAC_RESULT_UNKNOWN)
           }
           break
         }

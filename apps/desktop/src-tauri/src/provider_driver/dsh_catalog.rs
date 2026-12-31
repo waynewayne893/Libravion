@@ -12,6 +12,13 @@ fn flash(model: &AcpModelOption) -> bool {
         .is_ok_and(|[group, id]| group == "deepseek-account" && id == "deepseek-flash")
 }
 
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) fn evidence_counts(config: &AcpConfigCatalog) -> (usize, usize, usize, usize) {
+    let account = || config.models.iter().filter(|m| m.group == "deepseek-account");
+    (config.models.len(), account().count(), account().filter(|m| flash(m)).count(),
+        account().filter(|m| m.name == "DeepSeek-V4.1-Flash").count())
+}
+
 pub(crate) fn option(config: &AcpConfigCatalog) -> Option<&AcpModelOption> {
     if config.model_config_id.as_deref() != Some("model") { return None; }
     let mut matches = config.models.iter().filter(|m| flash(m)

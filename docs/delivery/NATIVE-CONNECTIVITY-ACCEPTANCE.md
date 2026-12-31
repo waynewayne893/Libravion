@@ -7,7 +7,7 @@
 - [√] 前缀加 `native_preview::tests::native_onboarding_twenty_cycles -- --exact --nocapture`。20 轮正常断开，另有 4 次强制退出后重连。
 - [√] 引导回归通过 TypeScript、38 个账户界面用例与 4 个原生 Antigravity 绑定用例。
 - [√] 前缀加 `native_preview::tests::native_onboarding_soak -- --exact --ignored --nocapture --test-threads=1`。同一 Host 实际运行 1800.01 秒，119 轮连接与退出，23 次主动终止后重连。此轮在接入目录过滤前启动，覆盖进程恢复，不证明真实模型可用。
-- [√] `npm run typecheck`、`npm run build` 与 `cd apps/desktop && node --test --test-concurrency=3 "test/*.test.mjs"` 通过。前端 996 项通过。宿主资源测试 `node --test apps/desktop/src-tauri/tests/desktop.test.mjs` 通过 3 项。
+- [√] `npm run typecheck`、`npm run build` 与 `cd apps/desktop && node --test --test-concurrency=3 "test/*.test.mjs"` 通过。前端 998 项通过，含无有效 Flash、登录挑战与缺失退出回执的回归。宿主资源测试 `node --test apps/desktop/src-tauri/tests/desktop.test.mjs` 通过 3 项。
 - [√] 运行 `apps/desktop/scripts/` 下的 `oss-compliance-check.py` 和 `test-oss-compliance.py`，许可证清单检查及两项回归通过。
 - [√] 原生合成目录测试覆盖账户组、原生选择值、同名冲突、非 Flash、API、重复项、选项与发送前复核。未提交真实消息。
 - [√] 第一轮 `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline -- --test-threads=1`，主程序 1057 项通过、13 项跳过，云端 13 项通过、1 项跳过。此轮编译早于最终目录校验，后续 36 项及 25 项定向回归通过。最终代码的复跑数据按 SHA 登记在 [PR #92](https://github.com/waynewayne893/Libravion/pull/92)。
@@ -30,15 +30,17 @@
 
 ## 授权脱敏实证与实机
 
-　　首次无消息联测未取得独占锁。确认应用资料已在使用，未启动客户端，也未改写任何授权。
+　　首次探测因个人资料在使用而退出，未启动任何客户端。独占锁释放后，`659b88b` 的 Mac 原生宿主在授权范围内执行了一次无消息核对，使用既有程序门禁和临时 ACP 工作区。各客户端均已结束测试，未调用模型、登录、修改授权或读取私有令牌。授权证据仅限本机本次运行。
+
+　　真实核对由人工授权后单独运行 `native_preview::tests::mac_onboarding_checks::native_onboarding_readback`，普通 CI 跳过。进程退出断言通过不代表所有产品连通。首轮测试入口缺少桌面启动时的程序绑定恢复。后续测试入口复用 `restore_selection`，以只读且拒绝符号链接的方式打开工作区，只恢复 Codex 程序绑定。合成库测试 `native_preview::tests::mac_onboarding_checks::probe_uses_read_only_selection_and_never_falls_back_on_unreadable_bindings` 已通过，覆盖只读、缺库、无效绑定和目录链接。真实复核另行登记。
 
 | 产品 | 当前证据 | 尚待验证 |
 | --- | --- | --- |
-| Codex | 继承 App Server 接口 | 账户、目录、额度、发送与恢复 |
+| Codex | 首轮未建立连接，测试入口未恢复桌面的程序选择，原因未定 | 真实绑定复核、账户、目录、额度、发送与恢复 |
 | Antigravity | 已授权 1.6.4，现有 1.6.6 的 ARM64、程序摘要和 Google 签名匹配。旧授权失效 | 本人重新确认、登录、模型组额度、发送与恢复 |
-| MiniMax Code | 记录为隔离模式 | 官方订阅、default 权限、目录、流式发送与恢复 |
-| DeepSeek Harness | 记录为隔离模式 | 账户目录唯一 V4.1 Flash、计费证明、会话标识与续接 |
-| Grok Build | 复用 Cursor 兼容入口 | 原生登录、协议能力、订阅与恢复边界 |
+| MiniMax Code | 隔离模式完成 ACP 1 握手，明确要求登录，无目录，计费阻断 | 官方订阅登录、default 权限、目录、流式发送与恢复 |
+| DeepSeek Harness | 隔离模式完成 ACP 1 握手。创建空会话，断开重连后按原标识恢复，历史为空。筛选后可用模型为 0，计费阻断 | 账户版唯一 V4.1 Flash、真实计费来源与有消息历史的续接 |
+| Grok Build | 兼容运行时完成 ACP 1 握手，要求登录，无目录，计费阻断。未声明关闭会话能力 | 原生登录与订阅。协议声明不能证明产品支持恢复 |
 
 - [ ] Mac Personal 安装态 WKWebView，Codex 与 Antigravity 人工交接及本人验收。
 - [ ] Windows 干净用户安装与 WebView2，未装、已装、旧版三组。等待指定节点。

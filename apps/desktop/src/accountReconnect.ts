@@ -27,6 +27,15 @@ function sameBinding(before: PreviewAgentState, after: PreviewAgentState) {
     before.macLifecycle?.approvedVersion === after.macLifecycle?.approvedVersion
 }
 
+export function confirmedPreviewDisconnect(snapshot: unknown, agent: PreviewAgent): boolean {
+  if (!isPreviewSnapshot(snapshot) || snapshot.schema !== 1 || snapshot.closed !== false ||
+      snapshot.noProviderMode !== false || snapshot.storeError !== null) return false
+  const state = snapshot.agents[agent]
+  return state?.manualDisconnect === true && state.connected === false && state.connecting === false &&
+    state.runtime === null && state.transport === null && state.jobActive === null && state.next === null &&
+    (!state.macLifecycle || ['idle', 'failed'].includes(state.macLifecycle.phase))
+}
+
 // An initial disconnected snapshot needs no stop request. After an explicit
 // disconnect, the host sets manualDisconnect only after stop_job succeeded.
 // Never infer that outcome from an exception, a missing agent or a late reply.
@@ -40,7 +49,7 @@ export async function reconnectPreviewAccount(agent: PreviewAgent, initial: Prev
     if (!before.runtime || !before.transport) return 'disconnectUnknown'
     const result = await run({ op: 'disconnect', agent }).catch(() => null)
     const next = observedAgent(result, agent)
-    if (!next || next.manualDisconnect !== true || !sameBinding(before, next)) {
+    if (!next || !confirmedPreviewDisconnect(result, agent) || !sameBinding(before, next)) {
       return 'disconnectUnknown'
     }
     stopped = next

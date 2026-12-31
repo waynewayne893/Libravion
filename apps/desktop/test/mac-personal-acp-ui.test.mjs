@@ -499,3 +499,43 @@ test('renewing an isolated grant never upgrades it to personal', async () => {
   await press('enableRuntime')
   assert.deepEqual(calls, [['enable_mac_agent_runtime', 'antigravity', false]])
 })
+
+test('an empty account Flash directory remains distinct from a subscription block', async () => {
+  const snap = makePreview()
+  snap.agents.dsh = { ...snap.agents.antigravity, label: 'DeepSeek Harness', connected: true, blocked: false,
+    safeToStart: true, authState: 'verified', catalog: { models: [] }, sendBlockedReason: 'private',
+    macLifecycle: { phase: 'connected', authorized: true, profile: 'isolated' } }
+  await mount(snap)
+  const target = screen.root.findByProps({ 'aria-label': 'DeepSeek Harness 连接管理' })
+  assert.match(textOf(target), /未确认账户版 V4\.1 Flash/)
+  assert.match(textOf(target), /按量付费未获授权/)
+  assert.doesNotMatch(textOf(target), /private|已登录|可对话/)
+  assert.deepEqual(calls, [])
+})
+
+test('a login challenge guides an explicit disconnect and a missing receipt cannot confirm it', async () => {
+  for (const [id, key, label] of [['minimax-code', 'minimax-code', '登录隔离账户'], ['grok-build', 'cursor-agent', '登录原生 CLI']]) {
+    const snap = makePreview()
+    snap.agents[key] = { ...snap.agents.antigravity, connected: true, blocked: false,
+      safeToStart: true, authState: 'needsLogin', install: { available: true, verifiedProduct: 'cursor-agent' },
+      macLifecycle: { phase: 'connected', authorized: true, profile: 'isolated' } }
+    await mount(snap)
+    const control = button('disconnectPreview', id)
+    assert.equal(control.props.className, 'control-chip')
+    assert.equal(button('inspectClient', id), undefined)
+    assert.match(textOf(screen.root), new RegExp('断开连接后，点「' + label))
+    assert.equal(calls.length, 0)
+    onRequest = () => ({ ok: true })
+    await press('disconnectPreview', id)
+    assert.deepEqual(calls, [['native_preview_request', 'disconnect', key]])
+    assert.match(textOf(screen.root), /未确认操作结果/)
+    assert.doesNotMatch(textOf(screen.root), /已断开该本机运行时连接/)
+    const stopped = { ...snap.agents[key], manualDisconnect: true, connected: false,
+      runtime: null, transport: null, jobActive: null, next: null,
+      macLifecycle: { ...snap.agents[key].macLifecycle, phase: 'idle' } }
+    onRequest = () => ({ ...snap, noProviderMode: false, closed: false, agents: { [key]: stopped } })
+    await press('disconnectPreview', id)
+    assert.match(textOf(screen.root), /已断开该本机运行时连接/)
+    calls.length = 0
+  }
+})
