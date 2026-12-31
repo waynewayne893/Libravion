@@ -10,6 +10,9 @@ import '../src/alpha2-narrow-window.css'
 import '../src/workbench.css'
 import '../src/patterns.css'
 import { createFixtureAdapter } from '../src/universe/adapters/fixture'
+import { routeStatusFromPlanetStatus } from '../src/universe/adapters/workflow'
+import type { PlanetStatus } from '../src/universe/model'
+import type { UniverseAdapter } from '../src/universe/adapters/workflow'
 import { UniverseView } from '../src/universe/Universe'
 import {
   browserStorage,
@@ -20,13 +23,60 @@ import {
 import { CONSTELLATION_KEY } from '../src/universe/templates'
 import type { UniverseDocument } from '../src/universe/model'
 
-const demoAdapter = createFixtureAdapter()
+const baseAdapter = createFixtureAdapter()
+
+// The page can be opened in a state of attention: one instance waits for a
+// human and one failed. The flag is in the address, so the sample and the
+// state of attention are two views of the same space.
+const attention = new URLSearchParams(window.location.search).get('attention') === '1'
+const ATTENTION_STATES: Record<string, PlanetStatus> = {
+  'planet-3': 'awaiting',
+  'planet-4': 'failed',
+}
+const ATTENTION_EVENTS: Record<string, { label: string; state: string }> = {
+  'planet-3': { label: '演示事件：复核结论等待人工确认', state: 'submitted' },
+  'planet-4': { label: '演示事件：整合交付失败，等待重试', state: 'failed' },
+}
+const demoAdapter: UniverseAdapter = {
+  ...baseAdapter,
+  async project(space, projectId, refresh) {
+    const projection = await baseAdapter.project(space, projectId, refresh)
+    if (!attention) return projection
+    const planets = { ...projection.planets }
+    const details = { ...projection.details }
+    for (const [planetId, status] of Object.entries(ATTENTION_STATES)) {
+      if (!(planetId in planets)) continue
+      planets[planetId] = status
+      const detail = details[planetId]
+      const event = ATTENTION_EVENTS[planetId]
+      const planet = space.planets.find((item) => item.id === planetId)
+      if (!detail || !event || !planet) continue
+      details[planetId] = {
+        ...detail,
+        events: [
+          {
+            id: 'event-attention',
+            at: 0,
+            label: event.label,
+            state: event.state,
+            agent: planet.agent,
+          },
+        ],
+      }
+    }
+    const routes = { ...projection.routes }
+    for (const route of space.routes) {
+      routes[route.id] = routeStatusFromPlanetStatus(planets[route.targetPlanetId])
+    }
+    return { ...projection, planets, routes, details }
+  },
+}
 const counters = { space: 0, planet: 0, route: 0 }
 const planets = [
   { id: 'planet-1', agent: 'codex', name: '架构规划', role: 'planner', sessionId: null, goal: '产出接口与数据结构方案', x: 60, y: 120 },
   { id: 'planet-2', agent: 'codex', name: '实现执行', role: 'executor', sessionId: 'demo-session-2', goal: '按方案实现并通过测试', x: 420, y: 40 },
   { id: 'planet-3', agent: 'antigravity', name: '设计复核', role: 'auditor', sessionId: 'demo-session-3', goal: '复核一致性并给出修订意见', x: 420, y: 300 },
-  { id: 'planet-4', agent: 'minimax-code', name: '文档整合', role: 'integrator', sessionId: null, goal: '汇总为交付说明', x: 780, y: 160 },
+  { id: 'planet-4', agent: 'minimax-code', name: '交付统筹', role: 'coordinator', sessionId: null, goal: '汇总为交付说明', x: 780, y: 160 },
 ]
 
 const seed: UniverseDocument = {
@@ -42,7 +92,7 @@ const seed: UniverseDocument = {
         { id: 'route-2', sourcePlanetId: 'planet-2', targetPlanetId: 'planet-3', kind: 'handoff', label: '上下文交接' },
         { id: 'route-3', sourcePlanetId: 'planet-3', targetPlanetId: 'planet-4', kind: 'delivery', label: '成果引用' },
       ],
-      viewport: { x: 0, y: 0, zoom: 0.85 },
+      viewport: { x: 0, y: 0, zoom: 1 },
       workflow: null,
       version: 1,
       createdAt: 0,
@@ -92,7 +142,7 @@ function scaledDocument(count: number): UniverseDocument {
         name: '规模验证 ' + count,
         planets,
         routes,
-        viewport: { x: 0, y: 0, zoom: 0.6 },
+        viewport: { x: 0, y: 0, zoom: 1 },
         workflow: null,
         version: 1,
         createdAt: 0,
@@ -203,6 +253,18 @@ function Harness() {
           sessionAction={({ sessionId }) => () => {
             const node = document.getElementById('notice')
             if (node) node.textContent = '打开会话：' + sessionId
+          }}
+          onRequestAction={(planetId, action) => {
+            const node = document.getElementById('notice')
+            if (node) node.textContent = '人工干预 ' + action + ' · ' + planetId
+          }}
+          onRequestControl={(control) => {
+            const node = document.getElementById('notice')
+            if (node) node.textContent = '运行控制 ' + control
+          }}
+          onProposeGoal={(agent, goal) => {
+            const node = document.getElementById('notice')
+            if (node) node.textContent = '提交目标给 ' + agent + '：' + goal
           }}
         />
       </div>
