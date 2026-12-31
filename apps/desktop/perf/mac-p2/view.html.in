@@ -32,8 +32,13 @@ section,details,.grid>*{min-width:0}.legend span{white-space:nowrap}
 <p>富文本测试也有三组。先在四个视图中同时加载公式、代码和表格，再把各自的代码由 150 行追加至 300 行，逐次核验 16 个版本。</p></section>
 <details class="card"><summary>展开全部八组主场景原始对照值</summary>
 <div class="scroll"><table><thead><tr><th>组别</th><th>主峰 (MiB)</th><th>空闲 CPU (%)</th><th>定速 CPU (%)</th><th>首开 (ms)</th><th>查到首轮 (ms)</th></tr></thead><tbody id="raw"></tbody></table></div></details>
+<section class="card" id="lookup" hidden>
+<h2>从打开到查找首轮　<small>三版独立对照，单位为毫秒</small></h2>
+<div class="scroll"><table><thead><tr><th>操作</th><th>P0 全量显示</th><th>P1 分页</th><th>P2 分页</th></tr></thead><tbody id="comparison"></tbody></table></div>
+<p>新进程就绪约 300 毫秒后打开同一长会话，末条可见后等 120 毫秒，用查找框定位第一条回复。合计只含首开和查找。三版的六种先后顺序各测两次，表中各列取 12 次中位数。此处没有穿插切换与四路输出，不能与主场景查找时间直接相减。</p>
+</section>
 <footer>
-<p>所有数值均按 P1 → P2 排列。变化率为 P2 相对 P1 的变化，负数表示减少。各行独立刻度。冷启动指新进程启动到工作台就绪，未清空系统缓存。两版均先显示最近 8 轮，以末条回复可见且经过两次动画帧回调为首屏。</p>
+<p>主场景按 P1 → P2 排列。变化率为 P2 相对 P1 的变化，负数表示减少。各行独立刻度。冷启动指新进程启动到工作台就绪，未清空系统缓存。两版均先显示最近 8 轮，以末条回复可见且经过两次动画帧回调为首屏。</p>
 <p>操作合计包括带历史启动、首开、五次切换和两种回放。主场景峰值取就绪到回放结束后稳定期间，主进程、网页内容、GPU 和网络进程同一采样点物理占用之和。每约 20 毫秒采样，短于采样间隔的尖峰可能漏计。CPU 以一个逻辑核心为 100%。</p>
 <p>主场景结束后，从同一会话查找首轮，再对四个会话来回滚动、核验全部 512 轮内容。回看阶段的峰值和耗时单独列出。使用真实 Tauri 通道和本地合成数据，全程未连接真实模型。结果仅代表当前设备与负载。</p>
 <p id="identities"></p></footer>
@@ -120,6 +125,12 @@ el('segments').textContent='持续空闲的前约 6.2 秒为 '+segment('first')+
 el('raw').innerHTML=d.trials.map(t=>row([t.pair,...['peakFootprintMiB','idleCpuPct','pacedCpuPct','openMs','oldestMs']
   .map(k=>values(t.pair,k).map(v=>v.toFixed(k.endsWith('Pct')?3:2)).join(' → '))])).join('')
 el('identities').textContent='P1 基线 '+d.ids.beforeSource.slice(0,12)+'　P2 候选 '+d.ids.afterSource.slice(0,12)
+if(d.lookup){
+  el('lookup').hidden=false
+  el('comparison').innerHTML=[['openMs','长会话首开'],['findMs','查到首轮'],
+    ['activeMs','首开和查找合计'],['findCpuMs','查找 CPU 时间']].map(([k,title])=>
+    row([title,...['P0','P1','P2'].map(v=>d.lookup.stats[k][v].toFixed(2))])).join('')
+}
 render(0)
 </script>
 </body>

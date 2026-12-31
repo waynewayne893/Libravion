@@ -7,6 +7,7 @@ import sys
 import detail
 import history
 import idle
+import lookup
 import rich
 from pair import HERE, HARNESS, verify_pair, verify
 from summary import VERSIONS, ROLES, MIB
@@ -85,6 +86,9 @@ def validate(folder, candidate):
             assert t["source"] == report["ids"][t["version"]+"Source"]
         report[kind] = extra
     report["segments"] = idle_segments(folder, report["idle"]["pairs"])
+    if (folder/"lookup-captures").is_dir() or (folder/"lookup-mac-686.json").exists():
+        report["lookup"] = read("lookup")
+        assert report["lookup"] == lookup.summarize(folder)
     return report
 
 
