@@ -818,6 +818,27 @@ export const ROLE_LABELS: Record<string, string> = {
   integrator: '整合者',
 }
 
+// The kinds of a workflow node, in the words of the contract. A binding
+// dropdown that does not say what kind of node it offers lets a reader
+// bind an agent instance to a human gate.
+export const NODE_KIND_LABELS: Record<string, string> = {
+  human: '人工节点',
+  approval: '审批节点',
+  agent: 'Agent 节点',
+  checkpoint: '检查点',
+}
+
+/**
+ * What the kind of a node says.
+ *
+ * A kind the contract does not name stays as it is: the view never
+ * invents a meaning for a name it does not know.
+ */
+export function nodeKindLabel(kind: string | null | undefined): string {
+  if (!kind) return UNKNOWN
+  return NODE_KIND_LABELS[kind] ?? kind
+}
+
 // ---- the roles that lead --------------------------------------------------
 
 // The roles that lead a collaboration. Their card wears a stronger rim and

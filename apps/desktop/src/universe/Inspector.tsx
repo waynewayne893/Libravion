@@ -35,6 +35,7 @@ import {
   isStructuralRoute,
   lockLabel,
   lockedBranch,
+  nodeKindLabel,
   parallelState,
   podStatusLabel,
   sortTraceEvents,
@@ -738,7 +739,7 @@ export function Inspector({
                         )}
                       {compatible.map((item) => (
                         <option key={item.id} value={item.id}>
-                          {item.title} · {item.id}
+                          {item.title} · {nodeKindLabel(item.kind)} · {item.id}
                         </option>
                       ))}
                     </select>

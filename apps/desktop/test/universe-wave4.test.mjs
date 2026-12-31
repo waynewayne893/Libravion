@@ -27,6 +27,7 @@ import {
   executionLabel,
   hasEnergyEvidence,
   isRuntimeRoute,
+  nodeKindLabel,
   podStatusLabel,
   podSummary,
   readEnergyEvidence,
@@ -77,6 +78,17 @@ test('a run the host did not confirm is in flight, an instance it never reported
     podStatusLabel({ status: 'unknown', nodeState: 'running', executionObserved: true, phase: 'dispatched' }),
     '已派发等待响应',
   )
+})
+
+test('the binding dropdown says what kind of node it offers', () => {
+  assert.equal(nodeKindLabel('human'), '人工节点')
+  assert.equal(nodeKindLabel('approval'), '审批节点')
+  assert.equal(nodeKindLabel('agent'), 'Agent 节点')
+  assert.equal(nodeKindLabel('checkpoint'), '检查点')
+  // A kind the contract does not name stays as it is.
+  assert.equal(nodeKindLabel('future-kind'), 'future-kind')
+  assert.equal(nodeKindLabel(null), UNKNOWN)
+  assert.equal(nodeKindLabel(undefined), UNKNOWN)
 })
 
 test('the states the contract names are all different', () => {
