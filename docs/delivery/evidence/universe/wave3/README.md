@@ -36,7 +36,9 @@
 | \`03-wave3-attention-pill-and-confirm-dark-1280x720.png\` | 顶部异常焦点胶囊 + 驾驶舱内联二次确认与「已转交」反馈 |
 | \`04-wave3-polished-light-1280x720.png\` | 浅色精密图纸主题精修完整视图；820px 窄窗断言见 \`universe-wave3-report.json\` |
 
-## 验收复核记录（Gemini）
+## 验收复核记录（本轮 Gemini 复核）
+
+**说明**：仓库里没有一份以 Gemini 命名的 Universe 验收材料——`docs/` 与 `apps/desktop/src/` 里出现的 “Gemini” 全部是 Antigravity CLI 的 `--gemini-dir` 与 `gemini-4-*` 模型名。下面的记录是**这一轮新写的**，依据是本轮两轮复核实际提出的问题与处理方式，不是一份既有证据的搬运。
 
 两轮复核提出的问题都在这一轮关掉，并各留了一条能判别的断言：
 
