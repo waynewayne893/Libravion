@@ -36,6 +36,39 @@
 | \`03-wave3-attention-pill-and-confirm-dark-1280x720.png\` | 顶部异常焦点胶囊 + 驾驶舱内联二次确认与「已转交」反馈 |
 | \`04-wave3-polished-light-1280x720.png\` | 浅色精密图纸主题精修完整视图；820px 窄窗断言见 \`universe-wave3-report.json\` |
 
+## 验收复核记录（Gemini）
+
+两轮复核提出的问题都在这一轮关掉，并各留了一条能判别的断言：
+
+| 复核发现 | 处理 | 钉住它的检查 |
+| --- | --- | --- |
+| 虚影舞台外边距按固定值算，靠边的卡片被切掉一半 | 新增 `ghostStage()`，外边距从卡片中心量起 | `universe-wave3.test.mjs`「every card of the ghost stays whole inside the picture」；门禁断言裁切数为 0 |
+| 底栏的「已连会话」读的是空间里存的绑定，不是宿主观测到的会话（真实宿主路径下会与「打开会话」矛盾） | 改为 `podSessionBound()`：宿主知道的会话优先 | 单测「the card follows the session the host observed」 |
+| `is-reduced-motion` 那条路把运行中的流光细线整个藏住了 | 补上与 `prefers-reduced-motion` 相同的落点 | 门禁断言 `uni-pod-thread` 仍在动 |
+| 交接落位按缩小 24px 的卡片判重叠，会压住旁边的舱体 | 改为整卡加间距判重叠 | 单测「a handover never lands on a card it would cover」 |
+| 运行中的流光画出光带之外，在深空背景上拖出一条白线 | 光带自身做圆角裁切（`.uni-pod-rim` 加 `overflow: hidden`，卡片本身不裁切） | 门禁「nothing is painted outside the band」：同一块区域连拍三张必须完全一致；去掉裁切即失败 |
+
+复核同时确认没有回归：角色角标仍露在卡片之上（卡片本身 `overflow: visible`）、交接菜单仍能向上弹出、领导角色的光晕不受裁切影响、远景与 reduced-motion 下流光的落点一致。
+
+## 真实限制
+
+- 内联二次确认只覆盖节点人工干预动作、删除实例 / 删除连线与「停止 / 删除」这类高影响运行控制；其余运行控制仍是一次点击。
+- 「已转交」是前端反馈：它表示请求已经交给宿主，不代表宿主已经执行。
+- 异常焦点胶囊指向第一个待办实例，多个待办时不会逐个轮转。
+- 演示适配器仍按索引决定样例节点的状态；`?attention=1` 只存在于开发用的 harness 页面，不在产品路径上。
+- 提案虚影只读不写：它不参与布局冲突检查，也不落盘。
+- 焦点胶囊与驾驶舱的联动只在前端完成：没有服务端推送时，胶囊反映的是最近一次宿主投影。
+
+## 后续 Wave 3B 接线说明
+
+前端已经把接口留好，后端接上就能用，不需要再改前端结构：
+
+1. **异常焦点胶囊**：前端读 `projectFlow` 投影出来的实例状态。宿主只要把「等待人工确认」的节点报成 `submitted`、失败的报成 `failed`，`planetStatusFromNodeState` 就会分别投影成 `awaiting` 与 `failed`，胶囊与驾驶舱自动生效。当前仓库里 awaiting / failed 只由开发用的 harness 适配器制造，产品路径还没有真实来源。
+2. **写操作确认态**：`ConfirmAction` 只调用既有的 `onRequestAction(planetId, action)` / `onRequestControl(control)` / `onProposeGoal(agent, goal)`。宿主侧只要把这三个回调接到工作流契约的 `node.allowed` 与 `flow.controls` 上，确认条与「已转交」反馈无需改动；回调缺席时前端保持禁用并说明原因。
+3. **会话绑定状态**：底栏的「已连会话 / 未连会话」以宿主观测到的 `run.sessionId` 为准（`podSessionBound`），宿主一旦上报会话，舱体与驾驶舱的「打开会话」同时可用。
+4. **角色角标**：角标来自空间里节点的角色（`coordinator` / `planner`）；模板与工作流节点只要带上角色即可，无需后端改动。
+5. **提案虚影**：纯前端读方案，不落盘、不入 store；Wave 3B 若要持久化提案，需另开存储位，不能借道现有的 `persistence.ts` 版本格式。
+
 ## 已知限制
 
 - 内联二次确认只覆盖节点人工干预动作、删除实例 / 删除连线与「停止 / 删除」这类高影响运行控制；其余运行控制仍是一次点击。

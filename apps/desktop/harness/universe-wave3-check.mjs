@@ -168,6 +168,13 @@ try {
     writeFileSync(path.join(outDir, name + '.png'), Buffer.from(data, 'base64'))
     report.screenshots.push(name + '.png')
   }
+  const snapRegion = async (region) => {
+    const { data } = await send('Page.captureScreenshot', {
+      format: 'png',
+      clip: { x: region.x, y: region.y, width: region.width, height: region.height, scale: 1 },
+    })
+    return Buffer.from(data, 'base64')
+  }
   const waitFor = async (selector, label) => {
     for (let i = 0; i < 100; i++) {
       try {
@@ -255,6 +262,65 @@ try {
   assert.ok(polished.lead >= 2, 'the cards that lead are marked as such')
   assert.equal(polished.threadAnimation, 'uni-pod-thread', 'a running pod lets a thread of light travel')
   await snap('01-wave3-polished-dark-1280x720')
+
+  // The light that travels along the rim must not leave the band.
+  const spill = await evalJson([
+    "(() => {",
+    "  const pod = document.querySelector('.uni-planet.is-running');",
+    "  const rim = pod ? pod.querySelector('.uni-pod-rim') : null;",
+    "  if (!pod || !rim) return { found: false };",
+    "  const podBox = pod.getBoundingClientRect();",
+    "  const rimBox = rim.getBoundingClientRect();",
+    "  const rimStyle = getComputedStyle(rim);",
+    "  const after = getComputedStyle(rim, '::after');",
+    "  const region = {",
+    "    x: Math.round(podBox.left - 130),",
+    "    y: Math.round(rimBox.top - 3),",
+    "    width: 120,",
+    "    height: 8,",
+    "  };",
+    "  const busy = [];",
+    "  for (let dx = 4; dx < region.width; dx += 12) {",
+    "    for (const dy of [2, 5]) {",
+    "      const hit = document.elementsFromPoint(region.x + dx, region.y + dy);",
+    "      for (const el of hit) {",
+    "        if (!el.closest) continue;",
+    "        if (el.closest('.uni-route')) busy.push('route');",
+    "        if (el.closest('.uni-planet')) busy.push('pod');",
+    "        if (el.closest('.uni-attention, .uni-demo-chip')) busy.push('chip');",
+    "      }",
+    "    }",
+    "  }",
+    "  const mark = document.querySelector('.uni-pod-mark');",
+    "  const markPod = mark ? mark.closest('.uni-planet') : null;",
+    "  return {",
+    "    found: true,",
+    "    overflow: rimStyle.overflow,",
+    "    threadWidth: Math.round(parseFloat(after.width)),",
+    "    threadLeft: Math.round(parseFloat(after.left)),",
+    "    rimWidth: Math.round(rimBox.width),",
+    "    busy: [...new Set(busy)],",
+    "    region,",
+    "    cardOverflow: getComputedStyle(pod).overflow,",
+    "    markAbove: mark && markPod ? mark.getBoundingClientRect().top < markPod.getBoundingClientRect().top : false,",
+    "  };",
+    "})()",
+  ].join('\n'))
+  report.checks.spill = spill
+  assert.equal(spill.found, true, 'a running pod was found')
+  assert.deepEqual(spill.busy, [], 'the region outside the band holds nothing that moves')
+  assert.equal(spill.overflow, 'hidden', 'the band clips the light that travels over it')
+  assert.ok(spill.threadLeft < 0, 'the light starts outside the band, so the clip does work')
+  assert.equal(spill.cardOverflow, 'visible', 'the card does not clip its own content')
+  assert.equal(spill.markAbove, true, 'the mark of a leading role still stands above the card')
+  const spillFirst = await snapRegion(spill.region)
+  await sleep(500)
+  const spillSecond = await snapRegion(spill.region)
+  await sleep(500)
+  const spillThird = await snapRegion(spill.region)
+  const spillStable = spillFirst.equals(spillSecond) && spillSecond.equals(spillThird)
+  report.checks.spillPixels = { stable: spillStable }
+  assert.equal(spillStable, true, 'nothing is painted outside the band')
 
   // ---- 2. the ghost of a proposal, whole ---------------------------------
   const opened = await evalJson([

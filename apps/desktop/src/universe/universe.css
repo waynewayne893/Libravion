@@ -712,6 +712,9 @@
   background: linear-gradient(90deg, transparent, var(--uni-agent-a) 28%, var(--uni-agent-a) 72%, transparent);
   opacity: 0.88;
   pointer-events: none;
+  /* The light that travels along the rim stays inside the rim: the band
+     is the only thing it may paint on. */
+  overflow: hidden;
 }
 
 /* A card that leads the collaboration wears a stronger rim. */

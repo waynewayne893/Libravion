@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T18:07:56.050Z",
+  "generatedAt": "2026-12-31T18:33:14.531Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -25,6 +25,25 @@
       "lead": 2,
       "leadRim": "1",
       "threadAnimation": "uni-pod-thread"
+    },
+    "spill": {
+      "found": true,
+      "overflow": "hidden",
+      "threadWidth": 78,
+      "threadLeft": -87,
+      "rimWidth": 229,
+      "busy": [],
+      "region": {
+        "x": 380,
+        "y": 474,
+        "width": 120,
+        "height": 8
+      },
+      "cardOverflow": "visible",
+      "markAbove": true
+    },
+    "spillPixels": {
+      "stable": true
     },
     "ghost": {
       "layer": true,
