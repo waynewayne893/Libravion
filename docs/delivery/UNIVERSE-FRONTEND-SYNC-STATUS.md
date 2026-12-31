@@ -35,7 +35,8 @@
 - `apps/desktop/harness/universe.tsx` 的 `?multiagent=1` 合成场景覆盖本阶段全部视觉与交互态；新增 `?unreported=1`：宿主没有报告这个节点，实例停在「状态未知」。
 - `apps/desktop/test/universe-wave4.test.mjs` 新增一项判别：运行中但无执行观测 → 「在途 · 未观测」；宿主没报告节点 → 「状态未知」；节点不在运行 → 「状态未知」；有执行观测 → 执行观测先说。
 - `apps/desktop/harness/universe-wave4-check.mjs` 第 6 步：在 `?multiagent=1&unreported=1` 下断言画布胶囊与驾驶舱头部同为「状态未知」，留 `05-wave4-unreported-node-dark-1280x800.png` 作证。
-- `apps/desktop/test/universe-contract-alignment.test.mjs`（8 项）：读取核心线已提交的 `workflowProjection.ts`、`adapters/workflow.ts` 与 `workflow/contract.ts`，钉住视图依赖的字段名、动作名、状态名与执行阶段名，另含节点绑定候选的四个名字（`NodeChoice` 是 Pick，名字带引号，用成员名断言而不是字段名断言）。核心线一改名即报错，前端不用等截图才发现界面空了。
+- `apps/desktop/test/universe-contract-alignment.test.mjs`（9 项）：读取核心线已提交的 `workflowProjection.ts`、`adapters/workflow.ts` 与 `workflow/contract.ts`，钉住视图依赖的字段名、动作名、状态名与执行阶段名，另含节点绑定候选的四个名字（`NodeChoice` 是 Pick，名字带引号，用成员名断言而不是字段名断言）。核心线一改名即报错，前端不用等截图才发现界面空了。
+- 接线清单也在守卫里：清单是核心线的工作单（哪些契约已有但没投影、哪些契约尚无），守卫按**字段名**核对核心线的投影类型与清单是否还对得上——核心线一旦投影了其中之一，守卫就报错说「该接了」。名字按字段比而不按词比，因为 `lock` 在 `blocked` 里、`publication` 在 `publicationCount` 里。
 - `apps/desktop/test/universe-readonly-degradation.test.mjs`（6 项）：三个宿主回调（节点动作、运行控制、目标提交）缺席时，对应动作都禁用、原因写进 `title` 属性；给了回调就重新可用。目标提交那一处另有可见文案。
 - 守卫自己也受检：最后一项把宿主的声明文本复制一份改名（字段改名、Pick 去掉成员、状态缺失、动作标签删除、执行阶段缺失），逐条确认对应的检查会失败——不会判失败的守卫等于没有守卫。副本是从真实声明文本用模式派生的，不是写死的源码行：核心线只改排版（成员换序、类型换名）时它不会误报，已用一份改过排版的宿主源码副本验证过。宿主文件全程未被改动。块的收尾按括号深度数，不靠「下一个换行加大括号」，所以核心线把映射或类型写成一行时，块不会越界吞掉后面的声明；联合类型的跨度按声明结束取，核心线把联合折成多行（竖线在前或在后）也不会只剩第一行。读声明之前先去掉注释：注释可能带花括号，也可能带一个成员的名字——不去掉，注释会让块越界、让联合截断（误报），也会让注释里残留的名字冒充成员（漏报）。已验证的排版变化有五种：成员换序、类型换名、映射与类型块压成一行、联合折成多行（竖线在前或在后）、注释里带花括号或带引号——这五种下守卫都既不误报也不漏报，各用一份改过排版的宿主源码副本跑过；另有一份「成员被删、注释里还留着名字」的副本，守卫照旧报错。
 
@@ -97,7 +98,6 @@
 | `CommandCenter` 预算胶囊 | `node.budget` | `Flow.projectBudget`（`limits` / `usedAgentTurns` / `outstanding` / `unknown` / `blocked`） | `UniverseProjection` 没有预算位；`hostWorkflow.ts` 的 `view()` 也没返回 |
 | Universe 顶栏提示 | `projection.note` | `Flow.budgetUnavailable`、`Flow.requirementsUnavailable` | `hostWorkflow.ts` 的 note 链只覆盖 `executionUnavailable` 与 `publicationsUnavailable` |
 | `Constellation` 可执行星座卡 | 暂无：星座卡现在读的是本地模板，宿主那一版还没有取法 | `NodeSpec` 的 `role`／`fallback`／`acceptance`／`goal`／`energy`（`Requirement`：complexity／preference／candidate） | 核心线的 `NodeChoice = Pick<NodeSpec, 'id'｜'title'｜'agent'｜'kind'>` 只投影四个字段，验收标准、角色、备用 Agent 与分配偏好都没有真实来源 |
-| `Inspector` 节点绑定下拉 | `choices[].kind` | `NodeSpec.kind: NodeKind`（`human`／`approval`／`agent`／`checkpoint`） | 已投影 ✓，本轮已用上：选项写「标题 · 节点类型 · ID」，绑定前就能分清人工门禁与 Agent 节点。演示页已提供同形状的候选（每个实例一个 Agent 节点，加一个人工节点与一个审批），门禁第 7 步在真实浏览器里断言 |
 
 　　读法一栏是前端实际的取法（宽 cast）：核心线把字段挂到节点投影或详情上，界面立刻有真实数据；不挂，界面写「宿主未报告」，不会空、也不会编。
 
@@ -119,6 +119,7 @@
 | 并行分叉与汇合 | 按两端状态显示分叉进度与「一端仍持锁」 | 已投影 ✓ |
 | 在途但未观测 | 节点态 `running` 且宿主没有报告执行观测 → 「在途 · 未观测」 | `a03661f` 的投影规则 ✓ |
 | 能量槽位与额度窗口 | 五个产品逐条列出，绝不相加，未测量写「剩余未知」 | `workflow/energy.ts` 有形状，Universe 视图还没接到（A 类） |
+| 节点绑定下拉 | 选项写「标题 · 节点类型 · ID」，人分得出人工门禁与 Agent 节点 | `choices[].kind` 已投影 ✓，视图本轮已用上；演示页提供同形状的候选，门禁第 7 步在真实浏览器里断言 |
 
 ## 给核心线的两条发现
 

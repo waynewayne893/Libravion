@@ -76,6 +76,20 @@ function read(relative) {
   }
 }
 
+// The delivery documents live above src, not inside it.
+const delivery = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+
+function readDelivery(relative) {
+  return readFileSync(path.join(delivery, relative), 'utf8')
+}
+
+// The field names of a type body. Names are compared as fields, never as
+// words: "lock" is inside "blocked" and "publication" is inside
+// "publicationCount".
+function fieldNames(block) {
+  return [...block.matchAll(/^\s*([A-Za-z_][A-Za-z0-9_]*)\??\s*:/gm)].map((match) => match[1])
+}
+
 // The end of a block, counted by its braces. The closing brace is found
 // by depth and not by the next line that starts with one: a host that
 // writes a map on a single line would otherwise run the block past its
@@ -233,6 +247,61 @@ test('the binding dropdown still has the four fields it reads', () => {
   // members and not fields: the dropdown reads id, title, agent and kind.
   const source = read('universe/adapters/workflowProjection.ts')
   assertValues(source, 'NodeChoice', ['id', 'title', 'agent', 'kind'])
+})
+
+// The wiring list is the core line's work order: what it has defined but
+// not yet projected, and what it has not defined at all.
+//
+// These checks read the core's committed types. When the core projects one
+// of these names, this fails — that is the signal to wire it up on the view
+// side, instead of leaving the view quietly reading "the host did not
+// report it" forever.
+test('the wiring list still matches what the core has and has not brought over', () => {
+  const contract = read('workflow/contract.ts')
+  const energy = read('workflow/energy.ts')
+  const projection = read('universe/adapters/workflowProjection.ts')
+  const adapters = read('universe/adapters/workflow.ts')
+  const host = read('universe/adapters/hostWorkflow.ts')
+  const doc = readDelivery('docs/delivery/UNIVERSE-FRONTEND-SYNC-STATUS.md')
+
+  // The core's contract still defines them.
+  for (const name of [
+    'publicationCount', 'followUp', 'projectBudget',
+    'budgetUnavailable', 'requirementsUnavailable',
+  ]) {
+    assert.ok(contract.includes(name), 'the core contract still defines ' + name)
+  }
+  for (const name of ['EnergyFrame', 'EnergySlot', 'Sample']) {
+    assert.ok(energy.includes(name), 'the core energy module still defines ' + name)
+  }
+
+  // The projection still does not carry them. The names are compared as
+  // fields, not as words: "lock" is inside "blocked" and "publication" is
+  // inside "publicationCount".
+  const projected = new Set([
+    ...fieldNames(declaration(projection, 'WorkflowNodeProjection') ?? ''),
+    ...fieldNames(declaration(adapters, 'PlanetDetails') ?? ''),
+    ...fieldNames(declaration(adapters, 'UniverseProjection') ?? ''),
+  ])
+  for (const name of [
+    'publicationCount', 'followUp', 'projectBudget', 'budget', 'energy',
+    'publication', 'branch', 'lock', 'stalePreview',
+  ]) {
+    assert.ok(!projected.has(name), 'the projection now carries ' + name + ': wire it up')
+  }
+
+  // The note chain still does not cover the two flags.
+  assert.ok(!host.includes('budgetUnavailable'), 'the note chain now covers budgetUnavailable')
+  assert.ok(!host.includes('requirementsUnavailable'), 'the note chain now covers requirementsUnavailable')
+
+  // The delivery document still lists every one of them.
+  for (const name of [
+    'publicationCount', 'followUp', 'projectBudget',
+    'budgetUnavailable', 'requirementsUnavailable',
+    'publication', 'branch', 'lock', 'stalePreview',
+  ]) {
+    assert.ok(doc.includes(name), 'the wiring list still mentions ' + name)
+  }
 })
 
 test('the buttons still speak the actions the host names', () => {
