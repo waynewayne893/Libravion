@@ -8,6 +8,7 @@
 
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type Edge, type EdgeProps } from '@xyflow/react'
 import { ROUTE_KINDS, type RouteKind, type RouteStatus, type UniverseRoute } from './model.ts'
+import { LAYOUT_ROUTE_HINT } from './podView.ts'
 
 export type UniverseEdgeData = {
   route: UniverseRoute
@@ -15,6 +16,10 @@ export type UniverseEdgeData = {
   label: string
   // The relation is not part of the selection and steps back.
   dimmed: boolean
+  // Whether the line carries a real run: a dependency of the workflow both
+  // of its ends belong to. A line that only shows where an instance stands
+  // is a layout line, and it never shows the light of an active route.
+  runtime: boolean
 }
 
 export type UniverseFlowEdge = Edge<UniverseEdgeData> & {
@@ -29,8 +34,9 @@ export function routeEdgeData(
   status: RouteStatus,
   label: string,
   dimmed = false,
+  runtime = false,
 ): UniverseEdgeData {
-  return { route, status, label, dimmed }
+  return { route, status, label, dimmed, runtime }
 }
 
 // The colour of a route follows the state the host reported.
@@ -136,19 +142,28 @@ export function UniverseRouteEdge(props: EdgeProps<UniverseFlowEdge>) {
   const kind = props.data?.route.kind ?? 'reference'
   const status = props.data?.status ?? 'planned'
   const label = props.data?.label ?? ''
+  // A layout line says only where an instance stands: it stays quiet, and
+  // it says so when the pointer rests on it.
+  const runtime = props.data?.runtime ?? false
   return (
     <>
-      <BaseEdge
-        id={props.id}
-        path={path}
-        markerEnd={'url(#uni-arrow-' + kind + '-' + status + ')'}
-        className={
-          'uni-route is-' + kind + ' is-' + status +
-          (props.selected ? ' is-selected' : '') +
-          (props.data?.dimmed ? ' is-dimmed' : '')
-        }
-        interactionWidth={22}
-      />
+      <g>
+        {/* The line says what it is when the pointer rests on it: a layout
+            line never pretends to carry a run. */}
+        {!runtime && <title>{LAYOUT_ROUTE_HINT}</title>}
+        <BaseEdge
+          id={props.id}
+          path={path}
+          markerEnd={'url(#uni-arrow-' + kind + '-' + status + ')'}
+          className={
+            'uni-route is-' + kind + ' is-' + status +
+            (runtime ? ' is-runtime' : ' is-layout') +
+            (props.selected ? ' is-selected' : '') +
+            (props.data?.dimmed ? ' is-dimmed' : '')
+          }
+          interactionWidth={22}
+        />
+      </g>
       {label && (
         <EdgeLabelRenderer>
           <span

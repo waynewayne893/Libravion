@@ -26,7 +26,7 @@ import { GhostPreview } from './GhostPreview'
 import { PLANET_HEIGHT, PLANET_WIDTH } from './layout'
 import { hasSelection, relatedIds, routeAnchors } from './routing'
 import { POD_HEIGHT, POD_WIDTH, type GhostDrawing } from './spatial.ts'
-import { podSessionBound, podSummary } from './podView.ts'
+import { isRuntimeRoute, podSessionBound, podSummary, type ExecutionIdentity } from './podView.ts'
 import type { PlanetDetails } from './adapters/workflow.ts'
 import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 import type { Planet, PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
@@ -76,6 +76,15 @@ export type SpaceCanvasProps = {
   onCopyPlanet: (id: string) => void
   onFocusPlanet: (id: string) => void
   onViewportChange: (viewport: Viewport) => void
+}
+
+// The phase of an execution, when the host reported one. The projection
+// of today does not carry it; the field is read as it comes.
+function readPhase(node: unknown): string | null {
+  if (!node || typeof node !== 'object') return null
+  const execution = (node as { execution?: ExecutionIdentity | null }).execution
+  if (!execution || typeof execution !== 'object') return null
+  return typeof execution.phase === 'string' ? execution.phase : null
 }
 
 function CanvasInner({
@@ -148,6 +157,8 @@ function CanvasInner({
         // The session the host observed is the truth: the space may still
         // remember a binding that the host does not report any more.
         const bound = podSessionBound(planet, workflowNodes[planet.id])
+        // The phase of the execution, when the host reported one.
+        const phase = readPhase(workflowNodes[planet.id])
         const existing = byId.get(planet.id)
         if (existing) {
           const sameData =
@@ -156,13 +167,14 @@ function CanvasInner({
             existing.data.editable === editable &&
             existing.data.dimmed === dimmed &&
             existing.data.summary === summary &&
-            existing.data.bound === bound
+            existing.data.bound === bound &&
+            existing.data.phase === phase
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
           if (sameData && samePlace && existing.selected === selected) return existing
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, phase),
             selected,
           }
         }
@@ -171,7 +183,7 @@ function CanvasInner({
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
           style: { width: POD_WIDTH, height: POD_HEIGHT },
-          data: planetNodeData(planet, status, editable, dimmed, summary, bound),
+          data: planetNodeData(planet, status, editable, dimmed, summary, bound, phase),
           selected,
         }
       })
@@ -196,6 +208,14 @@ function CanvasInner({
         // leaves from and the side it enters through.
         const sourceHandle = anchors ? anchors.source + '-source' : null
         const targetHandle = anchors ? anchors.target + '-target' : null
+        // A line only carries the run when it is a real dependency of the
+        // workflow both of its ends belong to.
+        const runtime = isRuntimeRoute({
+          kind: route.kind,
+          sourceBound: Boolean(source?.nodeId),
+          targetBound: Boolean(target?.nodeId),
+          workflowBound: Boolean(space.workflow),
+        })
         const existing = byId.get(route.id)
         if (existing) {
           const sameData =
@@ -204,13 +224,14 @@ function CanvasInner({
             existing.data?.dimmed === dimmed
           const sameHandles =
             existing.sourceHandle === sourceHandle && existing.targetHandle === targetHandle
-          if (sameData && sameHandles && existing.selected === selected) return existing
+          const sameRuntime = existing.data?.runtime === runtime
+          if (sameData && sameHandles && sameRuntime && existing.selected === selected) return existing
           return {
             ...existing,
             sourceHandle,
             targetHandle,
             selected,
-            data: sameData ? existing.data : routeEdgeData(route, status, label, dimmed),
+            data: sameData && sameRuntime ? existing.data : routeEdgeData(route, status, label, dimmed, runtime),
           }
         }
         return {
@@ -221,7 +242,7 @@ function CanvasInner({
           sourceHandle,
           targetHandle,
           selected,
-          data: routeEdgeData(route, status, label, dimmed),
+          data: routeEdgeData(route, status, label, dimmed, runtime),
         }
       })
     })

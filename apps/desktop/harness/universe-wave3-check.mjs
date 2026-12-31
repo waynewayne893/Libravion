@@ -454,8 +454,10 @@ try {
   ].join('\n'))
   report.checks.focused = focused
   assert.equal(focused.drawer, true, 'the cockpit opened')
-  assert.equal(focused.cockpit, '设计复核', 'the cockpit shows the instance that waits')
-  assert.equal(focused.status, 'awaiting', 'the instance waits for a human')
+  // The pill goes to the most urgent instance first: a failure before a
+  // result that waits for an acceptance.
+  assert.equal(focused.cockpit, '交付统筹', 'the pill goes to the most urgent instance')
+  assert.equal(focused.status, 'failed', 'a failure comes first')
 
   const asked = await evalJson([
     "(() => {",
@@ -544,7 +546,7 @@ try {
   report.checks.runFocused = runFocused
   assert.equal(runFocused.cockpit, true, 'the cockpit opens over the run view')
   assert.equal(runFocused.command, false, 'the command center steps aside')
-  assert.equal(runFocused.cockpitName, '设计复核', 'the cockpit shows the instance that waits')
+  assert.equal(runFocused.cockpitName, '交付统筹', 'the pill goes to the most urgent instance')
 
   await evalJson([
     "(() => {",

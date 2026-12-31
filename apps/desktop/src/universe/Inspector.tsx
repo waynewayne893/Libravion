@@ -13,7 +13,6 @@ import type { Space, SpaceWorkflowBinding } from './model.ts'
 import type { UniverseRuntime } from './store.ts'
 import type { PlanetStatus, RouteStatus } from './model.ts'
 import {
-  planetStatusLabels,
   routeKindLabels,
   routeStatusLabels,
   spaceStatusFromPlanets,
@@ -27,6 +26,16 @@ import {
 } from './adapters/workflow.ts'
 import { productForDisplay } from '../productAgents.ts'
 import { ConfirmAction } from './ConfirmAction.tsx'
+import { EnergyCard, type EnergyEvidence } from './EnergyCard.tsx'
+import {
+  podStatusLabel,
+  sortTraceEvents,
+  traceFields,
+  traceTime,
+  type ExecutionIdentity,
+  type PodStatus,
+  type TracedEvent,
+} from './podView.ts'
 import type { NodeChoice, WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 
 const ROLES = Object.keys(roleNames) as Role[]
@@ -34,6 +43,23 @@ const ROLES = Object.keys(roleNames) as Role[]
 // The controls that change the run in a way that cannot be undone. They
 // ask before they act.
 const HIGH_IMPACT_CONTROLS = new Set(['stop', 'delete'])
+
+// The actions that accept a result. They ask once, and they carry no
+// reason: the result is the reason.
+const ACCEPT_ACTIONS = new Set(['accept', 'approve'])
+
+// The actions that turn a result down. The contract asks them to say why.
+const REASON_ACTIONS = new Set(['reject', 'revoke', 'rework'])
+
+// A node that is bound to a run and may carry the fields the contract
+// names. The projection of today reports fewer of them.
+type TracedNode = WorkflowNodeProjection & {
+  attempt?: number | null
+  requestId?: string | null
+  execution?: ExecutionIdentity | null
+}
+
+type DetailedPlanet = PlanetDetails & { energy?: EnergyEvidence | null }
 
 export type InspectorProps = {
   runtime: UniverseRuntime
@@ -55,8 +81,9 @@ export type InspectorProps = {
   // The run view shows the same details without the fields to change them.
   readOnly?: boolean | undefined
   // The host decides which action a node accepts. The space only forwards
-  // the request; it never performs the action itself.
-  onRequestAction?: ((planetId: string, action: string) => void) | undefined
+  // the request; it never performs the action itself. A reason travels with
+  // the request when the contract asks for one.
+  onRequestAction?: ((planetId: string, action: string, reason?: string) => void) | undefined
   // The same for the controls of the whole run.
   onRequestControl?: ((control: string) => void) | undefined
   onBindWorkflow: (workflow: SpaceWorkflowBinding | null) => void
@@ -199,6 +226,49 @@ export function Inspector({
   const status = statuses[planet?.id ?? ''] ?? 'unknown'
   const roleLabel = planet?.role ? roleNames[planet.role] : '未设定角色'
   const modelLabel = planet?.model ?? '宿主未报告模型'
+  // The identity of the run, as far as the host reported it.
+  const traced = (node ?? {}) as TracedNode
+  const execution = traced.execution ?? null
+  const phase = execution && typeof execution.phase === 'string' ? execution.phase : null
+  const trace = traceFields({
+    attempt: traced.attempt ?? null,
+    requestId: traced.requestId ?? null,
+    runtimeId: execution?.runtimeId ?? null,
+    sessionId: traced.sessionId ?? null,
+  })
+  const events = sortTraceEvents(((detail as DetailedPlanet | undefined)?.events ?? []) as TracedEvent[])
+  // The energy evidence, when the host reported any.
+  const energy = (detail as DetailedPlanet | undefined)?.energy ?? null
+  const hasEnergy = Boolean(
+    energy &&
+      (energy.model ||
+        energy.quota ||
+        energy.budget ||
+        energy.stats ||
+        energy.suggestion),
+  )
+  // A result that waits for a human: the excerpt, the evidence and the
+  // structured actions stand together.
+  const awaitingReview =
+    (status as PodStatus) === 'submitted' || (status as PodStatus) === 'awaiting'
+  const allowed = detail?.allowed ?? []
+  const reviewActions = allowed.filter(
+    (action) => ACCEPT_ACTIONS.has(action) || REASON_ACTIONS.has(action),
+  )
+  const canReconcile = allowed.includes('reconcile')
+  // The actions of a result live in the review area; the rest stays here.
+  const genericActions = awaitingReview
+    ? allowed.filter((action) => !ACCEPT_ACTIONS.has(action) && !REASON_ACTIONS.has(action))
+    : allowed
+  const excerpt = (detail?.outputs ?? []).filter((output) => output.kind === 'result')
+  const evidenceChips = [
+    ...(detail?.outputs ?? [])
+      .filter((output) => output.kind === 'evidence')
+      .map((output) => ({ id: output.id, label: output.label })),
+    ...(detail?.inputs ?? [])
+      .filter((input) => input.kind === 'link')
+      .map((input) => ({ id: input.id, label: input.label })),
+  ]
   return (
     <aside className="universe-inspector" aria-label="详情">
       {planet && (
@@ -214,7 +284,7 @@ export function Inspector({
               </small>
             </span>
             <span className="uni-cockpit-status" data-status={status}>
-              {planetStatusLabels[status]}
+              {podStatusLabel({ status: status as PodStatus, phase })}
             </span>
           </header>
           <div className="uni-cockpit-actions">
@@ -246,11 +316,35 @@ export function Inspector({
             )}
           </div>
           <div className="uni-cockpit-blocks">
+            <section className="uni-detail-block uni-trace">
+              <h4>执行追溯</h4>
+              <div className="uni-trace-row">
+                {trace.map((field) => (
+                  <span className="uni-trace-field" key={field.key}>
+                    <span className="uni-trace-key">{field.label}</span>
+                    <span className="uni-trace-value">{field.value}</span>
+                  </span>
+                ))}
+              </div>
+            </section>
+            {hasEnergy && (
+              <div className="uni-detail-block">
+                <EnergyCard
+                  agent={planet.agent}
+                  model={energy?.model ?? null}
+                  capability={energy?.capability ?? null}
+                  quota={{ ...(detail?.quota ?? {}), ...(energy?.quota ?? {}) }}
+                  budget={energy?.budget ?? null}
+                  stats={energy?.stats ?? null}
+                  suggestion={energy?.suggestion ?? null}
+                />
+              </div>
+            )}
             <section className="uni-detail-block">
               <h4>人工干预动作</h4>
-              {detail && detail.allowed.length > 0 ? (
+              {genericActions.length > 0 ? (
                 <span className="uni-detail-actions">
-                  {detail.allowed.map((action) => {
+                  {genericActions.map((action) => {
                     const label = nodeActionLabels[action] ?? action
                     return (
                       <ConfirmAction
@@ -265,17 +359,103 @@ export function Inspector({
                   })}
                 </span>
               ) : (
-                <p className="uni-detail-muted">宿主没有开放这个节点的操作。</p>
+                <p className="uni-detail-muted">
+                  {awaitingReview
+                    ? '这个成果的动作在下面的验收区。'
+                    : '宿主没有开放这个节点的操作。'}
+                </p>
               )}
             </section>
+            {awaitingReview && (
+              <section className="uni-detail-block uni-review">
+                <h4>成果验收</h4>
+                {excerpt.length > 0 ? (
+                  <div className="uni-review-excerpt">
+                    {excerpt.map((output) => (
+                      <p key={output.id}>{output.label}</p>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="uni-detail-muted">宿主未报告成果原文。</p>
+                )}
+                {evidenceChips.length > 0 && (
+                  <div className="uni-review-evidence">
+                    {evidenceChips.map((chip) => (
+                      <span className="uni-chip" key={chip.id}>
+                        {chip.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {reviewActions.length > 0 ? (
+                  <span className="uni-detail-actions">
+                    {reviewActions.map((action) => {
+                      const label = nodeActionLabels[action] ?? action
+                      const needsReason = REASON_ACTIONS.has(action)
+                      return (
+                        <ConfirmAction
+                          key={action}
+                          label={label}
+                          question={
+                            needsReason
+                              ? '确认「' + label + '」？原因会随请求交给宿主。'
+                              : '确认「' + label + '」？'
+                          }
+                          reason={
+                            needsReason
+                              ? { label: '原因', placeholder: '写下这次决定的原因' }
+                              : undefined
+                          }
+                          disabled={!onRequestAction}
+                          disabledReason="宿主没有提供这个操作的接口。"
+                          onConfirm={(reason) => onRequestAction?.(planet.id, action, reason)}
+                        />
+                      )
+                    })}
+                  </span>
+                ) : (
+                  <p className="uni-detail-muted">宿主没有开放这个成果的验收动作。</p>
+                )}
+              </section>
+            )}
+            {(status as PodStatus) === 'unknown' && canReconcile && (
+              <section className="uni-detail-block uni-reconcile">
+                <h4>待对账</h4>
+                <p className="uni-detail-muted">
+                  宿主没有报告这个实例的结果。未知结果不会被自动重发：先核实，再决定。
+                </p>
+                <span className="uni-detail-actions">
+                  <button
+                    tabIndex={0}
+                    type="button"
+                    className="uni-button"
+                    disabled={!onRequestAction}
+                    title={onRequestAction ? undefined : '宿主没有提供这个操作的接口。'}
+                    onClick={() => onRequestAction?.(planet.id, 'reconcile')}
+                  >
+                    核实对账
+                  </button>
+                </span>
+              </section>
+            )}
             <section className="uni-detail-block">
               <h4>最近运行事件</h4>
-              {detail && detail.events.length > 0 ? (
-                <ol className="uni-detail-list">
-                  {detail.events.map((event) => (
-                    <li key={event.id}>
+              {events.length > 0 ? (
+                <ol className="uni-detail-list uni-event-list">
+                  {events.map((event, index) => (
+                    <li key={event.id ?? 'event-' + index}>
+                      <span className="uni-event-time">{traceTime(event.at)}</span>
                       {event.label}
                       <span className="uni-detail-muted"> · {event.state}</span>
+                      {event.evidence && event.evidence.length > 0 && (
+                        <span className="uni-event-evidence">
+                          {event.evidence.map((item) => (
+                            <span className="uni-chip" key={item}>
+                              {item}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ol>

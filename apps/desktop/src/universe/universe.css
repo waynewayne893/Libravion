@@ -697,6 +697,27 @@
   filter: saturate(0.3);
 }
 
+/* A result that waits for a human wears the amber of a thing to accept
+   and the teal of a thing to check. */
+.uni-planet[data-status='submitted'] {
+  border-color: rgba(234, 179, 8, 0.45);
+  box-shadow:
+    0 0 0 1px rgba(234, 179, 8, 0.6),
+    0 0 0 4px rgba(45, 212, 191, 0.14),
+    0 18px 40px rgba(0, 0, 0, 0.46);
+}
+
+.uni-planet[data-status='submitted'] .uni-pod-rim {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(234, 179, 8, 0.92) 30%,
+    rgba(45, 212, 191, 0.92) 70%,
+    transparent
+  );
+  opacity: 1;
+}
+
 .uni-planet.is-unlinked .uni-pod-rim {
   opacity: 0.45;
 }
@@ -880,6 +901,30 @@
 
 .uni-pod-status[data-status='stopped'] {
   color: var(--lr-text-muted);
+}
+
+/* A result that waits for a human is neither running nor done: it wears
+   the amber of a thing to accept. */
+.uni-pod-status[data-status='submitted'] {
+  color: #EAB308;
+  background: rgba(234, 179, 8, 0.12);
+  border-color: rgba(234, 179, 8, 0.4);
+}
+
+.uni-pod-status[data-status='stopping'] {
+  color: var(--lr-status-warning-fg);
+  background: var(--lr-status-warning-bg);
+  border-color: var(--lr-status-warning-border);
+}
+
+.uni-pod-status[data-status='pending'] {
+  color: var(--lr-text-secondary);
+}
+
+.uni-pod-status[data-status='blocked'] {
+  color: var(--lr-status-danger-fg);
+  background: var(--lr-status-danger-bg);
+  border-color: var(--lr-status-danger-border);
 }
 
 .uni-pod-status[data-status='unlinked'],
@@ -1182,6 +1227,20 @@
 
 .uni-route.is-selected {
   stroke-width: 2.8;
+}
+
+/* A line that only shows where an instance stands never carries the run:
+   it stays a quiet dashed line, and it never shows the light of an active
+   route. */
+.uni-route.is-layout {
+  color: var(--lr-border-strong);
+  stroke-dasharray: 2 6;
+  stroke-width: 1.4;
+  opacity: 0.5;
+}
+
+.uni-route.is-layout.is-selected {
+  stroke-width: 1.8;
 }
 
 /* The label of a relation is a small frosted capsule. */
@@ -2019,6 +2078,248 @@
 
 :root[data-theme='light'] .uni-demo-chip {
   background: color-mix(in srgb, var(--lr-color-brass-soft) 88%, transparent);
+}
+
+/* The trace of a run: the attempt, the request, the runtime and the
+   session. Every field the host did not report says so. */
+.uni-trace-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lr-space-1) var(--lr-space-2);
+}
+
+.uni-trace-field {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+}
+
+.uni-trace-key {
+  color: var(--lr-text-muted);
+}
+
+.uni-trace-value {
+  color: var(--lr-text-primary);
+  font-family: var(--lr-font-mono);
+}
+
+/* The events of a run, with the moment they happened and the receipts they
+   carry. */
+.uni-event-list li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.uni-event-time {
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-event-evidence {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* A small chip of a receipt, an excerpt or a reference. */
+.uni-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The workspace of an acceptance: the excerpt, the evidence and the
+   structured actions stand together. */
+.uni-review-excerpt {
+  padding: var(--lr-space-2);
+  margin-bottom: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-canvas);
+}
+
+.uni-review-excerpt p {
+  margin: 0;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.uni-review-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: var(--lr-space-2);
+}
+
+/* The reason an action carries travels with the request. */
+.uni-confirm-reason {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+}
+
+.uni-confirm-reason input {
+  font: inherit;
+  font-size: var(--lr-type-11);
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 2px 6px;
+  width: 100%;
+  min-width: 150px;
+}
+
+/* The evidence of the compute an instance runs on. */
+.uni-energy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-2);
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+}
+
+.uni-energy-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-font-size-caption);
+  font-weight: 600;
+  color: var(--lr-text-secondary);
+}
+
+.uni-energy-head small {
+  font-size: var(--lr-type-10);
+  font-weight: 400;
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.uni-energy-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+}
+
+.uni-energy-key {
+  flex: none;
+  width: 68px;
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-value {
+  min-width: 0;
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* The suggestion to hand the work over. It is a note, never an action. */
+.uni-energy-suggest {
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-color-brass-soft-border);
+  background: var(--lr-color-brass-soft);
+}
+
+.uni-energy-suggest-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-suggest-head strong {
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+}
+
+.uni-energy-suggest-reason {
+  margin: 4px 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-secondary);
+}
+
+.uni-energy-suggest-note {
+  margin: 4px 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
+/* The structure of a constellation, written on its card. */
+.uni-tpl-structure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.uni-tpl-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+}
+
+.uni-tpl-tag.is-gate {
+  color: var(--lr-status-warning-fg);
+  border-color: var(--lr-status-warning-border);
+  background: var(--lr-status-warning-bg);
+}
+
+.uni-tpl-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* The boundary of a shape: it is a structure, never a permission. */
+.uni-tpl-boundary {
+  margin: 0 0 var(--lr-space-2);
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-muted);
 }
 
 /* Keep a usable canvas inside the desktop rail, activity drawer and split panes. */

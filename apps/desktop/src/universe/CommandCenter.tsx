@@ -5,7 +5,14 @@
 // through a callback and never approves, dispatches or stops anything.
 
 import { useState } from 'react'
-import { planetStatusLabels, routeStatusLabels } from './model.ts'
+import { routeStatusLabels } from './model.ts'
+import { EnergyCard } from './EnergyCard.tsx'
+import {
+  POD_STATUS_LABELS,
+  hasEnergyEvidence,
+  readEnergyEvidence,
+  type PodStatus,
+} from './podView.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
 import type { Agent } from '../workflow/contract.ts'
 import {
@@ -51,7 +58,9 @@ function Item({
     <li className="uni-cc-item" data-status={item.status}>
       <div className="uni-cc-item-head">
         <strong>{item.name}</strong>
-        <span className="uni-cc-state">{planetStatusLabels[item.status]}</span>
+        <span className="uni-cc-state">
+          {POD_STATUS_LABELS[item.status as PodStatus] ?? '状态未知'}
+        </span>
       </div>
       <small>
         {item.agentLabel}
@@ -115,6 +124,14 @@ export function CommandCenter({
   // The goal was handed over. The panel says so for a moment, without a
   // banner under the bar.
   const [sent, setSent] = useState(false)
+  // The energy evidence of the space, when the host reported any of it.
+  const energyEntry = Object.entries(nodes).find(([, node]) =>
+    hasEnergyEvidence(readEnergyEvidence(node)),
+  )
+  const energy = energyEntry ? readEnergyEvidence(energyEntry[1]) : null
+  const energyAgent = energyEntry
+    ? space.planets.find((planet) => planet.id === energyEntry[0])?.agent ?? null
+    : null
   const groups = groupCommandCenterItems(items)
   const sections = [
     { key: 'attention' as const, list: groups.attention },
@@ -131,6 +148,18 @@ export function CommandCenter({
           {space.name} · {items.length} 个实例
           {attention > 0 ? ' · ' + attention + ' 个需要你处理' : ''}
         </p>
+        {energy && (
+          <EnergyCard
+            agent={energyAgent}
+            model={energy.model ?? null}
+            capability={energy.capability ?? null}
+            quota={energy.quota ?? null}
+            budget={energy.budget ?? null}
+            stats={energy.stats ?? null}
+            suggestion={energy.suggestion ?? null}
+            compact
+          />
+        )}
         {attention > 0 && (
           <p className="uni-cc-note">
             这里只指出需要你处理的地方。确认、批准与停止都由你和宿主决定。

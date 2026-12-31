@@ -23,6 +23,7 @@ import {
 } from './templates.ts'
 import { ConstellationMiniMap } from './ConstellationMiniMap.tsx'
 import { routeKindLabels, type Space } from './model.ts'
+import { ROLE_LABELS, structureLabels } from './podView.ts'
 
 export type ConstellationProps = {
   space: Space
@@ -204,6 +205,9 @@ function TemplateCard({
   onCopy?: ((template: ConstellationTemplate) => void) | undefined
   onDelete?: ((id: string) => void) | undefined
 }) {
+  // The structure of the shape: how many instances, how many relations,
+  // how many gates wait for a human and which roles it needs.
+  const structure = structureLabels(template)
   return (
     <li className="uni-tpl-card">
       <ConstellationMiniMap
@@ -226,6 +230,24 @@ function TemplateCard({
         </small>
       </div>
       <p>{template.description || '没有说明。'}</p>
+      <div className="uni-tpl-structure">
+        <span className="uni-tpl-tag">{structure.nodes} 节点</span>
+        <span className="uni-tpl-tag">{structure.links} 连线</span>
+        <span className={'uni-tpl-tag' + (structure.gates > 0 ? ' is-gate' : '')}>
+          {structure.gates} 人工门禁
+        </span>
+      </div>
+      <div className="uni-tpl-roles">
+        {structure.roles.length > 0 ? (
+          structure.roles.map((role) => (
+            <span className="uni-chip" key={role}>
+              {ROLE_LABELS[role] ?? role}
+            </span>
+          ))
+        ) : (
+          <span className="uni-detail-muted">未设定角色</span>
+        )}
+      </div>
       <div className="uni-tpl-actions">
         <button
           tabIndex={0}
@@ -368,6 +390,9 @@ export function Constellation({
     <aside className="universe-inspector uni-tpl" aria-label="星座模板">
       <section className="uni-tpl-group">
         <h4>保存当前空间</h4>
+        <p className="uni-tpl-boundary">
+          模板仅复用协作结构，应用不授予执行权限，不含私人会话、账户凭据与项目预算。
+        </p>
         <p className="uni-cc-muted">
           保存的是形状：实例、角色与连线。运行状态、会话与账户不会进入模板。
         </p>
@@ -488,6 +513,9 @@ export function Constellation({
 
       <section className="uni-tpl-group">
         <h4>导入</h4>
+        <p className="uni-tpl-boundary">
+          模板仅复用协作结构，导入不授予执行权限，不含私人会话、账户凭据与项目预算。
+        </p>
         <textarea
           className="uni-tpl-text"
           aria-label="导入模板"

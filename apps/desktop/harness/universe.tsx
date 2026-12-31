@@ -71,6 +71,160 @@ const demoAdapter: UniverseAdapter = {
     return { ...projection, planets, routes, details }
   },
 }
+// ---- the multi agent scenario -----------------------------------------
+//
+// The contract of the native multi agent core, in one small space: a result
+// that waits for an acceptance, a run the host only registered, a result
+// nobody can read yet and a finished delivery. Every field here is
+// synthetic; it says what the view shows when the host reports the states
+// and the identities of the contract.
+
+const multiagent = new URLSearchParams(window.location.search).get('multiagent') === '1'
+
+const MULTIAGENT_STATES: Record<string, string> = {
+  'planet-1': 'submitted',
+  'planet-2': 'running',
+  'planet-3': 'unknown',
+  'planet-4': 'done',
+}
+
+const MULTIAGENT_DETAILS: Record<string, Record<string, unknown>> = {
+  'planet-1': {
+    inputs: [
+      { id: 'note-1', label: '笔记摘录 季度材料', kind: 'note' },
+      { id: 'link-1', label: 'https://example.invalid/issue/7', kind: 'link' },
+    ],
+    outputs: [
+      { id: 'result-1', label: '取证明细已整理：3 份来源、1 处口径冲突待裁决。', kind: 'result' },
+      { id: 'evidence-1', label: 'worktree:sample', kind: 'evidence' },
+    ],
+    events: [
+      {
+        id: 'event-3',
+        seq: 12,
+        at: 1767000000000,
+        label: '成果已提交，等待人工验收',
+        state: 'submitted',
+        agent: 'codex',
+        evidence: ['worktree:sample'],
+      },
+    ],
+    allowed: ['accept', 'reject', 'rework'],
+  },
+  'planet-2': {
+    events: [
+      {
+        id: 'event-4',
+        seq: 13,
+        at: 1767000006000,
+        label: '宿主已登记派发，等待原生确认',
+        state: 'running',
+        agent: 'antigravity',
+      },
+    ],
+    allowed: ['stop'],
+  },
+  'planet-3': {
+    energy: {
+      model: 'deepseek-v4.1-flash',
+      quota: {
+        label: '周额度 62%',
+        state: '紧张',
+        source: 'native/quota 观测',
+        observedAt: 1767000000000,
+        resetAt: 1767600000000,
+      },
+      budget: { rounds: 12, used: 4 },
+      stats: { elapsedMs: 84200, accepted: 3, submitted: 1 },
+      suggestion: {
+        agent: 'codex',
+        reason: '当前 Provider 额度偏紧，建议改由 Codex 接棒复核。',
+      },
+    },
+    events: [
+      {
+        id: 'event-5',
+        seq: 14,
+        at: 1767000012000,
+        label: '回包未知，等待对账',
+        state: 'unknown',
+        agent: 'deepseek-harness',
+      },
+    ],
+    allowed: ['reconcile'],
+  },
+  'planet-4': {
+    energy: { model: 'cursor-agent 兼容入口' },
+    events: [
+      {
+        id: 'event-6',
+        seq: 15,
+        at: 1767000018000,
+        label: '交付说明已生成',
+        state: 'done',
+        agent: 'grok-build',
+      },
+    ],
+    allowed: [],
+  },
+}
+
+// The identity of the run of every instance.
+const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
+  'planet-1': { attempt: 1, requestId: 'req-7f2a' },
+  'planet-2': {
+    attempt: 1,
+    requestId: 'req-9c11',
+    execution: {
+      instanceId: 'inst-2',
+      runtimeId: 'fixture-acp',
+      model: 'fixture-model',
+      effort: null,
+      catalogEpoch: null,
+      protocol: 'acp',
+      phase: 'dispatched',
+      registeredAt: 1767000005000,
+      settledAt: null,
+    },
+  },
+  'planet-3': { attempt: 2, requestId: 'req-0b44' },
+  'planet-4': { attempt: 1, requestId: 'req-33ce' },
+}
+
+const multiagentAdapter: UniverseAdapter = {
+  ...baseAdapter,
+  async project(space, projectId, refresh) {
+    const projection = await baseAdapter.project(space, projectId, refresh)
+    const planets = { ...projection.planets }
+    const details = { ...projection.details }
+    const nodes = { ...projection.nodes }
+    for (const planet of space.planets) {
+      const state = MULTIAGENT_STATES[planet.id]
+      if (!state) continue
+      planets[planet.id] = state as unknown as PlanetStatus
+      const detail = details[planet.id]
+      if (detail) {
+        details[planet.id] = {
+          ...detail,
+          ...(MULTIAGENT_DETAILS[planet.id] ?? {}),
+        } as typeof detail
+      }
+      const node = nodes[planet.id]
+      if (node) {
+        nodes[planet.id] = {
+          ...node,
+          ...(MULTIAGENT_NODES[planet.id] ?? {}),
+        } as typeof node
+      }
+    }
+    const routes = { ...projection.routes }
+    for (const route of space.routes) {
+      routes[route.id] = routeStatusFromPlanetStatus(planets[route.targetPlanetId])
+    }
+    return { ...projection, planets, routes, details, nodes }
+  },
+}
+
 const counters = { space: 0, planet: 0, route: 0 }
 const planets = [
   { id: 'planet-1', agent: 'codex', name: '架构规划', role: 'planner', sessionId: null, goal: '产出接口与数据结构方案', x: 60, y: 120 },
@@ -102,6 +256,40 @@ const seed: UniverseDocument = {
   ],
   activeSpaceId: 'space-1',
   counters,
+}
+
+// The space of the multi agent scenario: a result that waits, a run that
+// only the host knows, a result nobody can read and a finished delivery.
+const multiagentPlanets = [
+  { id: 'planet-1', agent: 'codex', name: '资料取证', role: 'coordinator', sessionId: 'demo-session-1', goal: '整理公开来源并标注口径冲突', x: 60, y: 140, nodeId: 'node-1' },
+  { id: 'planet-2', agent: 'antigravity', name: '独立复核', role: 'auditor', sessionId: 'demo-session-2', goal: '用新会话独立复核结论', x: 420, y: 40, nodeId: 'node-2' },
+  { id: 'planet-3', agent: 'deepseek-harness', name: '结果对账', role: 'auditor', sessionId: null, goal: '核对未知回包并决定是否重发', x: 420, y: 340, nodeId: 'node-3' },
+  { id: 'planet-4', agent: 'grok-build', name: '交付说明', role: 'integrator', sessionId: null, goal: '汇总为交付说明', x: 780, y: 220, nodeId: 'node-4' },
+]
+
+const multiagentDocument: UniverseDocument = {
+  version: 1,
+  spaces: [
+    {
+      id: 'space-1',
+      projectId: 1,
+      name: '多 Agent 协作',
+      planets: multiagentPlanets.map((planet) => ({ ...planet })),
+      routes: [
+        { id: 'route-1', sourcePlanetId: 'planet-1', targetPlanetId: 'planet-2', kind: 'dependency', label: '任务依赖' },
+        { id: 'route-2', sourcePlanetId: 'planet-2', targetPlanetId: 'planet-3', kind: 'handoff', label: '上下文交接' },
+        { id: 'route-3', sourcePlanetId: 'planet-3', targetPlanetId: 'planet-4', kind: 'delivery', label: '成果引用' },
+      ],
+      viewport: { x: 0, y: 0, zoom: 1 },
+      workflow: { projectId: 1, flowId: 101 },
+      version: 1,
+      createdAt: 0,
+      updatedAt: 0,
+      archived: false,
+    },
+  ],
+  activeSpaceId: 'space-1',
+  counters: { space: 0, planet: 4, route: 3 },
 }
 
 // A larger space, so the canvas can be read at 5, 20 and 50 instances.
@@ -167,6 +355,7 @@ const storage = browserStorage()
 // after the previous page has finished its own write on unload.
 const scale = Number(new URLSearchParams(window.location.search).get('scale') || 0)
 if (scale > 0) saveUniverse(storage, scaledDocument(scale))
+if (multiagent) saveUniverse(storage, multiagentDocument)
 if (sessionStorage.getItem('harness:reset') === '1') {
   sessionStorage.removeItem('harness:reset')
   clearUniverse(storage)
@@ -240,7 +429,7 @@ function Harness() {
         </button>
       </div>
       <div className="harness-surface">
-        <UniverseView adapter={demoAdapter}
+        <UniverseView adapter={multiagent ? multiagentAdapter : demoAdapter}
           projectId={1}
           projectName="临时项目"
           storage={storage}

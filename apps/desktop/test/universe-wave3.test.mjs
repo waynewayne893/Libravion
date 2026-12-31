@@ -114,10 +114,11 @@ test('the pill points at the instances that wait for a human', () => {
     d: 'running',
   })
   assert.equal(attention.length, 2)
-  assert.equal(attention[0].planetId, 'b')
-  assert.equal(attention[0].tone, 'awaiting')
-  assert.equal(attention[1].planetId, 'c')
-  assert.equal(attention[1].tone, 'failed')
+  // The most urgent comes first: a failure before a result that waits.
+  assert.equal(attention[0].planetId, 'c')
+  assert.equal(attention[0].tone, 'failed')
+  assert.equal(attention[1].planetId, 'b')
+  assert.equal(attention[1].tone, 'awaiting')
 })
 
 test('a space without anything to decide has no pill', () => {

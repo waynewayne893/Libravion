@@ -12,8 +12,8 @@ import { AgentLogo } from '../AgentLogo'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability'
 import { roleNames } from '../workflow/contract.ts'
 import { productAgentIds } from '../productAgents.ts'
-import { planetStatusLabels, type Planet, type PlanetStatus } from './model.ts'
-import { roleMark } from './podView.ts'
+import type { Planet, PlanetStatus } from './model.ts'
+import { podStatusLabel, roleMark, type PodStatus } from './podView.ts'
 import { usePodActions } from './podActions.tsx'
 
 export type UniversePlanetData = {
@@ -25,6 +25,8 @@ export type UniversePlanetData = {
   summary: string
   // Whether a session is bound to this instance, as the host reports it.
   bound: boolean
+  // The phase of the execution, when the host reported one.
+  phase: string | null
   // The mark of a leading role, and whether the card leads.
   mark: string | null
   lead: boolean
@@ -44,6 +46,7 @@ export function planetNodeData(
   dimmed = false,
   summary = '',
   bound = false,
+  phase: string | null = null,
 ): UniversePlanetData {
   const mark = roleMark(planet.role)
   return {
@@ -53,6 +56,7 @@ export function planetNodeData(
     roleLabel: planet.role ? roleNames[planet.role] : null,
     summary,
     bound,
+    phase,
     mark: mark ? mark.mark : null,
     lead: Boolean(mark && mark.lead),
     editable,
@@ -61,7 +65,7 @@ export function planetNodeData(
 }
 
 export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNode>) {
-  const { planet, status, agentLabel, roleLabel, summary, bound, mark, lead, editable, dimmed } = data
+  const { planet, status, agentLabel, roleLabel, summary, bound, phase, mark, lead, editable, dimmed } = data
   const actions = usePodActions()
   const [choosing, setChoosing] = useState(false)
   const session = actions ? actions.session(planet.id) : null
@@ -101,7 +105,9 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
         </span>
         <span className="uni-pod-status" data-status={status}>
           <span className="uni-pod-dot" aria-hidden="true" />
-          <span className="uni-pod-status-text">{planetStatusLabels[status]}</span>
+          <span className="uni-pod-status-text">
+            {podStatusLabel({ status: status as PodStatus, phase })}
+          </span>
         </span>
       </span>
       <span className="uni-pod-body">

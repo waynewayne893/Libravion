@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T18:33:14.531Z",
+  "generatedAt": "2026-12-31T19:44:07.867Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -60,14 +60,14 @@
       "realOpacity": 1
     },
     "pill": {
-      "text": "1 个节点等待人工确认 · 1 个节点失败 · 点击定位",
+      "text": "1 个节点失败 · 1 个节点等待人工确认 · 点击定位",
       "tone": "failed"
     },
     "focused": {
       "drawer": true,
-      "cockpit": "设计复核",
-      "selected": "planet-3",
-      "status": "awaiting"
+      "cockpit": "交付统筹",
+      "selected": "planet-4",
+      "status": "failed"
     },
     "confirm": {
       "open": true,
@@ -79,16 +79,16 @@
     },
     "sent": {
       "text": "已转交",
-      "notice": "人工干预 accept · planet-3"
+      "notice": "人工干预 accept · planet-4"
     },
     "runPill": {
       "visible": true,
-      "text": "1 个节点等待人工确认 · 1 个节点失败 · 点击定位"
+      "text": "1 个节点失败 · 1 个节点等待人工确认 · 点击定位"
     },
     "runFocused": {
       "cockpit": true,
       "command": false,
-      "cockpitName": "设计复核"
+      "cockpitName": "交付统筹"
     },
     "light": {
       "canvas": "rgb(245, 247, 251)",
