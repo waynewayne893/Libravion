@@ -115,20 +115,34 @@
 ## 合入方式
 
 - 本分支只改 `apps/desktop/src/universe/` 下的视图文件与其测试、harness，以及 `docs/delivery/` 的证据。
-- 与核心线同时改动的文件只有 `universe/Planet.tsx`、`universe/Inspector.tsx`、`universe/CommandCenter.tsx`、`universe/SpaceCanvas.tsx`；合入时这几处的取舍是：保留核心线的接线（`PodActions.live`/`review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留前端的契约措辞与证据态（`已派发等待响应`/`执行中`/`在途`/`在途 · 未观测`/`状态未知`、布局线不带运行色、驳回原因随请求上行）。
+- 与核心线同时改动的视图文件只有 `universe/Planet.tsx`、`universe/Inspector.tsx`、`universe/CommandCenter.tsx`、`universe/SpaceCanvas.tsx`；手工调和时这几处的取舍是：保留核心线的接线（`PodActions.live`/`review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留前端的契约措辞与证据态（`已派发等待响应`/`执行中`/`在途`/`在途 · 未观测`/`状态未知`、布局线不带运行色、驳回原因随请求上行）。
+- **本分支已把核心线 `08eee80` 合进自己的历史**：集成方若先把核心线合进基线、再合本分支，git 的三方合并以 `08eee80` 为共同祖先，剩下要处理的只有前端视图的改动，其余文件在 git 层面没有冲突。上面那四个文件是两条线都碰过的视图文件，需要逐处取舍的也只是它们。
 
 ### 合入边界可复核
 
-　　本分支相对核心线 `08eee80` 的差异，除证据外只有 11 个前端归属的视图文件与两份登记文档。核心线归属的文件（`universe/adapters/`、`src/workflow/`、`universe/DesktopUniverse.tsx`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`universe/sharedContext.ts`、`universe/model.ts`）与共享边界文件（`universe/Universe.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/templates.ts`、`universe/workflowScope.ts`、`universe/workflowLayout.ts`）**逐字节一致**；禁止触碰的路径（`src-tauri/`、`src/workflow/`、`WorkflowPanel.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/DesktopUniverse.tsx`、`universe/adapters/`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`src/types/`）一行未动。
+　　本分支相对核心线 `08eee80` 的差异，除证据外共 22 个文件：11 个前端归属的视图文件（都在 `src/universe/`）、5 个 harness 文件、4 个测试文件与两份登记文档。核心线归属的文件（`universe/adapters/`、`src/workflow/`、`universe/DesktopUniverse.tsx`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`universe/sharedContext.ts`、`universe/model.ts`）与共享边界文件（`universe/Universe.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/templates.ts`、`universe/workflowScope.ts`、`universe/workflowLayout.ts`）**逐字节一致**；禁止触碰的路径（`src-tauri/`、`src/workflow/`、`WorkflowPanel.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/DesktopUniverse.tsx`、`universe/adapters/`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`src/types/`）一行未动。
 
 　　复核命令（在合入方的仓库里，把 `08eee80` 换成核心线的实际检查点）：
 
 ```sh
+# 差异总数（应为 22）：11 个视图文件、5 个 harness 文件、4 个测试文件、两份登记文档
+git diff --name-only 08eee80 HEAD -- \
+  apps/desktop/src apps/desktop/harness apps/desktop/test \
+  docs/delivery/UNIVERSE-FRONTEND-SYNC-STATUS.md docs/delivery/parallel/TRACK-C.md | wc -l
+
+# 逐字节一致的那批（输出为空即一致）
 git diff --stat 08eee80 HEAD -- \
   apps/desktop/src/universe/adapters apps/desktop/src/workflow \
   apps/desktop/src/universe/DesktopUniverse.tsx apps/desktop/src/universe/desktopBinding.ts \
   apps/desktop/src/universe/persistence.ts apps/desktop/src/universe/sharedContext.ts \
   apps/desktop/src/universe/model.ts apps/desktop/src/universe/Universe.tsx \
   apps/desktop/src/Desktop.tsx apps/desktop/src/Alpha2App.tsx
-# 输出为空即一致；非空的那几个就是合入时要人工取舍的地方。
+
+# 禁止触碰的路径（输出为空即一行未动）
+git diff --name-only 08eee80 HEAD -- \
+  apps/desktop/src-tauri apps/desktop/src/workflow apps/desktop/src/WorkflowPanel.tsx \
+  apps/desktop/src/Desktop.tsx apps/desktop/src/Alpha2App.tsx \
+  apps/desktop/src/universe/DesktopUniverse.tsx apps/desktop/src/universe/adapters \
+  apps/desktop/src/universe/desktopBinding.ts apps/desktop/src/universe/persistence.ts \
+  apps/desktop/src/types
 ```
