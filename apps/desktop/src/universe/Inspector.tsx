@@ -717,9 +717,9 @@ export function Inspector({
                 ))}
               </div>
             </details>
-            {hasEnergy && (
-              <details className="uni-detail-block uni-fold">
-                <summary className="uni-fold-summary">{energySummary}</summary>
+            <details className="uni-detail-block uni-fold">
+              <summary className="uni-fold-summary">{energySummary}</summary>
+              {hasEnergy && (
                 <EnergyCard
                   agent={planet.agent}
                   model={energy?.model ?? null}
@@ -731,8 +731,8 @@ export function Inspector({
                   slots={energy?.slots ?? (frameSlots.length > 0 ? frameSlots : null)}
                   candidates={energy?.candidates ?? null}
                 />
-              </details>
-            )}
+              )}
+            </details>
           </div>
           <section className="uni-cockpit-config">
             <button

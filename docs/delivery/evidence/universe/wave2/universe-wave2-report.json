@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T04:28:27.877Z",
+  "generatedAt": "2027-01-01T02:12:07.864Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -11,7 +11,7 @@
       "podHeight": 112,
       "rim": "linear-gradient(90deg, rgba(0, 0, 0, 0), rgb(59, 91, 219) 28%, rgb(59, 91, 219) 72%, rgba(0, 0, 0, 0))",
       "badgeSize": 34,
-      "centreOffset": 12,
+      "centreOffset": 0,
       "oldFoot": false,
       "wideNote": false,
       "demoChip": true,
@@ -25,11 +25,12 @@
       "drawer": true,
       "head": true,
       "blocks": [
+        "执行追溯",
         "人工干预动作",
         "成果摘录",
-        "输出成果",
+        "最近运行事件",
         "输入资料",
-        "最近运行事件"
+        "输出成果"
       ],
       "podActions": true,
       "selected": true,

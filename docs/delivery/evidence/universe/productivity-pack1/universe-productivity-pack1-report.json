@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T04:26:20.800Z",
+  "generatedAt": "2027-01-01T06:45:40.680Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -26,7 +26,9 @@
         "任务",
         "算力",
         "共享资料"
-      ]
+      ],
+      "canvasRight": 920,
+      "rightmostPod": 897
     },
     "energy": {
       "card": true,
@@ -61,8 +63,8 @@
       "canvas": "rgb(245, 247, 251)",
       "dockGap": 229,
       "sideways": false,
-      "leftmost": 107,
-      "rightmost": 693,
+      "leftmost": 95,
+      "rightmost": 681,
       "width": 800
     },
     "far": {

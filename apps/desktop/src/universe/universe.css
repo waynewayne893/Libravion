@@ -572,7 +572,9 @@
 /* The canvas ------------------------------------------------------- */
 
 /* The drawer takes the right side of the canvas; the drawing area steps
-   back so that nothing ends up under it. */
+   back so that nothing ends up under it. The origin of the canvas does
+   not move: the view the reader chose is never rewritten, and a card that
+   sat against the edge of the window stays inside it. */
 .universe.is-drawer-open .uni-canvas {
   padding-right: 24px;
 }
@@ -584,10 +586,6 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  /* The drawing area keeps a margin: no card touches the edge of the
-     window, and the drawer never covers the canvas. The view the reader
-     chose is never rewritten to make room. */
-  padding-left: 24px;
   background:
     radial-gradient(880px 520px at 14% -12%, rgba(59, 91, 219, 0.17), transparent 60%),
     radial-gradient(760px 460px at 86% 110%, rgba(116, 96, 245, 0.15), transparent 58%),

@@ -281,6 +281,43 @@ test('a host that reported no frame says so', async () => {
   assert.match(textOf(root), /宿主没有报告算力证据/, 'the panel says the host reported nothing')
 })
 
+test('an instance without evidence says the host measured nothing', async () => {
+  // The folded line is always there: with evidence it names what the host
+  // measured, without it it says that nothing was measured. The first
+  // screen never fills with rows the host did not report.
+  const { Inspector } = await loadDesktopModule('/src/universe/Inspector.tsx')
+  const props = {
+    runtime: {
+      document: { version: 1, spaces: [space()], activeSpaceId: 'space-1', counters: { space: 1, planet: 1, route: 0 } },
+      selectedPlanetId: 'planet-1',
+      selectedRouteId: null,
+      past: [],
+      future: [],
+    },
+    space: space(),
+    projectId: 1,
+    statuses: { 'planet-1': 'running' },
+    routeStatuses: {},
+    nodes: {},
+    flows: [],
+    choices: [],
+    onBindNode: () => {},
+    details: { 'planet-1': { inputs: [], outputs: [], events: [], allowed: [] } },
+    controls: [],
+    onBindWorkflow: () => {},
+    onRenamePlanet: () => {},
+    onSetRole: () => {},
+    onSetGoal: () => {},
+    onSetWorkingDirectory: () => {},
+    onRemovePlanet: () => {},
+    onRemoveRoute: () => {},
+  }
+  const root = await render(Inspector, props)
+  const text = textOf(root)
+  assert.match(text, /算力 · 暂无观测/, 'the folded line says the host measured nothing')
+  assert.match(text, /执行追溯/, 'the trace is folded into a line of its own')
+})
+
 async function render(Component, props) {
   let root
   await act(async () => {

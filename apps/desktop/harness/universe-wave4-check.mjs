@@ -663,6 +663,7 @@ try {
   assert.equal(compact.drawer, true, 'the side panel is there')
   assert.equal(compact.podWidth, 248, 'the card keeps its size')
   assert.equal(compact.sideways, false, 'the small window does not scroll sideways')
+  assert.equal(compact.inspectorScrolls, true, 'the long panel can be scrolled')
   await snap('04-wave4-light-and-800x560-compact')
 
   // ---- 6. an instance the host never reported ---------------------------

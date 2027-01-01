@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T04:29:30.996Z",
+  "generatedAt": "2027-01-01T02:13:03.741Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -48,10 +48,6 @@
         "none"
       ]
     },
-    "budget": {
-      "line": "轮次 2/2 · 并发 1",
-      "note": "已达项目预算或并发上限：新派发暂停，仍可验收成果、保存摘录与停止。"
-    },
     "shared": {
       "block": true,
       "chips": [
@@ -59,7 +55,9 @@
         "版本 v3",
         "来源 资料取证"
       ],
-      "boundary": "共享摘录只带走被明确选中的原文：私有会话、账户凭据与未选中的内容不会进入这里。"
+      "boundary": "共享摘录只带走被明确选中的原文：私有会话、账户凭据与未选中的内容不会进入这里。",
+      "budget": "轮次 2/2 · 并发 1",
+      "budgetNote": "已达项目预算或并发上限：新派发暂停，仍可验收成果、保存摘录与停止。"
     },
     "lightWide": {
       "canvas": "rgb(245, 247, 251)"
@@ -67,9 +65,7 @@
     "compact": {
       "canvas": "rgb(245, 247, 251)",
       "barHeight": 44,
-      "scrolls": false,
-      "tabsVisible": true,
-      "taskVisible": true,
+      "scrolls": true,
       "sideways": false
     }
   },

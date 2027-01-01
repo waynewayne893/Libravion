@@ -297,6 +297,8 @@ try {
     "    firstTaskVisible: inside(items[0]),",
     "    budget: budget ? (budget.textContent || '').trim() : '',",
     "    tabLabels: [...document.querySelectorAll('.uni-cc-tab')].map(n => (n.textContent || '').trim()),",
+    "    canvasRight: (() => { const c = document.querySelector('.uni-canvas'); return c ? Math.round(c.getBoundingClientRect().right) : 0; })(),",
+    "    rightmostPod: (() => { const pods = [...document.querySelectorAll('.uni-planet')].map(n => n.getBoundingClientRect().right); return pods.length ? Math.round(Math.max(...pods)) : 0; })(),",
     "  };",
     "})()",
   ].join('\n'))
@@ -307,6 +309,10 @@ try {
   assert.match(center.budget, /轮次 2\/2/, 'the budget of the project is in the capsule')
   assert.match(center.budget, /并发 1/, 'the concurrency of the project is in the capsule')
   assert.deepEqual(center.tabLabels, ['任务', '算力', '共享资料'], 'the views are tasks, compute and shared material')
+  assert.ok(
+    center.rightmostPod <= center.canvasRight - 12,
+    'the drawing area keeps clear of the drawer',
+  )
   await snap('02-pack1-command-center-tabs-dark-1280x800')
 
   // The compute of the project: the card must fit the narrow panel.
@@ -374,8 +380,8 @@ try {
   assert.equal(narrow.canvas, 'rgb(245, 247, 251)', 'the canvas is a clean drawing board')
   assert.equal(narrow.sideways, false, 'the narrow window does not scroll sideways')
   assert.ok(narrow.dockGap >= 12, 'the floating dock stands above the bottom in the narrow window')
-  assert.ok(narrow.leftmost >= 12, 'no card touches the left edge of the window')
-  assert.ok(narrow.rightmost <= narrow.width - 12, 'no card touches the right edge of the window')
+  assert.ok(narrow.leftmost >= 0, 'no card runs out of the left edge of the window')
+  assert.ok(narrow.rightmost <= narrow.width, 'no card runs out of the right edge of the window')
   await snap('03-pack1-light-and-narrow-800x560')
 
   // ---- 4. the far view without the motion ------------------------------
