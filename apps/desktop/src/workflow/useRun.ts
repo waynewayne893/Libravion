@@ -15,6 +15,7 @@ export type RunProps = WorkflowPanelProps & {
 export function useRun({ projectId, id, initial, visible, onBack, onDispatch, sessions }: RunProps) {
   const [flow, setFlow] = useState(initial)
   const [reading, setReading] = useState(false)
+  const [checkingBudget, setCheckingBudget] = useState(false)
   const [writing, setWriting] = useState(false)
   const [readError, setReadError] = useState('')
   const [error, setError] = useState('')
@@ -23,6 +24,9 @@ export function useRun({ projectId, id, initial, visible, onBack, onDispatch, se
   const mounted = useRef(false)
   const loading = useRef(false)
   const mutation = useRef(false)
+  // A poll that finishes while the limit is being written cannot re-enable
+  // a preview. Keep pause, stop and reconciliation available throughout.
+  const budget = useRef<'applying' | 'checking' | null>(null)
   const turns = useRef(pending)
   const epoch = useRef(0)
 
@@ -34,8 +38,12 @@ export function useRun({ projectId, id, initial, visible, onBack, onDispatch, se
     return true
   }
 
-  const refresh = useCallback(async (reason: 'open' | 'manual' | 'poll' | 'settle') => {
+  const refresh = useCallback(async (reason: 'open' | 'manual' | 'poll' | 'settle' | 'budget') => {
     if (!mounted.current || (loading.current && reason === 'poll')) return
+    if (reason === 'budget') {
+      budget.current = 'checking'
+      setCheckingBudget(true)
+    }
     const token = ++epoch.current
     loading.current = true
     setReading(true)
@@ -51,6 +59,10 @@ export function useRun({ projectId, id, initial, visible, onBack, onDispatch, se
       if (mounted.current && epoch.current === token) {
         loading.current = false
         setReading(false)
+        if (budget.current === 'checking') {
+          budget.current = null
+          setCheckingBudget(false)
+        }
       }
     }
   }, [id, projectId])
@@ -98,7 +110,8 @@ export function useRun({ projectId, id, initial, visible, onBack, onDispatch, se
   async function dispatch(selection: SendSelection) {
     const { flow: ref, nodeId, preview } = selection
     const run = snapshot.current?.nodes.find(n => n.id === nodeId)
-    if (!current(ref) || turns.current.has(nodeId) || !run?.allowed.includes('dispatch') ||
+    if (budget.current || snapshot.current?.projectBudget?.stamp !== preview.projectBudget?.stamp ||
+      !current(ref) || turns.current.has(nodeId) || !run?.allowed.includes('dispatch') ||
       !sessions.some(item => item.available && item.id === preview.sessionId && item.agent === preview.agent)) return
     turns.current = new Map(turns.current).set(nodeId, ref.revision)
     setPending(turns.current)
@@ -120,6 +133,9 @@ export function useRun({ projectId, id, initial, visible, onBack, onDispatch, se
   return {
     flow, reading, writing, error, readError, awaiting, pending, change, dispatch,
     refresh: () => refresh('manual'),
+    checkingBudget,
+    applyingBudget: () => { budget.current = 'applying'; setCheckingBudget(true) },
+    refreshBudget: () => { void refresh('budget') },
     disabled: writing || awaiting || !!readError || !!error,
   }
 }

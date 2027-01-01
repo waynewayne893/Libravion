@@ -159,7 +159,8 @@ export function Run(props: RunProps & Edit & {
   requestedReason?: string | undefined
   onMap?: (flow: Flow) => void
 }) {
-  const { flow, reading, writing, readError, error, awaiting, pending, refresh, change, dispatch, disabled } = useRun(props)
+  const { flow, reading, writing, readError, error, awaiting, pending, refresh, change, dispatch,
+    checkingBudget, applyingBudget, refreshBudget, disabled } = useRun(props)
   const [selection, choose] = useState(props.selectedNode ?? '')
   const [intent, discard] = useState(() => reviewIntent(props.initial, props.selectedNode, props.requestedAction, props.requestedReason))
   const review = props.visible && !readError && !error && flow?.projectId === props.projectId &&
@@ -213,8 +214,9 @@ export function Run(props: RunProps & Edit & {
         {flow.publicationsUnavailable && <p className="wf-note" role="status">项目摘录记录无法核对，暂时无法保存新摘录。</p>}
         {flow.requirementsUnavailable && <p className="wf-note">分配偏好不能核对，本次忽略偏好。重新保存草稿将替换原偏好。</p>}
         <EnergyPanel energy={props.energy} projectId={flow.projectId} />
-        <BudgetPanel key={'budget-' + flow.projectId} projectId={flow.projectId} disabled={disabled}
-          snapshot={flow.projectBudget} onChange={() => { void refresh() }} />
+        <BudgetPanel key={'budget-' + flow.projectId} projectId={flow.projectId} disabled={disabled || checkingBudget}
+          snapshot={flow.projectBudget ?? null} unavailable={!!flow.budgetUnavailable}
+          onApplying={applyingBudget} onChange={refreshBudget} />
         <ShareMethod key={'method-' + flow.revision} flow={flow} disabled={disabled || !props.visible} />
         <Controls key={flow.revision} allowDelete={!props.onMap} flow={flow} disabled={disabled} change={change} onEdit={props.onEdit} />
       </div>
@@ -231,7 +233,7 @@ export function Run(props: RunProps & Edit & {
         )}
         <NodeDetail review={review} energy={props.energy} flow={flow} node={node} run={run} pending={pending.has(run.id)}
           disabled={disabled || !props.visible} sessions={props.sessions} onOpenSession={props.onOpenSession}
-          choose={choose} send={dispatch} change={change} />
+          checkingBudget={checkingBudget} choose={choose} send={dispatch} change={change} />
       </div>
       <History key={JSON.stringify([flow.projectId,flow.id,flow.revision])} flow={flow} selected={run.id}
         disabled={!props.visible || !!readError || writing || flow.projectId !== props.projectId || flow.id !== props.id}

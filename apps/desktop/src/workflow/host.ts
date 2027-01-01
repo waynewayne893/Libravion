@@ -53,7 +53,11 @@ export async function projectBudget(projectId: number) {
 export async function setBudget(projectId: number, prior: ProjectBudget, change: BudgetChange) {
   checkedBudget(prior, projectId)
   const b = checkedBudget(await ask<ProjectBudget>(projectId, { op: 'setBudget', stamp: prior.stamp, change }), projectId)
+  // The Rust host compares the prior stamp and returns the new limits in
+  // the same transaction. Editing a ceiling never registers or settles work.
   check(b.revision === prior.revision + 1 && b.stamp !== prior.stamp &&
+    b.updatedAt !== null && b.updatedAt >= (prior.updatedAt ?? 0) && b.usedAgentTurns === prior.usedAgentTurns &&
+    b.outstanding === prior.outstanding && b.unknown === prior.unknown &&
     (change.kind === 'remove' ? b.limits === null :
       b.limits?.maxAgentTurns === change.maxAgentTurns && b.limits.parallel === change.parallel))
   return b

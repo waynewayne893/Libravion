@@ -23,6 +23,7 @@ type Args = Pick<WorkflowPanelProps, 'onOpenSession' | 'sessions' | 'energy'> & 
   run: NodeRun
   disabled: boolean
   pending: boolean
+  checkingBudget?: boolean
   review?: ReviewIntent | undefined
   change: (request: Mutation) => void
   send: (selection: SendSelection) => void
@@ -86,7 +87,7 @@ function PublishResult({ flow, run, disabled, change }: Pick<Args, 'flow' | 'run
   </div>
 }
 
-function Actions({ flow, node, run, energy, disabled, pending, sessions, send, change, review }: Args) {
+function Actions({ flow, node, run, energy, disabled, pending, checkingBudget, sessions, send, change, review }: Args) {
   const [note, setNote] = useState(review?.reason ?? '')
   const [declining, setDeclining] = useState(review?.action === 'reject' && node.kind === 'approval')
   const [proof, setProof] = useState('')
@@ -236,7 +237,7 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
       <>
         {(changed || agent !== node.agent) && <small>请先保存改派或上下文修改，或恢复原值后再预览。</small>}
         <Handoff flow={flow} node={node} sessions={sessions} energy={energy} send={send}
-          disabled={disabled || pending || changed || agent !== node.agent || !allowed('dispatch')} />
+          disabled={disabled || checkingBudget || pending || changed || agent !== node.agent || !allowed('dispatch')} />
       </>}
     {pending && <small role="status">正在等待会话回执，实际状态以事件记录为准。</small>}
     {allowed('correct') && <details>

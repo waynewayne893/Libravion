@@ -2641,6 +2641,123 @@ test('budget changes require two deliberate steps and a fresh project snapshot, 
   assert.match(ui.text(), /当前仅按各工作流限制/)
 })
 
+test('refreshing a paused run budget picks up other workflows without changing any limit', async t => {
+  let value = { projectId:7,revision:1,updatedAt:time,stamp:'a'.repeat(64),
+    limits:{maxAgentTurns:6,parallel:2},usedAgentTurns:1,outstanding:1,unknown:1,blocked:null }
+  const flow = () => single({allowed:[]},{state:'paused',projectBudget:value.limits ? value : undefined})
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [flow()]
+    if (req.op === 'read') return flow()
+    if (req.op === 'projectBudget') return value
+    assert.fail(req.op)
+  })
+  await ui.open()
+  await ui.click('项目工作流预算')
+  const reads = () => ui.calls.filter(c=>c.request.op==='read').length
+  const before = reads()
+  value = {...value,stamp:'b'.repeat(64),usedAgentTurns:2,outstanding:0,unknown:0}
+  await ui.click('刷新预算')
+  assert.equal(reads(),before+1,'same limit revision, changed usage and no running poll')
+  assert.doesNotMatch(ui.text(),/请刷新预算/)
+  assert.match(ui.text(),/项目累计 2 \/ 6 轮 · 在途 0/)
+  await ui.input('项目累计轮次上限','5')
+  await ui.click('核对新上限')
+  assert.match(ui.text(),/剩余 3 轮/)
+  value = {...value,stamp:'c'.repeat(64),revision:2,limits:null}
+  await ui.click('刷新状态')
+  assert.match(ui.text(),/请刷新预算/)
+  assert.ok(ui.button('确认项目预算').props.disabled)
+  await ui.click('刷新预算')
+  assert.doesNotMatch(ui.text(),/确认项目预算|请刷新预算/)
+  assert.match(ui.text(),/当前仅按各工作流限制/)
+  assert.ok(ui.calls.every(c => ['list','read','projectBudget'].includes(c.request.op)))
+})
+
+test('a policy edit cannot acknowledge changed counters or a clock rollback', async t => {
+  const host = await loadDesktopModule('/src/workflow/host.ts')
+  const prior = {projectId:7,revision:2,updatedAt:time,stamp:'a'.repeat(64),
+    limits:{maxAgentTurns:6,parallel:3},usedAgentTurns:3,outstanding:2,unknown:1,blocked:null}
+  const next = {...prior,revision:3,stamp:'b'.repeat(64),limits:null}
+  let reply = next
+  globalThis.__TAURI_INTERNALS__ = {invoke:async () => reply}
+  t.after(() => { delete globalThis.__TAURI_INTERNALS__ })
+  const save = () => host.setBudget(7,prior,{kind:'remove'})
+  assert.deepEqual(await save(),next)
+  for (const change of [{usedAgentTurns:4},{usedAgentTurns:2},{outstanding:1},{unknown:0},{updatedAt:time-1}]) {
+    reply = {...next,...change}
+    await assert.rejects(save())
+  }
+})
+
+test('a divergent budget retires confirmation before the next host read and leaves pause available', async t => {
+  const observed={projectId:7,revision:1,updatedAt:time,stamp:'a'.repeat(64),
+    limits:{maxAgentTurns:4,parallel:2},usedAgentTurns:1,outstanding:0,unknown:0,blocked:null}
+  const newer={...observed,stamp:'b'.repeat(64),usedAgentTurns:2}
+  const initial=single({}, {projectBudget:observed})
+  let finish, next=initial
+  const ui=await mount(t,req=>{
+    if(req.op==='list') return [initial]
+    if(req.op==='read') return next
+    if(req.op==='preview') return {...handoff,projectBudget:observed}
+    if(req.op==='projectBudget') return newer
+    assert.fail(req.op)
+  },{sessions:[session]})
+  await ui.open()
+  await ui.input(sessionSelect(ui),session.id)
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui),true)
+  assert.equal(ui.button('确认发送一轮').props.disabled,false)
+  next=new Promise(resolve=>{finish=resolve})
+  await ui.click('项目工作流预算')
+  assert.doesNotMatch(ui.text(),/确认发送一轮/)
+  assert.ok(ui.button('预览交接内容').props.disabled)
+  assert.ok(!ui.button('暂停').props.disabled)
+  await act(async()=>{finish({...initial,projectBudget:newer})})
+  assert.doesNotMatch(ui.text(),/请刷新预算|确认发送一轮/)
+  assert.equal(ui.button('预览交接内容').props.disabled,false)
+  assert.equal(ui.calls.filter(c=>c.request.op==='preview').length,1)
+})
+
+test('applying a budget drops a preview before IPC and a lost reply refreshes without retrying', async t => {
+  const before={projectId:7,revision:1,updatedAt:time,stamp:'a'.repeat(64),
+    limits:{maxAgentTurns:3,parallel:1},usedAgentTurns:1,outstanding:0,unknown:0,blocked:null}
+  const after={...before,revision:2,stamp:'b'.repeat(64),
+    limits:{maxAgentTurns:1,parallel:1},blocked:'项目累计轮次已达上限。'}
+  const flow=single({}, {projectBudget:before})
+  let current=flow, fail, sends=0
+  const ui=await mount(t,req=>{
+    if(req.op==='list') return [flow]
+    if(req.op==='read') return current
+    if(req.op==='preview') return {...handoff,projectBudget:before}
+    if(req.op==='projectBudget') return before
+    if(req.op==='setBudget') return new Promise((_,reject)=>{fail=reject})
+    assert.fail(req.op)
+  },{sessions:[session],onDispatch:()=>{sends++}})
+  await ui.open()
+  await ui.input(sessionSelect(ui),session.id)
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui),true)
+  const old=ui.button('确认发送一轮').props.onClick
+  await ui.click('项目工作流预算')
+  await ui.input('项目累计轮次上限','1')
+  await ui.click('核对新上限')
+  await ui.click('确认项目预算')
+  assert.doesNotMatch(ui.text(),/确认发送一轮/)
+  assert.ok(!ui.button('暂停').props.disabled)
+  await ui.click('刷新状态')
+  assert.ok(ui.button('预览交接内容').props.disabled)
+  await act(async()=>old())
+  assert.equal(sends,0)
+  current=single({allowed:['correct']},{projectBudget:after})
+  await act(async()=>{fail(new Error('interrupted'))})
+  assert.match(ui.text(),/未能确认项目预算/)
+  assert.ok(ui.button('预览交接内容').props.disabled)
+  await ui.click('收起项目预算')
+  assert.match(ui.text(),/项目累计轮次已达上限/)
+  assert.equal(ui.calls.filter(c=>c.request.op==='setBudget').length,1)
+  assert.equal(sends,0)
+})
+
 test('a change in project limits invalidates the displayed dispatch even when the flow revision is unchanged', async t => {
   const b = { projectId: 7, revision: 1, updatedAt: time, stamp: 'a'.repeat(64),
     limits: { maxAgentTurns: 3, parallel: 2 }, usedAgentTurns: 1, outstanding: 0, unknown: 0, blocked: null }

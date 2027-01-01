@@ -11,8 +11,9 @@ function Usage({ value: b }: { value: ProjectBudget }) {
   </div>
 }
 
-export function BudgetPanel({ projectId, snapshot, onChange, disabled }: {
-  projectId: number; snapshot?: ProjectBudget | undefined; onChange?: () => void; disabled: boolean
+export function BudgetPanel({ projectId, snapshot, unavailable, onApplying, onChange, disabled }: {
+  projectId: number; snapshot?: ProjectBudget | null; unavailable?: boolean; disabled: boolean
+  onApplying?: () => void; onChange?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [budget, update] = useState<ProjectBudget>()
@@ -26,8 +27,16 @@ export function BudgetPanel({ projectId, snapshot, onChange, disabled }: {
   const lock = useRef(false)
   useEffect(() => () => { id.current++ }, [projectId])
 
+  // No parent on the project list. Within a run, null means the last
+  // checked flow had no project ceiling. Usage can change without a new
+  // policy revision, even when the selected workflow is paused.
+  function differs(value: ProjectBudget) {
+    return unavailable || (snapshot !== undefined &&
+      snapshot?.stamp !== (value.limits ? value.stamp : undefined))
+  }
+
   async function readOrApply(request?: BudgetChange) {
-    if (lock.current || disabled || (request && !budget)) return
+    if (lock.current || disabled || (request && (!budget || differs(budget)))) return
     lock.current = true
     const token = ++id.current
     setOpen(true)
@@ -36,17 +45,20 @@ export function BudgetPanel({ projectId, snapshot, onChange, disabled }: {
     notice(false)
     confirm(undefined)
     try {
+      if (request) onApplying?.()
       const next = request && budget ? await setBudget(projectId, budget, request) : await projectBudget(projectId)
       if (token !== id.current) return
       update(next)
       setTurns(next.limits?.maxAgentTurns.toString() ?? '')
       setSlots(String(next.limits?.parallel ?? 1))
       notice(!!request)
-      if (request) onChange?.()
+      if (request || differs(next)) onChange?.()
     } catch (e) {
       if (token !== id.current) return
       update(undefined)
       fail(problem(e, '未能确认项目预算。请刷新后核对，避免重复提交。'))
+      // An IPC error does not prove the change was rolled back.
+      onChange?.()
     } finally {
       if (token === id.current) {
         work(false)
@@ -62,7 +74,7 @@ export function BudgetPanel({ projectId, snapshot, onChange, disabled }: {
     Number.isInteger(parallel) && parallel >= 1 && parallel <= 4
   const unchanged = limits?.maxAgentTurns === maxAgentTurns && limits.parallel === parallel
   const blocked = busy || disabled
-  const stale = snapshot && budget && snapshot.revision >= budget.revision && snapshot.stamp !== budget.stamp
+  const stale = budget && differs(budget)
 
   return <div className="wf-stack">
     {!open && snapshot && <Usage value={snapshot} />}

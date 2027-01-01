@@ -196,6 +196,7 @@ export const packets = examples.map(request => ({ projectId, request }))
 - `Handoff → useRun → Desktop.dispatchWorkflow → resolveDispatch → ProviderDriver` 复核当前目标，传 `WorkflowBinding {projectId, flow, nodeId, digest, reviewedInputs?}`。正常完成先为 submitted，验收由人记录。流式末帧、关闭窗口或成功返回均不能代替验收。
 - `projectBudget {}` 返回 `{projectId, revision, updatedAt, stamp, limits, usedAgentTurns, outstanding, unknown, blocked}`。`limits` 为空或 `{maxAgentTurns, parallel}`，unknown 是在途的一部分。`setBudget {stamp,change}` 使用刚读取的摘要与 `{kind:"limit",maxAgentTurns,parallel}` 或 `{kind:"remove"}`，须先展示影响、人工确认，再刷新。跨流程设置可改变派发资格，即使流程 revision 相同也要清掉旧预览。
 - `Flow.projectBudget?` 和 `DispatchPreview.projectBudget?` 仅在设置项目总上限时出现。`budgetUnavailable` 或 `blocked` 禁止派发。工作流预算不覆盖普通聊天，不能代表任何厂商的余额。
+- 预算面板发现项目用量或配置与流程不一致时重读详情，暂停中的流程也会刷新。写入 `setBudget` 前撤下已有发送确认，期间可暂停、停止和对账。设置或移除上限的同一事务不会注册或结算任务，返回值的已用、在途、待核对计数必须保持，修改时间不得回退。结果不明时只读回状态，不重发写入。
 - `NodeRun.followUp? {sourceId, auditors}` 仅在可以补查的审批点出现。`followUp {flow,nodeId,sourceId,mode,question,excerpt}` 用 `human` 补证或 `auditor` 追加异厂商复核。仅唯一末端 Agent 的已验收连续原文可入选。候选为结构上允许的服务，需结合会话就绪状态，复核仍需新会话和确认。原审批保持阻塞。初始双 Agent 草稿为人工补证留出两层，不增加轮次。
 - `publish {flow,nodeId,excerpt}` 仅限已完成流程的已验收 Agent 成果。截取连续原文并人工确认，存入本项目的版本化资料。`NodeRun.publicationCount?` 是未修订摘录的数量，使用前仍须校验。项目历史可显示 `publication? {flow,node,attempt}`，仅供追溯。
 - 包含项目资料的根节点也须核对 `reviewInputs` 并绑定本次预览摘要。旧界面缺少确认时应停止，不能把预览降级成普通聊天。
