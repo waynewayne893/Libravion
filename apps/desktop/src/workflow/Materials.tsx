@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FileReference, HandoffMaterial, HandoffSelection } from './contract'
-import { inspectFile, originalLines, selectedText, verifyFile } from './material'
+import { inspectFile, originalLines, selectedText, verifyFiles, type FileCheck } from './material'
 import { TextField } from './Parts'
 import { lengthOf } from './model'
 
@@ -12,39 +12,65 @@ function FileLabel({ file }: { file: FileReference }) {
   </div>
 }
 
-function Verify({ file }: { file: FileReference }) {
-  const [status, setStatus] = useState('文件引用，尚未在本次查看时核对')
+const fileStatus: Record<FileCheck, string> = {
+  matched: '本次选择与文件标识及所附摘录一致',
+  missing: '本次未选择此文件或文件名不符',
+  ambiguous: '选中了多个同名文件，请只保留一个重新核对',
+  different: '不一致，请检查原始文件',
+  unreadable: '无法核对，请确认文件可读且不超过 16 MiB。',
+}
+
+function VerifyFiles({ files }: { files: FileReference[] }) {
+  const [checks, setChecks] = useState<FileCheck[]>()
   const [busy, setBusy] = useState(false)
+  const version = useRef(0)
+  useEffect(() => () => { version.current++ }, [])
+  const multiple = files.length > 1
   async function check(input: HTMLInputElement) {
-    const candidate = input.files?.[0]
+    const candidates = Array.from(input.files ?? [])
     input.value = ''
-    if (!candidate || busy) return
+    if (!candidates.length || busy) return
+    const request = ++version.current
+    const current = () => request === version.current
     setBusy(true)
-    setStatus('正在本机核对…')
+    setChecks(undefined)
     try {
-      setStatus(await verifyFile(candidate, file) ? '本次选择与文件标识及所附摘录一致' : '不一致，请检查原始文件')
-    } catch {
-      setStatus('无法核对，请确认文件可读且不超过 16 MiB。')
+      const result = await verifyFiles(files, candidates, current)
+      if (current()) setChecks(result)
     } finally {
-      setBusy(false)
+      if (current()) setBusy(false)
     }
   }
+  function statusAt(index: number) {
+    const state = checks?.[index]
+    if (!state) return busy ? '正在本机核对…' : '文件引用，尚未在本次查看时核对'
+    if (state === 'matched' && !files[index]!.excerpt) return '本次文件名、大小和 SHA-256 一致'
+    return fileStatus[state]
+  }
   return <div className="wf-stack">
-    <FileLabel file={file} />
-    <label>选择本地文件复核
-      <input type="file" disabled={busy} aria-label={'复核 ' + file.name} onChange={e => check(e.currentTarget)} />
+    {files.map((file, i) => <div className="wf-stack" key={file.name}>
+      <FileLabel file={file} />
+      <small role="status">{statusAt(i)}</small>
+    </div>)}
+    <label>{multiple ? '选择这组交接文件复核（可多选）' : '选择本地文件复核'}
+      <input type="file" multiple={multiple} disabled={busy}
+        aria-label={multiple ? '批量核对本地文件' : '复核 ' + files[0]!.name}
+        onChange={e => check(e.currentTarget)} />
     </label>
-    <small role="status">{status}</small>
+    <small>仅在本机核对，选择框随后清空。{multiple && '重新选择会更新整组结果。'}验收须另行确认。</small>
+    {multiple && checks && <small role="status">
+      本次核对 {checks.filter(v => v === 'matched').length} / {files.length} 份一致
+    </small>}
   </div>
 }
 
-export function MaterialDetails({ selection }: { selection: HandoffSelection }) {
+export function MaterialDetails({ selection, scope }: { selection: HandoffSelection; scope: string }) {
   const { files, diff, acceptance } = selection.material
   return <details>
     <summary>交接材料 · 来源 {selection.sourceId} · 第 {selection.sourceAttempt} 次</summary>
     <p className="wf-text">验收要求 · {acceptance}</p>
     {diff && <pre className="wf-text">{diff}</pre>}
-    {files.map(file => <Verify key={JSON.stringify(file)} file={file} />)}
+    {files.length > 0 && <VerifyFiles key={JSON.stringify([scope,selection.sourceId,selection.sourceAttempt,files])} files={files} />}
   </details>
 }
 

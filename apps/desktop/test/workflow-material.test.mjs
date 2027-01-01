@@ -48,6 +48,27 @@ test('a selected range maps to the original occurrence across mixed line endings
   assert.equal(ambiguous.includes(originalLines(ambiguous,'甲\n乙')),false)
 })
 
+test('a file set checks only unambiguous declared names, preserving evidence order and handling partial reads', async () => {
+  const { verifyFiles } = await import('../src/workflow/material.ts')
+  const files = [new File(['甲\r\n乙'],'rows.csv'),new File(['1'],'run.txt'),new File(['2'],'stat.txt')]
+  const expected = await Promise.all(files.map(async file => (await inspectFile(file)).reference))
+  expected[0].excerpt = '甲\r\n乙'
+  let touched = 0
+  const privateFile = {name:'private.txt',size:1,arrayBuffer:async () => { touched++; throw Error('private') }}
+  const unreadable = {...privateFile,name:files[2].name}
+  assert.deepEqual(await verifyFiles(expected,[files[2],files[0],privateFile,files[1]]),['matched','matched','matched'])
+  assert.deepEqual(await verifyFiles(expected,[new File(['3'],'run.txt'),privateFile]),['missing','different','missing'])
+  assert.deepEqual(await verifyFiles(expected,[files[2],unreadable]),['missing','missing','ambiguous'])
+  assert.deepEqual(await verifyFiles(expected,[{...unreadable,size:12}]),['missing','missing','different'])
+  assert.equal(touched,0)
+  assert.deepEqual(await verifyFiles(expected,[unreadable]),['missing','missing','unreadable'])
+  assert.equal(touched,1)
+  expected[0].excerpt = '甲\n乙'
+  assert.deepEqual(await verifyFiles(expected,files),['different','matched','matched'])
+  assert.equal(await verifyFiles(expected,[unreadable],() => false),undefined)
+  assert.equal(touched,1)
+})
+
 test('unreadable, changed or oversized input cannot provide a file proof', async () => {
   assert.equal((await inspectFile(new File([new Uint8Array([255,0,254])], 'binary.dat'))).preview, '')
   assert.equal((await inspectFile(new File(['a'.repeat(131073)], 'large.txt'))).preview, '')

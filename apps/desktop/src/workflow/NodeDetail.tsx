@@ -238,6 +238,7 @@ export function NodeDetail(props: Args) {
   const linked = linkedSession(sessions, node.agent, run.sessionId)
   const lock = requestLock(run)
   const selections = earlierSelections(flow, node)
+  const materialScope = JSON.stringify([flow.projectId, flow.id, flow.revision, node.id, run.attempt])
   const { publicationSummary: publication, publicationCount } = publicationView(flow, node, run)
   return <section className="lr-detail wf-stack" aria-label="节点详情">
     <div className="wf-line">
@@ -285,7 +286,7 @@ export function NodeDetail(props: Args) {
             <span>{dep.title} · {executor(dep)}</span><Status state={status.state} execution={status.execution} approval={dep.kind === 'approval'} />
           </button>
           {status.state === 'done' && status.result && <p className="wf-text">{conversationText(status.result)}</p>}
-          {status.handoff && <MaterialDetails selection={status.handoff} />}
+          {status.handoff && <MaterialDetails scope={materialScope} selection={status.handoff} />}
           {status.evidence.length > 0 && <Evidence items={status.evidence} />}
         </div>
       })}
@@ -295,7 +296,7 @@ export function NodeDetail(props: Args) {
       <small>仅供本机核对。此处显示的文件和摘录不会自动加入后续任务。</small>
       {selections.map(item => <div key={JSON.stringify([flow.projectId, flow.id, flow.revision, node.id, item.id])}>
         <small>{item.title}</small>
-        <MaterialDetails selection={item.selection} />
+        <MaterialDetails scope={materialScope} selection={item.selection} />
       </div>)}
     </section>}
     {((run.result && !(run.decision && 'reason' in run.decision)) || run.evidence.length > 0) && <div>
@@ -303,7 +304,7 @@ export function NodeDetail(props: Args) {
       {run.result && !(run.decision && 'reason' in run.decision) && <p className="wf-text">{conversationText(run.result)}</p>}
       {run.evidence.length > 0 && <Evidence items={run.evidence} />}
     </div>}
-    {run.handoff && <MaterialDetails selection={run.handoff} />}
+    {run.handoff && <MaterialDetails scope={materialScope} selection={run.handoff} />}
     {publicationCount && <small>本项目已保存 {publicationCount} 条摘录，使用时会重新核对来源。</small>}
     {publication && <div className="wf-stack">
       <small>摘录仅在本项目中可见。{publication.withdrawnCount > 0 && <>已删除 {publication.withdrawnCount} 条。</>}

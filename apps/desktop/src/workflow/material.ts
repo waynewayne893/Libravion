@@ -80,7 +80,32 @@ export async function inspectFile(file: File) {
   return { reference, preview }
 }
 
+export type FileCheck = 'matched' | 'missing' | 'ambiguous' | 'different' | 'unreadable'
+
+// A batch is scoped to one selected handoff (at most four references).
+// Compare one file at a time. Only a unique exact name and matching size
+// allow a read. Never retain the candidate text or pass a file to the host.
+export async function verifyFiles(expected: readonly FileReference[], selected: readonly File[],
+  current: () => boolean = () => true): Promise<FileCheck[] | undefined> {
+  const results: FileCheck[] = []
+  for (const reference of expected) {
+    if (!current()) return
+    const matches = selected.filter(file => file.name === reference.name)
+    if (matches.length === 0) results.push('missing')
+    else if (matches.length > 1) results.push('ambiguous')
+    else {
+      try {
+        results.push(await verifyFile(matches[0]!, reference) ? 'matched' : 'different')
+      } catch {
+        results.push('unreadable')
+      }
+    }
+  }
+  return current() ? results : undefined
+}
+
 export async function verifyFile(file: File, expected: FileReference) {
+  if (file.name !== expected.name || file.size !== expected.bytes) return false
   const { reference, preview } = await inspectFile(file)
   return reference.name === expected.name && reference.bytes === expected.bytes &&
     reference.sha256 === expected.sha256 && (expected.excerpt === undefined || preview.includes(expected.excerpt))

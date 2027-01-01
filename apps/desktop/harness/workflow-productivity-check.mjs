@@ -39,7 +39,7 @@ function validate(id,{receipt:r,files}) {
   assert.deepEqual(r.boundaries, {codex:'synthetic turn rows',acp:'local DSH and Antigravity fixture acknowledgements',
     review:'separate offline computation',human:'simulated',liveProviderRequests:0})
   assert.deepEqual(r.projection,{validated:45,mapped:31,previews:5,
-    verified:['approval','canvasRejection','locked','published','reassigned','rejected','reused','shared']})
+    verified:['approval','canvasRejection','files','locked','published','reassigned','rejected','reused','shared']})
   for (const key of ['scope','goal','plan','acceptance']) assert.equal(r[key],input[key])
   assert.equal(r.state,'done')
   assert.equal(r.coldReopens,2)

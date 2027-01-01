@@ -662,13 +662,13 @@ fn scenario(domain: &str) -> Result<()> {
     );
     assert!(lab.host.close());
     if std::env::var("LIBRAVION_EXPORT_SYNTHETIC_PRODUCTS").as_deref() == Ok("1") {
-        // Send only synthetic checkpoints to the UI checks through a local pipe.
+        // Pass the synthetic checkpoints and independently collected files to the UI checks.
         // No raw command, prompt or observation goes into the export.
         let projected = example(
             root,
             "observe",
             domain,
-            Some(Value::Array(observations.take())),
+            Some(json!({"checkpoints":observations.take(),"artifacts":files})),
         )?;
         // Only whitelisted local example outputs and stripped test receipts
         // leave the disposable workspace. No sessions, prompts or database.

@@ -7,7 +7,8 @@ import { React, loadDesktopModule, closeComponentServer } from '../test/componen
 import { chosen } from './workflow-cases.mjs'
 
 const input = chosen(process.argv[2])
-const checkpoints = await json(process.stdin)
+const { checkpoints, artifacts } = await json(process.stdin)
+const { verifyFiles } = await loadDesktopModule('/src/workflow/material.ts')
 globalThis.window = globalThis
 const host = await loadDesktopModule('/src/workflow/host.ts')
 const { projectProductivity } = await loadDesktopModule('/src/universe/adapters/productivity.ts')
@@ -108,7 +109,7 @@ async function throughHost({project,cmd,reply}) {
   }
 }
 
-function observe(flow) {
+async function observe(flow) {
   const previous = space
   space = workflowLayout(flow,emptyCounters(),flow.updatedAt)
   const view = projectProductivity(flow,space)
@@ -181,7 +182,23 @@ function observe(flow) {
     assert.equal(gate.followUp.sourceId,'deliver')
     assert.equal(gate.decision.kind,'pending')
     const markup = detail(flow,'accept')
-    for (const f of flow.nodes[4].handoff.material.files) assert.ok(markup.includes(f.sha256))
+    const files = flow.nodes[4].handoff.material.files
+    for (const f of files) assert.ok(markup.includes(f.sha256))
+    assert.match(markup,/批量核对本地文件/)
+    if (!seen.has('files')) {
+      // Use the actual example outputs from the fixture workspace. Never
+      // reconstruct an "original" from its selected handoff excerpt.
+      const originals = files.map(f => {
+        assert.ok(Object.hasOwn(artifacts,f.name))
+        return new File([artifacts[f.name]],f.name)
+      })
+      assert.deepEqual(await verifyFiles(files,originals.toReversed()),files.map(()=>'matched'))
+      const changed = new File([artifacts[files[0].name] + '?'],files[0].name)
+      const partial = await verifyFiles(files,[changed, ...originals.slice(2)])
+      assert.equal(partial[0],'different')
+      assert.equal(partial[1],'missing')
+      seen.add('files')
+    }
     seen.add('approval')
   }
   if (producer.publicationCount) {
@@ -211,7 +228,7 @@ try {
     try {
       const flow = await throughHost(step)
       if (flow) {
-        observe(flow)
+        await observe(flow)
         recent.push({op:step.cmd.op,flow,space})
         if (recent.length > 3) recent.shift()
       }
@@ -220,7 +237,7 @@ try {
       throw err
     }
   }
-  assert.deepEqual([...seen].sort(),['approval','canvasRejection','locked','published','reassigned','rejected','reused','shared'])
+  assert.deepEqual([...seen].sort(),['approval','canvasRejection','files','locked','published','reassigned','rejected','reused','shared'])
   assert.equal(previews,5)
   assert.ok(submitted >= 5)
   console.log(JSON.stringify({validated:checkpoints.length, mapped, previews, verified:[...seen].sort()}))

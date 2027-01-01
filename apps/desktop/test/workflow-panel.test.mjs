@@ -1467,6 +1467,43 @@ test('the delivery form keeps a release tag intact and labels a manual run as un
   assert.match(ui.text(), /Actions 运行.*Release.*v1\.0\.1-RC/s)
 })
 
+test('a batch recheck stays on its own handoff and clears old successes on any new selection', async t => {
+  const {MaterialDetails}=await loadDesktopModule('/src/workflow/Materials.tsx')
+  const {inspectFile}=await import('../src/workflow/material.ts')
+  const originals=[new File(['a'],'a.csv'),new File(['b'],'b.txt')]
+  const files=await Promise.all(originals.map(async file=>(await inspectFile(file)).reference))
+  const selection={ sourceId:'source',sourceAttempt:1,material:{acceptance:'独立复验',files} }
+  const view=(scope,content=selection) => React.createElement(MaterialDetails,{selection:content,scope})
+  let root
+  await act(async () => { root=TestRenderer.create(view('first')) })
+  t.after(async () => act(async () => root.unmount()))
+  const pick=() => root.root.findByProps({'aria-label':'批量核对本地文件'})
+  const status=() => textOf(root.root)
+  const check=async selected => {
+    const input={files:selected,value:'file'}
+    await act(async () => pick().props.onChange({currentTarget:input}))
+    assert.equal(input.value,'')
+  }
+  assert.equal(pick().props.multiple,true)
+  await check(originals)
+  assert.match(status(),/本次核对 2 \/ 2 份一致/)
+  assert.match(status(),/本次文件名、大小和 SHA-256 一致/)
+  assert.doesNotMatch(status(),/所附摘录一致/)
+  await check([new File(['z'],'a.csv')])
+  assert.match(status(),/本次核对 0 \/ 2 份一致/)
+  assert.match(status(),/本次未选择/)
+  assert.match(status(),/不一致/)
+  assert.doesNotMatch(status(),/本次选择与文件标识及所附摘录一致|本次文件名、大小和 SHA-256 一致/)
+  await check([originals[0],originals[0],originals[1]])
+  assert.match(status(),/同名文件/)
+  assert.match(status(),/本次核对 1 \/ 2 份一致/)
+  await act(async () => root.update(view('second')))
+  assert.doesNotMatch(status(),/本次核对 [0-9]/)
+  await check(originals)
+  await act(async () => root.update(view('second',{...selection,sourceAttempt:2})))
+  assert.doesNotMatch(status(),/本次核对 [0-9]/)
+})
+
 test('a final approval can recheck only its own upstream selections without sharing extra input', async t => {
   const plan = single().definition
   const source = plan.nodes[0]
