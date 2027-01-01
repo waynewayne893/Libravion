@@ -503,6 +503,42 @@ impl Lab<'_> {
         Ok((published, files))
     }
 
+    // Link the approved excerpt to a different saved task in the same
+    // project. Inspect it with the original budget exhausted. No new send,
+    // worker session or permission is needed for provenance.
+    fn inspect_excerpt(&self, source: &Value, entry: &Value) -> Result<()> {
+        let page = self.send(json!({"op":"projectNotes","query":"","offset":0}))?;
+        let items = page["items"].as_array().ok_or("missing notes")?;
+        assert_eq!(items.len(), 1);
+        let note = &items[0];
+        let published = &source["nodes"][3]["publicationSummary"]["items"][0];
+        assert_eq!(note["id"], published["entryId"]);
+        assert_eq!(note["version"], published["version"]);
+        assert_eq!(note["body"], entry["claim"]);
+        let mut inspect = spec("inspect", "agent", &[]);
+        inspect["agent"] = json!(AGY);
+        inspect["links"] = json!([]);
+        inspect["projectNotes"] = json!([{
+            "id":note["id"],"version":note["version"],"stamp":note["stamp"],"mode":"full"
+        }]);
+        let mut definition = graph(vec![inspect]);
+        definition["policy"]["maxAgentTurns"] = json!(0);
+        let draft = self.send(json!({"op":"save","definition":definition}))?;
+        assert_ne!(draft["id"], source["id"]);
+        assert_eq!(draft["projectBudget"]["usedAgentTurns"], 5);
+        assert_eq!(draft["usedAgentTurns"], 0);
+        let receipt =
+            self.send(json!({"op":"inputSources","flow":key(&draft),"nodeId":"inspect"}))?;
+        assert_eq!(
+            receipt["items"],
+            json!([{"id":note["id"],"version":note["version"],"mode":"full",
+            "sources":[{"entryId":note["id"],"version":note["version"],"flowId":source["id"],
+                "nodeId":"produce","attempt":2}]}])
+        );
+        assert_eq!(self.read()?, *source);
+        Ok(())
+    }
+
     fn reuse(&self, completed: &Value, entry: &Value, domain: &str) -> Result<Value> {
         let method =
             |project, action: Value| self.request(project, json!({"op":"methods","action":action}));
@@ -619,6 +655,7 @@ fn scenario(domain: &str) -> Result<()> {
         1
     );
     let reuse = lab.reuse(&reopened, &entry, domain)?;
+    lab.inspect_excerpt(&reopened, &entry)?;
     let store = lab.core.db()?;
     assert_eq!(
         store

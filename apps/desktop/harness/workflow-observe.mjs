@@ -20,7 +20,7 @@ const { NodeDetail } = await loadDesktopModule('/src/workflow/NodeDetail.tsx')
 const { CommandCenter } = await loadDesktopModule('/src/universe/CommandCenter.tsx')
 const render = (component, props) => renderToStaticMarkup(React.createElement(component,props))
 let preview, budget, available, submitted = 0, mapped = 0, previews = 0
-let space
+let space, publication, selected, receiver, origin
 const seen = new Set()
 const detail = (flow,id) => render(NodeDetail, {
   flow, node:flow.definition.nodes.find(n => n.id === id), run:flow.nodes.find(n => n.id === id),
@@ -76,6 +76,31 @@ async function throughHost({project,cmd,reply}) {
         const p = await host.proposeProductivity(project,cmd.goal,null)
         assert.equal(p.definition.goal,input.goal)
         assert.equal(p.definition.nodes.length,9)
+        break
+      }
+      case 'projectNotes': {
+        const page = await host.projectNotes(project,cmd.query,cmd.offset)
+        assert.equal(project,1)
+        assert.equal(page.items.length,1)
+        const [note]=page.items
+        assert.equal(note.body,input.claim)
+        assert.equal(note.id,publication.entryId)
+        assert.equal(note.version,publication.version)
+        selected={id:note.id,version:note.version,mode:'full'}
+        break
+      }
+      case 'inputSources': {
+        assert.deepEqual(cmd.flow,receiver.flow)
+        assert.equal(cmd.nodeId,receiver.nodeId)
+        const record=await host.inputSources(project,cmd.flow,cmd.nodeId,receiver.refs)
+        const {flowId,nodeId,attempt,entryId,version}=publication
+        assert.deepEqual(record.items,[{...selected,sources:[{flowId,nodeId,attempt,entryId,version}]}])
+        assert.notEqual(cmd.flow.id,flowId)
+        assert.doesNotMatch(JSON.stringify(record),/stamp|session|request|evidence|body|_LOCAL/)
+        const [source]=record.items[0].sources
+        origin={entryPrefix:source.entryId.slice(0,8),version:source.version,sourceId:source.nodeId,
+          attempt:source.attempt,targetId:cmd.nodeId,mode:record.items[0].mode,turns:receiver.turns}
+        seen.add('inputSources')
         break
       }
       case 'projectBudget': budget = await host.projectBudget(project); break
@@ -136,6 +161,21 @@ async function observe(flow) {
   assert.equal(view.progress.revision,flow.revision)
   assert.equal(view.progress.completed,flow.nodes.filter(n => n.state === 'done').length)
   assert.equal(view.progress.usedAgentTurns,flow.usedAgentTurns)
+  if (flow.projectId===1 && flow.id!==1) {
+    assert.equal(flow.state,'draft')
+    assert.equal(view.progress.total,1)
+    assert.equal(view.progress.usedAgentTurns,0)
+    assert.equal(view.projectBudget.usedAgentTurns,5)
+    assert.equal(space.planets.length,1)
+    const [planet]=space.planets, node=view.nodes[planet.id]
+    assert.equal(node.id,'inspect')
+    assert.deepEqual(node.inputReferences,[selected])
+    assert.doesNotMatch(JSON.stringify(view),/_LOCAL/)
+    assert.ok(!JSON.stringify(view).includes(flow.definition.nodes[0].projectNotes[0].stamp))
+    assert.match(detail(flow,node.id),/核对引用来源/)
+    receiver={flow:{id:flow.id,revision:flow.revision},nodeId:node.id,refs:node.inputReferences,turns:view.progress.usedAgentTurns}
+    return
+  }
   assert.equal(view.progress.total,9)
   assert.equal(view.choices.length,9)
   assert.deepEqual(view.projectBudget,flow.projectBudget)
@@ -254,6 +294,11 @@ async function observe(flow) {
     assert.equal(meta.items[0].state,'current')
     assert.deepEqual(Object.keys(meta.items[0]).sort(),['entryId','state','version'])
     assert.equal(producer.publication.entryId,meta.items[0].entryId)
+    if (publication) assert.deepEqual(producer.publication,publication)
+    publication=producer.publication
+    assert.equal(timeline.events.length,47)
+    assert.equal(timeline.events.at(-1).seq,47)
+    seen.add('timeline')
     assert.match(detail(flow,'produce'),/可在项目资料中删除当前摘录/)
     assert.match(detail(flow,'produce'),/已保存 1 条摘录/)
     const html = render(CommandCenter,{space, nodes:view.nodes, statuses:view.planets,
@@ -277,10 +322,10 @@ try {
       throw err
     }
   }
-  assert.deepEqual([...seen].sort(),['approval','canvasRejection','citations','files','locked','published','reassigned','rejected','reused','shared'])
+  assert.deepEqual([...seen].sort(),['approval','canvasRejection','citations','files','inputSources','locked','published','reassigned','rejected','reused','shared','timeline'])
   assert.equal(previews,5)
   assert.ok(submitted >= 5)
-  console.log(JSON.stringify({validated:checkpoints.length, mapped, previews, verified:[...seen].sort()}))
+  console.log(JSON.stringify({validated:checkpoints.length, mapped, previews, origin, verified:[...seen].sort()}))
 } finally {
   await closeComponentServer()
 }
