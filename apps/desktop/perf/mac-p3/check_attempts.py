@@ -30,6 +30,9 @@ def check():
         assert counts[0]["before"]["visibility"] == counts[1]["after"]["exit"] == 0
         assert counts[0]["after"]["scrolling"] == 1
         assert "SIGSEGV" in notice(counts) and "WebCore" in notice(counts)
+        followup = notice(counts, followup=True)
+        assert 'id="followup-interruptions"' in followup and 'id="interruptions"' not in followup
+        assert "追加一" in followup and "追加二" in followup and "SIGSEGV" in followup
         rejected = {**exit_record, "observed": [
             {"stage": "fail", "error": "Error: page rejected", "hidden": False}, hidden[-1]]}
         for key in ("ipsSHA256", "signal", "frames"):

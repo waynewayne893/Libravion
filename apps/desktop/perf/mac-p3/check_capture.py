@@ -45,10 +45,20 @@ def exercise(raw):
         except AssertionError:
             continue
         raise AssertionError(f"Accepted invalid {defect}")
-    check_workload(raw)
+    # Changing only a trial's label must never turn its process counters
+    # into a new observation, including across the independent repeats.
+    seen = set()
+    check_workload(raw, seen)
+    relabeled = deepcopy(raw)
+    relabeled["pair"] = raw["pair"] % 8 + 1
+    try:
+        check_workload(relabeled, seen)
+    except AssertionError:
+        return
+    raise AssertionError("Accepted replayed process samples")
 
 
 if __name__ == "__main__":
     for path in sys.argv[1:]:
         exercise(json.loads(Path(path).read_text()))
-        print(Path(path).name, "original accepted and all 11 changes rejected")
+        print(Path(path).name, "original accepted, all 11 changes and counter replay rejected")

@@ -1,4 +1,5 @@
 """P3 reuses the frozen P1 pair and the P2 checks, including both cohorts."""
+import hashlib
 import json
 from math import isfinite
 from pathlib import Path
@@ -138,7 +139,7 @@ def viewport_panel(data):
 末两列是三对中位数，按 P2 → P3 排列。补测不改变原场景和六项门槛。</p></section>"""
 
 
-def check_workload(raw):
+def check_workload(raw, seen=None):
     """Additional consistency checks for the frozen P1 scenario, including warm-ups."""
     events = raw["loaded"]["events"]
     # Window and PID observations recur at the initial shell and at ready.
@@ -151,6 +152,11 @@ def check_workload(raw):
     ], stages
     by = {e["stage"]: e for e in events}
     samples = raw["loaded"]["samples"]
+    if seen is not None:
+        counters = json.dumps(samples, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        digest = hashlib.sha256(counters.encode()).digest()
+        assert digest not in seen, "Repeated process samples"
+        seen.add(digest)
     for left, right in zip(stages, stages[1:]):
         assert 0 <= by[left]["idx"] <= by[right]["idx"] < len(samples)
         assert by[left]["wallMs"] <= by[right]["wallMs"]
@@ -181,6 +187,68 @@ def check_workload(raw):
         )
 
 
+def check_series(folder, data, seen):
+    for name in ("captures", "confirm-captures"):
+        for version in ("before", "after"):
+            for pair in range(9):
+                raw = json.loads((folder/name/f"{version}-{pair}.json").read_text())
+                assert raw["version"] == version and raw["pair"] == pair
+                assert raw["binarySHA256"] == data["ids"][version+"Exe"]
+                assert raw["build"] == data["ids"][version+"Source"]
+                assert raw["ledgerSHA256"] == data["ids"]["ledger"]
+                check_workload(raw, seen)
+    return attempts.interrupted(folder, data["ids"])
+
+
+def replication(folder, primary, seen):
+    """Two new cohorts use the exact same programs. Keep the original gates separate."""
+    check_bundles(folder, primary["ids"]["afterSource"])
+    path = PRIMARY+"-mac-686.json"
+    verify.check(folder, path)
+    data = json.loads((folder/path).read_text())
+    assert data["ids"] == primary["ids"]
+    phases = detail.calculate(folder)
+    assert phases == json.loads((folder/"phases-mac-686.json").read_text())
+    report.annotate(folder, "captures", data, phases)
+    _, data["replica"] = report.confirmation(folder, data, include_trials=True)
+    interruptions = check_series(folder, data, seen)
+    assert len(seen) == 72  # 4 cohorts × 9 pairs including warm-ups × 2 versions
+    first, second = data["trials"], data["replica"]["trials"]
+    all_rows = primary["trials"] + primary["replica"]["trials"] + first + second
+
+    fields = [*verify.LIMIT, "historyPeakMiB", "burstPeakMiB", "historyCheckedMs",
+              "activeMs", "loadedReadyMs", "emptyReadyMs", "totalCpuMs"]
+    def overview(rows):
+        def metrics(v):
+            values = [r[v] for r in rows]
+            return dict(medians={k: median(r[k] for r in values) for k in fields},
+                        hits={k: sum(r[k] <= cap for r in values) for k, cap in verify.LIMIT.items()},
+                        together=sum(all(r[k] <= cap for k, cap in verify.LIMIT.items()) for r in values))
+        return dict(pairs=len(rows), before=metrics("before"), after=metrics("after"),
+                    lower={k: sum(r["after"][k] < r["before"][k] for r in rows) for k in fields})
+    return dict(ids=data["ids"], interruptions=interruptions, gates=stability(data),
+                groups=[overview(rows) for rows in (first, second, first + second, all_rows)])
+
+
+def replication_panel(data):
+    if "replication" not in data:
+        return ""
+    follow = data["replication"]
+    body = ""
+    for label, group in zip(("追加一", "追加二", "追加合计", "四轮合计"), follow["groups"]):
+        def pair(k, digits):
+            return " → ".join(f'{group[v]["medians"][k]:.{digits}f}' for v in ("before", "after"))
+        counts = " → ".join(f'{group[v]["together"]}/{group["pairs"]}' for v in ("before", "after"))
+        body += (f'<tr><td>{label}</td><td>{pair("idleCpuPct", 4)}</td><td>{counts}</td>'
+                 f'<td>{pair("historyPeakMiB", 2)}</td><td>{pair("burstPeakMiB", 2)}</td></tr>')
+    notice = attempts.notice(follow["interruptions"], followup=True)
+    return notice + f"""<section class="card" id="replication"><h2>追加两轮稳定性验证</h2>
+<p>按 P2 → P3 排列。两轮各 8 对，使用相同的程序与主测场景。以下结果单列，原有图表和门槛仍按首测与复测统计。</p>
+<div class="scroll"><table><thead><tr><th>轮次</th><th>空闲 CPU（%）</th><th>六项同时通过</th>
+<th>回看峰值（MiB）</th><th>密集输出峰值（MiB）</th></tr></thead><tbody>{body}</tbody></table></div>
+</section>"""
+
+
 def validate(folder, candidate):
     check_bundles(folder, candidate)
     data = report.validate(folder, candidate, primary=PRIMARY, baseline=BASE)
@@ -191,11 +259,10 @@ def validate(folder, candidate):
         data[key] = viewport.summarize(folder, EXTRAS[key][1], primary=PRIMARY, key=key)
         assert data[key] == json.loads((folder/(key+"-mac-686.json")).read_text())
     assert data["ids"]["html"] == json.loads((P2/"p2-mac-686.json").read_text())["ids"]["html"]
-    for name in ("captures", "confirm-captures"):
-        for version in ("before", "after"):
-            for pair in range(9):
-                check_workload(json.loads((folder/name/f"{version}-{pair}.json").read_text()))
-    data["interruptions"] = attempts.interrupted(folder, data["ids"])
+    seen = set()
+    data["interruptions"] = check_series(folder, data, seen)
+    if (folder/"replication").exists():
+        data["replication"] = replication(folder/"replication", data, seen)
     for name, group in zip(("primary", "confirmation", "combined"), stability(data)):
         print(name, group)
     return data
@@ -214,7 +281,7 @@ def render(data):
     template = template.replace("topRows.map(",
         "[gates[3],['historyPeakMiB','完整回看峰值','MiB'],['burstPeakMiB','密集输出峰值','MiB']].map(")
     start = template.index('<div class="grid">')
-    template = template[:start] + reliability_panel(data) + template[start:]
+    template = template[:start] + reliability_panel(data) + replication_panel(data) + template[start:]
     start = template.index('<details class="card" id="repeat"')
     template = template[:start] + viewport_panel(data) + template[start:]
     return report.render(data, template=template)
@@ -227,6 +294,8 @@ if __name__ == "__main__":
     if command == "verify":
         checked = validate(folder, candidate)
         record(folder/"stability-mac-686.json", stability(checked))
+        if "replication" in checked:
+            record(folder/"replication-mac-686.json", checked["replication"])
         text = render(checked)
         output = folder/"Mac-P3-686.html"
         if output.exists():

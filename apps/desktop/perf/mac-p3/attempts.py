@@ -49,11 +49,12 @@ def interrupted(folder, ids):
     return result
 
 
-def notice(rounds):
+def notice(rounds, *, followup=False):
     if not any(any(x.values()) for row in rounds for x in row.values()):
         return ""
     lines = []
-    for name, row in zip(("首测", "复测"), rounds):
+    names = ("追加一", "追加二") if followup else ("首测", "复测")
+    for name, row in zip(names, rounds):
         a, b = row["before"], row["after"]
         lines.append(f"<p>{name}　可见性中断 P2 {a['visibility']} 次、P3 {b['visibility']} 次。"
                      f"场景失败 P2 {a['failed']} 次、P3 {b['failed']} 次。"
@@ -64,6 +65,7 @@ def notice(rounds):
     if total:
         lines.append(f"<p>{total} 次在完整回看核验结束、探针请求关窗时收到 SIGSEGV。"
                      "系统报告栈顶位于 WebCore 的滚动更新，根因待查。</p>")
-    return ('<section class="card" id="interruptions"><h2>未计入成绩的尝试</h2>'
+    key, heading = ("followup-interruptions", "追加验证中未计分的尝试") if followup else ("interruptions", "未计入成绩的尝试")
+    return (f'<section class="card" id="{key}"><h2>{heading}</h2>'
             + "".join(lines) + "<p>含预跑。中断或异常退出后保留记录，只补缺失位置。"
               "下表只统计完成核验且正常退出的有效样本。</p></section>")
