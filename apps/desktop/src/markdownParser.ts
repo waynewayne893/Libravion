@@ -252,8 +252,12 @@ function alignOf(cell: string): 'left' | 'center' | 'right' {
   return 'left'
 }
 
+function normalizeLines(source: string) {
+  return source.includes('\r') ? source.replace(/\r\n?/g, '\n') : source
+}
+
 export function parseMarkdown(source: string): Block[] {
-  return parseBlocks(source, 0)
+  return parseBlocks(normalizeLines(source), 0)
 }
 
 type Checkpoint = { line: number; count: number }
@@ -264,16 +268,26 @@ export type MarkdownCursor = {
 }
 export type MarkdownCache = MarkdownCursor & { blocks: Block[]; reused: number }
 
+function parseTailSource(source: string, offset: number): string {
+  const tail = source.slice(offset)
+  // JSC and V8 can keep the entire old input alive behind a rendered
+  // substring from each append. Give short tails their own backing text.
+  // A string round trip preserves UTF-16, even across a split surrogate.
+  // Bound the copy cost for long unfinished fences and rewrites.
+  if (!tail.length || tail.length >= offset || tail.length > 8 * 1024) return tail
+  return JSON.parse(JSON.stringify(tail)) as string
+}
+
 // Keep only the last committed parse for one live answer. The parser itself
 // certifies a boundary. A blank line consumed inside a code fence never
 // reaches the outer loop, and a trailing newline alone is still ambiguous.
 export function markdownTail(input: string, previous?: MarkdownCursor) {
-  const source = input.replace(/\r\n?/g, '\n')
+  const source = normalizeLines(input)
   const prior = previous && source.startsWith(previous.source) ? previous : undefined
   const reused = prior?.sealed ?? 0
   let offset = prior?.offset ?? 0
   const cut = { line: 0, count: 0 }
-  const suffix = parseBlocks(source.slice(offset), 0, cut)
+  const suffix = parseBlocks(parseTailSource(source, offset), 0, cut)
   for (let i = 0; i < cut.line; i++) offset = source.indexOf('\n', offset) + 1
   return { cursor: { source, sealed: reused + cut.count, offset }, reused, suffix }
 }
@@ -347,7 +361,7 @@ function findClosedMathBlock(lines: string[], startIndex: number): ClosedMathBlo
 }
 
 function parseBlocks(source: string, depth: number, cut?: Checkpoint): Block[] {
-  const lines = source.replace(/\r\n?/g, '\n').split('\n')
+  const lines = source.split('\n')
   const blocks: Block[] = []
   let index = 0
   while (index < lines.length) {
