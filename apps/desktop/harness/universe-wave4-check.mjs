@@ -490,6 +490,50 @@ try {
   )
   await snap('02b-wave4-command-center-energy-dark-1280x800')
 
+  // ---- 3c. the details are the fallback for a host that reports per instance
+  // Another instance carries the evidence of the compute in its details
+  // instead of on its node. The cockpit falls back to it, and the rows the
+  // host did not report say so.
+  const fallbackPicked = await evalJson([
+    "(() => {",
+    "  const pod = document.querySelector('.uni-planet[data-agent=grok-build]');",
+    "  if (!pod) return { picked: false };",
+    "  window.__lr.click(pod);",
+    "  return { picked: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(fallbackPicked.picked, true, 'the instance that reports per instance was picked')
+  await sleep(1200)
+  const fallback = await evalJson([
+    "(() => {",
+    "  const card = document.querySelector('.uni-detail .uni-energy');",
+    "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
+    "  const slots = card ? card.querySelectorAll('.uni-energy-slot').length : 0;",
+    "  const source = rows.find(row => row.startsWith('额度来源')) || '';",
+    "  return { card: Boolean(card), rows, slots, source };",
+    "})()",
+  ].join('\n'))
+  report.checks.fallback = fallback
+  assert.equal(fallback.card, true, 'the cockpit falls back to the evidence of the details')
+  assert.ok(
+    fallback.rows.some((row) => row.includes('cursor-agent 兼容入口')),
+    'the model the host reported is shown',
+  )
+  assert.ok(fallback.source.includes('宿主未报告'), 'the rows the host did not report say so')
+  assert.equal(fallback.slots, 0, 'the details carry no products, so none are invented')
+
+  // The selection goes back to the instance the energy belongs to, so the
+  // pictures after this step keep the same framing as before.
+  await evalJson([
+    "(() => {",
+    "  const pod = document.querySelector('.uni-planet[data-agent=deepseek-harness]');",
+    "  if (!pod) return false;",
+    "  window.__lr.click(pod);",
+    "  return true;",
+    "})()",
+  ].join('\n'))
+  await sleep(900)
+
   // ---- 4. the constellation and its boundary ----------------------------
   const opened = await evalJson([
     "(() => {",

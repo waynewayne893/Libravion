@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T00:44:41.177Z",
+  "generatedAt": "2027-01-01T00:52:26.271Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -148,6 +148,24 @@
         }
       ],
       "rows": 8
+    },
+    "fallback": {
+      "card": true,
+      "rows": [
+        "Agent Grok Build",
+        "模型 cursor-agent 兼容入口",
+        "运行能力 Cursor 兼容入口",
+        "额度原文 未知",
+        "额度状态 未知",
+        "额度来源 宿主未报告",
+        "观测时间 宿主未报告",
+        "重置时间 宿主未报告",
+        "轮次预算",
+        "历史耗时 宿主未报告",
+        "验收统计 宿主未报告"
+      ],
+      "slots": 0,
+      "source": "额度来源 宿主未报告"
     },
     "constellation": {
       "tags": [

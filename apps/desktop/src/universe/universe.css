@@ -2253,6 +2253,12 @@
   font-size: var(--lr-font-size-caption);
   font-weight: 600;
   color: var(--lr-text-secondary);
+  /* The app bar styles every header of the app: it brings its own band,
+     its own hairline and its own right padding. The card brings its own
+     surface, so the head stays part of the card. */
+  padding-right: 0;
+  background: none;
+  border-bottom: 0;
 }
 
 .uni-energy-head small {

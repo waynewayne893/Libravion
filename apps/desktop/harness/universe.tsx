@@ -185,6 +185,9 @@ const MULTIAGENT_DETAILS: Record<string, Record<string, unknown>> = {
     allowed: ['reconcile', 'correct', 'complete'],
   },
   'planet-4': {
+    // Another host reports the compute per instance instead of on the
+    // node: the cockpit falls back to the details for this one.
+    energy: { model: 'cursor-agent 兼容入口' },
     allowed: ['publish', 'revoke'],
     events: [
       {
