@@ -112,13 +112,17 @@
 
 　　[Windows 作业 164441166989](https://github.com/waynewayne893/Libravion/actions/runs/53103404145/job/164441166989) 在 25e4b2b6 已通过上述两项并发回归。694 项通过、5 项忽略，新增的两项 ACP 测试在比对命令路径时失败。样本通过单次 join 传入含正斜杠的多级路径，宿主按目录逐级 join。两者可指向同一个文件，但不同于真正传给 Command 的原始字符串。正例现逐级构造，原混合写法作为不匹配反例。保留原生身份与路径核对。
 
+　　同一提交的 [Mac 作业 164441167263](https://github.com/waynewayne893/Libravion/actions/runs/53103404145/job/164441167263) 通过。原生 1,122 项通过、17 项忽略，前端 1,172 项与桌面命令 3 项通过。发布边界与许可证检查通过。
+
 　　DeepSeek 的 Windows 发现已对齐既有 default_dsh_root。空目录变量沿用官方安装位置，非空但不存在的明确指定不会触发回退。Windows 目标含测试的交叉检查通过。windows-native-030-validate.ps1 同步纳入账户取消、程序变化和订阅回执顺序的合成回归，脚本执行及清洁用户验收仍等指定 Windows 节点。
 
-### 给 Track A 的最小共享接线请求
+### Windows 安装后重新检测
 
 　　Windows 安装后再检测使用真实 Desktop 组件和合成 IPC 复现。启动时 Codex 缺失，安装向导返回唯一候选后，desktop_environment 已查询一次，Codex discover 总计仍为一次，界面同时出现候选提示和入口未发现，重连按钮仍禁用。onAfterAuthProbe 只更新 ACP，无法更新桌面持有的 Codex 发现状态。
 
-　　建议仅在 Desktop.tsx 已有 AgentAccountCenter 参数中增加一行 onCodexInstallDetected={access.refreshWindowsProgram}。D 在原安装引导、账户卡与 providers/useProviderAccess.ts 中处理。只在 Windows 断开且空闲时重新请求既有只读 discover，保留手动确认、拒绝迟到回包和阻断自动连接。原 ACP 刷新照常执行，不改 Google 主账户、工作流或权限。由 A 接线或经明确授权由 D 加此行后交给 A 集成。
+　　Human 授权后，D 在 Desktop.tsx 的 AgentAccountCenter 参数中仅添加一行 `onCodexInstallDetected={access.refreshWindowsProgram}`，由 A 集成。原安装引导在 Windows 返回、主动重新检测或候选消失时核对 Codex 程序。仅在断开且空闲时重读原生 discover，核对期间可取消。迟到结果不能覆盖新状态。程序不一致时保留手动复核，不连接、不登录、不写授权。原 ACP 刷新保留。未改 Google 主账户或工作流。
+
+　　回放相同合成 IPC 后，启动与安装后各一次 discover，候选可见，重连按钮可用，连接与发送均为 0。另验取消后迟到、查询期间文件消失、主动拒绝后重试、已连接时不替换、超时后重试及其他产品独立刷新。定向 52 项通过，类型检查、生产前端构建、前端全量 1,175 项和桌面命令路由 3 项通过。Windows 安装态仍待指定节点。
 
 ## Codex 断线恢复
 
@@ -176,7 +180,7 @@
 
 ## 实施范围与检查点
 
-- [√] 继承原生驱动、账户界面、运行时发现与 P1/P2 采样器。共享改动仅含获准的工作流分支配对和 Windows 启动前核对。
+- [√] 继承原生驱动、账户界面、运行时发现与 P1/P2 采样器。共享改动仅含获准的工作流分支配对、Windows 启动前核对与 Desktop.tsx 的一行安装回调。
 - [ ] 核验接入状态、身份变化、异常退出与会话恢复。Finder 缺少 shell PATH 时也枚举既有白名单中归本人所有且不可被他人写入的目录。仅供展示，定向测试通过。
 - [√] 已完成 30 分钟四路空闲和连接退出异常恢复合成验证。
 - [√] 按 P2 原口径重测联合版本，区分实机合成数据和真实客户端。

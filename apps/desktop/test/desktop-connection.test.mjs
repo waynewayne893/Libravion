@@ -913,15 +913,28 @@ test('a current idle quota warning invalidates a pending read without reconnecti
 
 // The Windows choice is made by the native owner. The renderer can request
 // a manual connection, never approve a program or retry a cancelled request.
-test('first Windows Codex confirmation stays manual, including after decline', async () => {
+test('Windows Codex installation refresh ignores cancelled discovery and stays manual after decline', async () => {
   const bridge = globalThis.__TAURI_INTERNALS__
   const invoke = bridge.invoke
   const old = { connectCalls, sendCalls, adapterCalls, capabilityCalls, previews: previewCalls.length }
   let attempts = 0
+  let installed = false
+  let releaseCancelled
+  let inventories = 0
   data = sessionSnapshot(1)
   bridge.invoke = async (command, args) => {
     const [op, payload] = transportFixture(command, args)
-    if (op === 'adapter') return { ...await invoke(command, args), requiresRuntimeConfirmation: true }
+    if (op === 'desktop_environment') {
+      inventories++
+      return { platform: 'windows', offline: false, codex: { available: installed, ambiguous: false } }
+    }
+    if (op === 'adapter') {
+      const initial = await invoke(command, args)
+      if (inventories === 1) await new Promise(resolve => { releaseCancelled = resolve })
+      // The candidate disappeared between the inventory and the host check.
+      if (inventories === 2) return { ...initial, macHost: false, executable: null }
+      return { ...initial, macHost: false, executable: installed ? 'codex' : null, requiresRuntimeConfirmation: installed }
+    }
     if (op === 'agent_auth_request') {
       assert.equal(payload.request.op, 'status')
       const names = ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'cursor-agent']
@@ -944,7 +957,25 @@ test('first Windows Codex confirmation stays manual, including after decline', a
       capabilityCalls > old.capabilityCalls && adapterCalls > old.adapterCalls, 'desktop startup')
     await act(async () => { buttonByText(mounted.root, '连接 Agent').props.onClick() })
     const target = () => mounted.root.findAll(n => n.type === 'button' && n.props.id === 'agent-account-reconnect-codex')[0]
+    await waitFor(() => target()?.props.disabled === true, 'missing program')
+    assert.equal(adapterCalls, old.adapterCalls + 1)
+    const click = label => act(async () => { buttonByText(mounted.root, label).props.onClick() })
+    await click('安装与修复本机 Agent')
+    installed = true
+    await click('重新检测安装')
+    await waitFor(() => !!releaseCancelled, 'program rediscovery')
+    await click('停止检测')
+    await act(async () => { releaseCancelled() })
+    assert.match(textOf(mounted.root), /已停止检测/)
+    assert.equal(target().props.disabled, true)
+    await click('重新检测安装')
+    await waitFor(() => textOf(mounted.root).includes('未能核对 Codex 程序'), 'changed program')
+    assert.equal(target().props.disabled, true)
+    await click('重新检测安装')
     await waitFor(() => target() && !target().props.disabled, 'account connect action')
+    assert.equal(inventories, 3)
+    assert.equal(adapterCalls, old.adapterCalls + 4)
+    assert.equal(sendCalls, old.sendCalls)
     assert.equal(textOf(target()), '重新连接运行时')
     assert.equal(attempts, 0)
     await act(async () => { target().props.onClick() })
@@ -956,6 +987,10 @@ test('first Windows Codex confirmation stays manual, including after decline', a
     await waitFor(() => connectCalls > old.connectCalls && textOf(mounted.root).includes('已连接'), 'confirmed retry')
     assert.equal(attempts, 2)
     assert.equal(connectCalls, old.connectCalls + 1)
+    await click('重新检测安装')
+    assert.equal(inventories, 4)
+    assert.equal(adapterCalls, old.adapterCalls + 4, 'a live binding is never refreshed')
+    assert.equal(attempts, 2)
     assert.equal(sendCalls, old.sendCalls)
   } finally {
     bridge.invoke = invoke

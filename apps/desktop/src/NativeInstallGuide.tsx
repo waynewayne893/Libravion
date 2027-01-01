@@ -45,7 +45,7 @@ function instruction(id: ProductAgent, mac: boolean) {
   switch (id) {
     case 'codex': return mac
       ? '优先使用安装映像中已核验的 Codex 0.179.0 独立包。其他版本不能替代已授权程序。'
-      : '安装官方 Codex 后检查命令行组件。若当前应用未识别新程序，请退出后重开。'
+      : '安装官方 Codex 后点「重新检测安装」。首次连接时请核对程序位置和指纹。'
     case 'antigravity': return mac
       ? '在官方页面选择 Apple 芯片版 CLI。安装后核验 ~/.local/bin/agy，再单独授权运行。'
       : '按 Windows 指引安装 agy。命令行登录和应用主账户相互独立。'
@@ -65,16 +65,21 @@ const messages: Record<Result, string> = {
   unknown: '当前无法确认安装状态，请稍后重试。',
 }
 
-type Props = { mac: boolean; busy: boolean; onDetected: () => Promise<void> }
+type Props = {
+  mac: boolean
+  busy: boolean
+  onDetected: () => Promise<void>
+  onCodexInstallDetected?: ((signal: AbortSignal, candidate: boolean) => Promise<void>) | undefined
+}
 
-export function NativeInstallGuide({ mac, busy, onDetected }: Props) {
+export function NativeInstallGuide({ mac, busy, onDetected, onCodexInstallDetected }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [id, setId] = useState<ProductAgent>('codex')
   const [notice, setNotice] = useState('')
   const [running, setRunning] = useState(false)
   const active = useRef<AbortController | null>(null)
-  const latest = useRef(onDetected)
-  useLayoutEffect(() => { latest.current = onDetected })
+  const latest = useRef({ onDetected, onCodexInstallDetected })
+  useLayoutEffect(() => { latest.current = { onDetected, onCodexInstallDetected } })
   useEffect(() => () => active.current?.abort(), [])
   useLayoutEffect(() => {
     if (busy && active.current) stop('当前有其他操作，已暂停检测。')
@@ -123,17 +128,25 @@ export function NativeInstallGuide({ mac, busy, onDetected }: Props) {
         const report = await bounded(invoke('desktop_environment'), '安装检测超时。请检查本机程序位置后重试。')
         if (signal.aborted) return
         const result = installationState(id, report, mac)
-        if (result === 'candidate' || result === 'multiple') {
-          setNotice(messages[result])
-          active.current = null
-          setRunning(false)
-          await latest.current().catch(() => {})
-          return
+        const found = result === 'candidate' || result === 'multiple'
+        if (!found && result !== 'unknown' && i < rounds) continue
+        // Inventory and the Codex launch binding are separate reads. Keep
+        // cancellation live until both finish, before refreshing ACP status.
+        let notice = messages[result]
+        const refresh = latest.current.onCodexInstallDetected
+        if (!mac && id === 'codex' && result !== 'unknown' && refresh) {
+          try {
+            await bounded(refresh(signal, result === 'candidate'), '核对 Codex 程序超时。请重新检测安装。')
+          } catch {
+            if (result === 'candidate') notice = '未能核对 Codex 程序。请检查安装位置与版本后重新检测。'
+          }
+          if (signal.aborted) return
         }
-        if (result === 'unknown' || i === rounds) {
-          setNotice(messages[result])
-          return
-        }
+        setNotice(notice)
+        active.current = null
+        setRunning(false)
+        if (found) await latest.current.onDetected().catch(() => {})
+        return
       }
     } catch (error) {
       if (!signal.aborted) setNotice(error === 'busy' ? '请等待安装、更新、登录或当前任务结束后重试。'
