@@ -35,13 +35,13 @@ def build_app(op, lab, version, tag, sha):
         build.package(version, tag, "pair" + tag, lab, sha, ID)
 
 
-def verify_pair(folder, candidate):
-    name = "p2-mac-686.json"
+def verify_pair(folder, candidate, *, primary="p2", baseline=BASE):
+    name = primary + "-mac-686.json"
     verify.check(folder, name)
     report = json.loads((folder/name).read_text())
     previous = json.loads((HARNESS/"p1-mac-686.json").read_text())
     ids = report["ids"]
-    assert ids["beforeSource"] == BASE and ids["afterSource"] == candidate
+    assert ids["beforeSource"] == baseline and ids["afterSource"] == candidate
     assert ids["html"] == previous["ids"]["html"] and ids["ledger"] == previous["ids"]["ledger"]
     for asset in ("Scenario.js", "probe.rs"):
         frozen = subprocess.check_output(["git", "show", BASE+":apps/desktop/perf/mac-p1/"+asset], cwd=HERE)

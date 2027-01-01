@@ -20,9 +20,9 @@ def scenario():
         "  async function run()", body + "\n  async function run()")
 
 
-def summarize(folder, count):
+def summarize(folder, count, *, primary="p2"):
     ledger = hashlib.sha256(run.ledger()).hexdigest()
-    ids = json.loads((folder/"p2-mac-686.json").read_text())["ids"]
+    ids = json.loads((folder/(primary+"-mac-686.json")).read_text())["ids"]
     assert ledger == ids["ledger"]
     timings = ("previousMs", "homeMs", "endMs", "repeatMs")
     trials = []

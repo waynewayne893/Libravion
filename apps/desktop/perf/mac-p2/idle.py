@@ -87,13 +87,13 @@ def measure(folder, count, resume=False, control=False):
     print(result["medians"])
 
 
-def summarize(folder, count, control=False):
+def summarize(folder, count, control=False, *, primary="p2"):
     kind = "control" if control else "idle"
     script = control_scenario() if control else scenario()
     window = CONTROL_MS if control else WINDOW_MS
     trials = []
     ledger = hashlib.sha256(run.ledger()).hexdigest()
-    identities = json.loads((folder/"p2-mac-686.json").read_text())["ids"]
+    identities = json.loads((folder/(primary+"-mac-686.json")).read_text())["ids"]
     assert identities["ledger"] == ledger
     for v in ("before","after"):
         bundle = folder/(kind+"-apps")/v/"Libravion.app"

@@ -76,8 +76,8 @@ def sample(data, digests):
                 recoveryCpuPct=round(cpu(p,q),5), recoveryMiB=round(memory(points[q]),4))
 
 
-def summarize(folder, count):
-    ids = json.loads((folder/"p2-mac-686.json").read_text())["ids"]
+def summarize(folder, count, *, primary="p2"):
+    ids = json.loads((folder/(primary+"-mac-686.json")).read_text())["ids"]
     assert hashlib.sha256(run.ledger()).hexdigest() == ids["ledger"]
     trials = []
     for v in ("before","after"):

@@ -10,7 +10,7 @@ import idle
 import lookup
 import repeat
 import rich
-from pair import HERE, HARNESS, verify_pair, verify
+from pair import BASE, HERE, HARNESS, verify_pair, verify
 from summary import VERSIONS, ROLES, MIB, reduce_run, summarize
 
 
@@ -95,22 +95,25 @@ def idle_segments(folder, runs):
     return phases
 
 
-def validate(folder, candidate):
+def validate(folder, candidate, *, primary="p2", baseline=BASE):
     def read(name):
         return json.loads((folder/(name+"-mac-686.json")).read_text())
-    verify_pair(folder, candidate)
-    report = read("p2")
+    verify_pair(folder, candidate, primary=primary, baseline=baseline)
+    report = read(primary)
     phases = read("phases")
     assert phases == detail.calculate(folder)
     annotate(folder, "captures", report, phases)
     report["limits"] = verify.LIMIT
     report["early"] = read("early")["stats"]
     for kind, calculate, count in (("idle",idle.summarize,3),
-                                   ("control",lambda path,n: idle.summarize(path,n,control=True),3),
+                                   ("control",idle.summarize,3),
                                    ("rich",rich.summarize,3),
                                    ("history",history.summarize,8)):
         extra = read(kind)
-        assert extra == calculate(folder, count)
+        options = dict(baseline=baseline) if kind == "rich" else dict(primary=primary)
+        if kind == "control":
+            options["control"] = True
+        assert extra == calculate(folder, count, **options)
         for t in extra["trials"]:
             assert t["source"] == report["ids"][t["version"]+"Source"]
         report[kind] = extra
@@ -122,16 +125,18 @@ def validate(folder, candidate):
         assert report["lookup"] == lookup.summarize(folder)
     if (folder/"repeat-captures").is_dir() or (folder/"repeat-mac-686.json").exists():
         report["repeat"] = read("repeat")
-        assert report["repeat"] == repeat.summarize(folder, 3)
+        assert report["repeat"] == repeat.summarize(folder, 3, primary=primary)
     if (folder/"confirm-captures").is_dir() or (folder/"confirm-mac-686.json").exists():
         report["confirmation"], report["replica"] = confirmation(folder, report, include_trials=True)
     return report
 
 
-def render(report):
+def render(report, *, template=None):
     data = json.dumps(report, separators=(",",":"), allow_nan=False).replace("<","\\u003c")
     style = (HARNESS/"view.html.in").read_text().split("<style>")[1].split("</style>")[0]
-    return (HERE/"view.html.in").read_text().replace("@@STYLE@@",style).replace("@@DATA@@",data)
+    if template is None:
+        template = (HERE/"view.html.in").read_text()
+    return template.replace("@@STYLE@@",style).replace("@@DATA@@",data)
 
 
 if __name__ == "__main__":

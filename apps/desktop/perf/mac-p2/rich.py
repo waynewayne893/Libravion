@@ -19,7 +19,7 @@ def scenario():
         "  async function run()", rich + "\n  async function run()")
 
 
-def summarize(folder, count):
+def summarize(folder, count, *, baseline=BASE):
     ledger = hashlib.sha256(run.ledger()).hexdigest()
     trials = []
     digests = set()
@@ -32,7 +32,7 @@ def summarize(folder, count):
         for n in range(1,count+1):
             raw = json.loads((folder/"rich-captures"/f"{v}-{n}.json").read_text())
             assert raw["version"] == v and raw["pair"] == n and raw["binarySHA256"] == exe
-            assert raw["ledgerSHA256"] == ledger and (raw["build"] == BASE) == (v == "before")
+            assert raw["ledgerSHA256"] == ledger and (raw["build"] == baseline) == (v == "before")
             rows = raw["loaded"]["events"]
             ev = {x["stage"]: x for x in rows}
             assert ev["ready"]["rows"] == 100 and not any(ev["starts"]["counts"].values())
