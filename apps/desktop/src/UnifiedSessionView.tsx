@@ -522,7 +522,16 @@ const SessionSurface = memo(function SessionSurface({
           if (event.target === event.currentTarget && jump) {
             event.preventDefault()
             history.edge(event.key === 'End')
-          } else scrollPaneWithKeyboard(event)
+          } else {
+            scrollPaneWithKeyboard(event)
+            // End is an explicit request to follow. A new batch can grow
+            // the pane before WebKit delivers the scroll we just requested.
+            if (event.key === 'End' && event.target === event.currentTarget && streaming && !find.open) {
+              follow.current = true
+              followedTop.current = event.currentTarget.scrollTop
+              view.track(true)
+            }
+          }
         }}
       >
         <div className="alpha2-stream-inner">
