@@ -184,6 +184,26 @@ test('the perspective of the compute says what the host did not report', async (
   assert.equal(xraySuggestion(null), '宿主未报告', 'a missing suggestion says so')
 })
 
+test('the catalogue of an instance keeps its own column', () => {
+  const sheet = css()
+  const cat = sheet.match(/\n\.uni-star-cat\s*\{[^}]*\}/)
+  assert.ok(cat, 'the catalogue has a rule')
+  const width = Number((cat[0].match(/width:\s*([\d.]+)px/) || [0, 0])[1])
+  const plate = sheet.match(/\n\.uni-star-plate\s*\{[^}]*\}/)
+  assert.ok(plate, 'the plate has a rule')
+  const left = Number((plate[0].match(/left:\s*([\d.]+)px/) || [0, 0])[1])
+  assert.ok(width > 0 && left > 0, 'both columns are measured')
+  assert.ok(
+    width < left,
+    'the catalogue of an instance never reaches the column of its plate (' + width + 'px vs ' + left + 'px)',
+  )
+  // The number and the role each keep a line of their own, so the column
+  // can never grow past its box.
+  const lines = sheet.match(/\n\.uni-star-cat-id,\n\.uni-star-cat-role\s*\{[^}]*\}/)
+  assert.ok(lines, 'the number and the role have a rule of their own')
+  assert.match(lines[0], /display:\s*block/, 'the number and the role each keep a line')
+})
+
 test('the node layer paints without a filter', () => {
   const sheet = css()
   // Every rule of the node layer, one by one.

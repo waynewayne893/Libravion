@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T19:51:21.533Z",
+  "generatedAt": "2027-01-01T20:09:34.997Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -429,10 +429,10 @@
         "h": 35
       },
       "pods": 20,
-      "leftmost": 127,
-      "rightmost": 609,
-      "topmost": -120,
-      "bottommost": 28,
+      "leftmost": 118,
+      "rightmost": 642,
+      "topmost": 952,
+      "bottommost": 1113,
       "capsuleHitsTitles": 0,
       "capsuleHitsPods": 0,
       "dockHitsPods": 0,

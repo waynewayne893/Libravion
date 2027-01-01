@@ -229,8 +229,20 @@ try {
     "    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);",
     "    if (at && at.closest && at.closest('.uni-route')) covered.push((text.innerText || '').trim());",
     "  }",
+    "  const catHitsPlate = [];",
+    "  for (const cat of document.querySelectorAll('.uni-star-cat')) {",
+    "    const pod = cat.closest('.uni-planet');",
+    "    const plate = pod ? pod.querySelector('.uni-star-plate') : null;",
+    "    if (!plate) continue;",
+    "    const span = document.createRange();",
+    "    span.selectNodeContents(cat);",
+    "    const t = span.getBoundingClientRect();",
+    "    const p = plate.getBoundingClientRect();",
+    "    if (t.right > p.left + 1 && t.bottom > p.top && t.top < p.bottom) catHitsPlate.push((cat.innerText || '').trim());",
+    "  }",
     "  return {",
     "    canvas,",
+    "    catHitsPlate,",
     "    cores: cores.length,",
     "    plates: plates.length,",
     "    cats,",
@@ -262,6 +274,7 @@ try {
   assert.equal(mid.corePairs, 0, 'no core lies on another one')
   assert.equal(mid.cut, 0, 'no plate is cut by the window')
   assert.deepEqual(mid.covered, [], 'no line lies on a word')
+  assert.deepEqual(mid.catHitsPlate, [], 'the catalogue of an instance never reaches the plate beside it')
   assert.ok(mid.cats.every(c => /^[A-Z]{3}\u00b7\d{2}/.test(c)), 'every core carries a catalogue number')
   assert.ok(mid.glyphs.length >= 4, 'every core carries a star of its agent')
   assert.ok(mid.bodies.every(d => d === 'none'), 'the plates are quiet by default')
@@ -287,6 +300,31 @@ try {
   await sleep(600)
   const pinned = await evalJson("(() => { const p = document.querySelector('.uni-planet:not(.is-selected) .uni-star-plate'); if (!p) return null; const pod = p.closest('.uni-planet'); return { pinned: pod.getAttribute('data-pinned'), body: getComputedStyle(pod.querySelector('.uni-pod-body')).display }; })()")
   report.checks.pinned = pinned
+  const geom = await evalJson([
+    "(() => {",
+    "  const core = document.querySelector('.uni-star-core');",
+    "  const cr = core ? core.getBoundingClientRect() : null;",
+    "  const scale = cr ? cr.width / 64 : 1;",
+    "  const cat = document.querySelector('.uni-star-cat');",
+    "  const span = document.createRange();",
+    "  if (cat) span.selectNodeContents(cat);",
+    "  const plates = [...document.querySelectorAll('.uni-star-plate')];",
+    "  const plate = plates.find(el => (el.closest('.uni-planet') || {}).getAttribute && el.closest('.uni-planet').getAttribute('data-pinned') === 'true');",
+    "  const rel = (r) => r ? { l: Math.round((r.left - (cr ? cr.left : 0)) / scale), r: Math.round((r.right - (cr ? cr.left : 0)) / scale), t: Math.round(r.top), b: Math.round(r.bottom) } : null;",
+    "  return {",
+    "    catBox: rel(cat ? cat.getBoundingClientRect() : null),",
+    "    catText: rel(cat ? span.getBoundingClientRect() : null),",
+    "    plate: rel(plate ? plate.getBoundingClientRect() : null),",
+    "    catText2: cat ? (cat.innerText || '').trim() : '',",
+    "  };",
+    "})()",
+  ].join('\n'))
+  report.checks.geom = geom
+  assert.ok(geom.catText && geom.plate, 'the instance wears a catalogue and a plate')
+  assert.ok(
+    geom.catText.r <= geom.plate.l,
+    'the pinned plate never covers the catalogue of its own instance: ' + JSON.stringify(geom),
+  )
   assert.equal(pinned.pinned, 'true', 'the plate is pinned open')
   assert.notEqual(pinned.body, 'none', 'the pinned plate shows the rest of the words')
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4, button: 'none', buttons: 0 })

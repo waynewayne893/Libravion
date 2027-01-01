@@ -341,10 +341,12 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
           {word}
         </span>
       )}
-      {/* The number of the instance in the catalogue of its agent. */}
+      {/* The number of the instance in the catalogue of its agent, and
+          the role it plays. The two sit in their own column under the
+          core, so the plate that grows downwards never covers them. */}
       <span className="uni-star-cat">
-        {catalog}
-        {roleLabel ? ' · ' + roleLabel : ''}
+        <span className="uni-star-cat-id">{catalog}</span>
+        {roleLabel && <span className="uni-star-cat-role">{roleLabel}</span>}
       </span>
       {/* The line that carries the words out of the core. */}
       <span className="uni-star-leader" aria-hidden="true" />

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T19:50:54.508Z",
+  "generatedAt": "2027-01-01T20:09:07.936Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -12,13 +12,14 @@
         "t": 98,
         "b": 720
       },
+      "catHitsPlate": [],
       "cores": 4,
       "plates": 4,
       "cats": [
-        "CDX·01 · 协调者",
-        "AGY·01 · 复核者",
-        "DSK·01 · 复核者",
-        "GRK·01 · 整合者"
+        "CDX·01\n协调者",
+        "AGY·01\n复核者",
+        "DSK·01\n复核者",
+        "GRK·01\n整合者"
       ],
       "glyphs": [
         "rgb(102, 217, 232)",
@@ -69,6 +70,27 @@
       "pinned": "true",
       "body": "block"
     },
+    "geom": {
+      "catBox": {
+        "l": 2,
+        "r": 62,
+        "t": 393,
+        "b": 422
+      },
+      "catText": {
+        "l": 3,
+        "r": 61,
+        "t": 394,
+        "b": 421
+      },
+      "plate": {
+        "l": 70,
+        "r": 236,
+        "t": 323,
+        "b": 402
+      },
+      "catText2": "CDX·01\n协调者"
+    },
     "paper": {
       "canvas": {
         "l": 0,
@@ -76,13 +98,14 @@
         "t": 98,
         "b": 720
       },
+      "catHitsPlate": [],
       "cores": 4,
       "plates": 4,
       "cats": [
-        "CDX·01 · 协调者",
-        "AGY·01 · 复核者",
-        "DSK·01 · 复核者",
-        "GRK·01 · 整合者"
+        "CDX·01\n协调者",
+        "AGY·01\n复核者",
+        "DSK·01\n复核者",
+        "GRK·01\n整合者"
       ],
       "glyphs": [
         "rgb(11, 114, 133)",
@@ -122,13 +145,14 @@
         "t": 98,
         "b": 720
       },
+      "catHitsPlate": [],
       "cores": 4,
       "plates": 4,
       "cats": [
-        "CDX·01 · 协调者",
-        "AGY·01 · 复核者",
-        "DSK·01 · 复核者",
-        "GRK·01 · 整合者"
+        "CDX·01\n协调者",
+        "AGY·01\n复核者",
+        "DSK·01\n复核者",
+        "GRK·01\n整合者"
       ],
       "glyphs": [
         "rgb(102, 217, 232)",
@@ -168,6 +192,7 @@
         "t": 98,
         "b": 720
       },
+      "catHitsPlate": [],
       "cores": 20,
       "plates": 20,
       "cats": [
@@ -273,13 +298,14 @@
         "t": 98,
         "b": 560
       },
+      "catHitsPlate": [],
       "cores": 4,
       "plates": 4,
       "cats": [
-        "CDX·01 · 协调者",
-        "AGY·01 · 复核者",
-        "DSK·01 · 复核者",
-        "GRK·01 · 整合者"
+        "CDX·01\n协调者",
+        "AGY·01\n复核者",
+        "DSK·01\n复核者",
+        "GRK·01\n整合者"
       ],
       "glyphs": [
         "rgb(102, 217, 232)",
