@@ -110,6 +110,30 @@ def reliability_panel(data):
 <p>最后一列只计同一对中 P3 严格降低的次数。400 MiB 是主场景的门槛，完整回看在主场景结束后单列。</p></section>"""
 
 
+def check_workload(raw):
+    """Additional consistency checks for the frozen P1 scenario, including warm-ups."""
+    events = raw["loaded"]["events"]
+    # Window and PID observations recur at the initial shell and at ready.
+    stages = [e["stage"] for e in events if e["stage"] not in ("window", "pids")]
+    assert stages == [
+        "shell", "ready", "idleBegin", "idleEnd", "openBegin", "openEnd",
+        "switchBegin", "switchEnd", "pacedBegin", "pacedEnd", "pacedCheck",
+        "burstBegin", "burstEnd", "burstCheck", "measured", "oldest",
+        "historyCheck", "done", "starts",
+    ], stages
+    by = {e["stage"]: e for e in events}
+    assert by["historyCheck"]["stats"] == [
+        dict(index=i, turns=128, maxRows=16, moves=60) for i in (1, 0, 2, 3)
+    ]
+    # One frozen Rust payload has 62 UTF-16 code units in every lane.
+    for phase, n in (("paced", 100), ("burst", 240)):
+        lanes = by[phase + "End"]["lanes"]
+        assert len(lanes) == 4 and all(
+            lane["chunks"] == n and lane["chars"] == 62 * n and lane["batches"] > 0
+            for lane in lanes
+        )
+
+
 def validate(folder, candidate):
     check_bundles(folder, candidate)
     data = report.validate(folder, candidate, primary=PRIMARY, baseline=BASE)
@@ -117,6 +141,10 @@ def validate(folder, candidate):
     data["overlap"] = overlap.summarize(folder, 3, primary=PRIMARY)
     assert data["overlap"] == json.loads((folder/"overlap-mac-686.json").read_text())
     assert data["ids"]["html"] == json.loads((P2/"p2-mac-686.json").read_text())["ids"]["html"]
+    for name in ("captures", "confirm-captures"):
+        for version in ("before", "after"):
+            for pair in range(9):
+                check_workload(json.loads((folder/name/f"{version}-{pair}.json").read_text()))
     for name, group in zip(("primary", "confirmation", "combined"), stability(data)):
         print(name, group)
     return data
