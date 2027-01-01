@@ -46,9 +46,14 @@ const MathFormula = memo(function MathFormula({ value, display }: { value: strin
     : <span className="lr-md-math" ref={ref as React.RefObject<HTMLSpanElement>} />
 })
 
-function renderInline(items: Inline[], keyPrefix: string): ReactNode[] {
-  return items.map((item, index) => {
-    const key = keyPrefix + ':' + index
+// Keys need only identify siblings. Keep the same key when a single
+// run becomes the first child of a paragraph with more formatting.
+function renderInline(items: Inline[]): ReactNode {
+  if (items.length === 1 && items[0]!.kind === 'text') {
+    const value = items[0]!.value
+    return <span key={0}>{value}</span>
+  }
+  return items.map((item, key) => {
     switch (item.kind) {
       case 'text':
         return <span key={key}>{item.value}</span>
@@ -57,13 +62,13 @@ function renderInline(items: Inline[], keyPrefix: string): ReactNode[] {
       case 'math':
         return <MathFormula key={key} value={item.value} display={false} />
       case 'strong':
-        return <strong key={key}>{renderInline(item.children, key)}</strong>
+        return <strong key={key}>{renderInline(item.children)}</strong>
       case 'em':
-        return <em key={key}>{renderInline(item.children, key)}</em>
+        return <em key={key}>{renderInline(item.children)}</em>
       case 'strike':
-        return <s key={key}>{renderInline(item.children, key)}</s>
+        return <s key={key}>{renderInline(item.children)}</s>
       case 'link':
-        return <a tabIndex={0} key={key} href={item.href} target="_blank" rel="noreferrer noopener">{renderInline(item.children, key)}</a>
+        return <a tabIndex={0} key={key} href={item.href} target="_blank" rel="noreferrer noopener">{renderInline(item.children)}</a>
     }
   })
 }
@@ -154,7 +159,7 @@ function TableBlock({ block, keyPrefix }: { block: Extract<Block, { kind: 'table
         <thead>
           <tr>{block.header.map((cell, index) => (
             <th key={keyPrefix + ':h' + index} scope="col" style={{ textAlign: block.align[index] ?? 'left' }}>
-              {renderInline(cell, keyPrefix + ':h' + index)}
+              {renderInline(cell)}
             </th>
           ))}</tr>
         </thead>
@@ -163,7 +168,7 @@ function TableBlock({ block, keyPrefix }: { block: Extract<Block, { kind: 'table
             <tr key={keyPrefix + ':r' + rowIndex}>
               {row.map((cell, cellIndex) => (
                 <td key={keyPrefix + ':r' + rowIndex + ':c' + cellIndex} style={{ textAlign: block.align[cellIndex] ?? 'left' }}>
-                  {renderInline(cell, keyPrefix + ':r' + rowIndex + ':c' + cellIndex)}
+                  {renderInline(cell)}
                 </td>
               ))}
             </tr>
@@ -177,38 +182,29 @@ function TableBlock({ block, keyPrefix }: { block: Extract<Block, { kind: 'table
 function renderBlock(block: Block, key: string): ReactNode {
   switch (block.kind) {
     case 'paragraph':
-      return <p key={key} className="lr-md-paragraph">{renderInline(block.children, key)}</p>
+      return <p key={key} className="lr-md-paragraph">{renderInline(block.children)}</p>
     case 'heading': {
       // A message never owns the page heading levels: the title of the
       // surface stays the only h1.
       const level = Math.min(6, block.level + 2)
       const Tag = ('h' + level) as 'h3'
-      return <Tag key={key} className="lr-md-heading">{renderInline(block.children, key)}</Tag>
+      return <Tag key={key} className="lr-md-heading">{renderInline(block.children)}</Tag>
     }
     case 'code':
       return <CodeBlock key={key} lang={block.lang} value={block.value} />
-    case 'list':
-      return block.ordered
-        ? <ol key={key} className="lr-md-list">{block.items.map((item, index) => (
-          <li key={key + ':' + index} className={item.checked === null ? undefined : 'lr-md-task'}>
-            {item.checked !== null && (
-              <span className={'lr-md-check' + (item.checked ? ' is-done' : '')} aria-hidden="true">
-                {item.checked ? '☑' : '☐'}
-              </span>
-            )}
-            <span>{renderInline(item.children, key + ':' + index)}</span>
-          </li>
-        ))}</ol>
-        : <ul key={key} className="lr-md-list">{block.items.map((item, index) => (
-          <li key={key + ':' + index} className={item.checked === null ? undefined : 'lr-md-task'}>
-            {item.checked !== null && (
-              <span className={'lr-md-check' + (item.checked ? ' is-done' : '')} aria-hidden="true">
-                {item.checked ? '☑' : '☐'}
-              </span>
-            )}
-            <span>{renderInline(item.children, key + ':' + index)}</span>
-          </li>
-        ))}</ul>
+    case 'list': {
+      const List = block.ordered ? 'ol' : 'ul'
+      return <List key={key} className="lr-md-list">{block.items.map((item, index) => (
+        <li key={index} className={item.checked === null ? undefined : 'lr-md-task'}>
+          {item.checked !== null && (
+            <span className={'lr-md-check' + (item.checked ? ' is-done' : '')} aria-hidden="true">
+              {item.checked ? '☑' : '☐'}
+            </span>
+          )}
+          <span>{renderInline(item.children)}</span>
+        </li>
+      ))}</List>
+    }
     case 'quote':
       return <blockquote key={key} className="lr-md-quote">{block.blocks.map((child, index) => renderBlock(child, key + ':' + index))}</blockquote>
     case 'table':
@@ -245,7 +241,7 @@ export const StreamingMarkdown = memo(function StreamingMarkdown({ value }: { va
 })
 
 export const Markdown = memo(function Markdown({ value }: { value: string }) {
-  const blocks = useMemo(() => parseMarkdown(value), [value])
+  const blocks = parseMarkdown(value)
   return <div className="lr-md">{blocks.map((block, index) => renderBlock(block, 'b' + index))}</div>
 })
 
