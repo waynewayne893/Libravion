@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { knownHistory, resolvePoll } from '../../src/previewPolling.ts'
+import { validHistoryTail } from '../../src/nativePreviewModel.ts'
 
 const sha = 'c284e4a36b978a9c2d117404fba74f43fbcfd808'
 const src = 'apps/desktop/src/'
@@ -58,3 +59,38 @@ for (const count of [1, 3, 8, 20]) {
   }
 }
 console.log(cases, 'offline status cases match P2')
+
+const model = await import(pathToFileURL(join(process.argv[2], src, 'nativePreviewModel.ts')).href)
+let tails = 0
+function checkTail(s) {
+  assert.equal(validHistoryTail(s), model.validHistoryTail(s), 'history tail ' + ++tails)
+}
+for (const length of [1, 8, 32, 128]) {
+  const history = Array.from({ length }, (_, i) => ({
+    state: 'completed', request: 'r' + i, prompt: 'question',
+    outcome: { businessResult: 'text', requestId: 'r' + i, sessionId: 'local', runtimeId: 'fixture', text: 'answer' },
+  }))
+  const row = { historyOffset: 4, historyTag: 'ab'.repeat(32), locked: false, nativeSessionId: 'local', history }
+  const invalid = [undefined, null, '', ' ', 'mismatch', 0, 2.3, false, true, {}, []]
+  checkTail(row)
+  checkTail({ ...row, history: [] })
+  for (const key of ['historyOffset', 'historyTag', 'locked', 'nativeSessionId']) {
+    for (const value of [...invalid, Number.MAX_SAFE_INTEGER, '0'.repeat(63), 'F'.repeat(64)]) {
+      checkTail({ ...row, [key]: value })
+    }
+  }
+  for (const i of new Set([0, length >> 1, length - 1])) {
+    const turn = history[i]
+    for (const value of invalid) {
+      checkTail({ ...row, history: history.with(i, value) })
+      for (const key of Object.keys(turn)) {
+        checkTail({ ...row, history: history.with(i, { ...turn, [key]: value }) })
+      }
+      for (const key of Object.keys(turn.outcome)) {
+        const outcome = { ...turn.outcome, [key]: value }
+        checkTail({ ...row, history: history.with(i, { ...turn, outcome }) })
+      }
+    }
+  }
+}
+console.log(tails, 'offline loaded history cases match P2')

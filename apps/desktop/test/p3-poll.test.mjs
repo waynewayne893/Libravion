@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolvePoll } from '../src/previewPolling.ts'
+import { validHistoryTail } from '../src/nativePreviewModel.ts'
 
 const record = i => Object.freeze({
   id: 'local-' + i, agent: 'dsh', nativeSessionId: 'n' + i, projectId: null, lifecycleRevision: 1,
@@ -14,6 +15,25 @@ const base = Object.freeze({ agents: { dsh: { connected: false } }, sessions })
 const refs = sessions.map(({ history, historyOffset, ...rest }) =>
   Object.freeze({ historyUnchanged: true, ...structuredClone(rest) }))
 const poll = (rows, extra = {}) => resolvePoll(base, { ...base, sessions: rows, ...extra })
+
+test('tail validation reads each outcome once but checks every binding again on the next call', () => {
+  const session = structuredClone(sessions[0])
+  let reads = 0
+  const original = session.history[0]
+  const replies = Array.from({ length: 32 }, (_, i) => ({ ...original.outcome, requestId: 'r' + i }))
+  session.history = replies.map((reply, i) => ({
+    ...original, request: reply.requestId, get outcome() { reads++; return reply },
+  }))
+  assert.equal(validHistoryTail(session), true)
+  assert.equal(reads, 32)
+  replies[31].sessionId = 'other'
+  assert.equal(validHistoryTail(session), false)
+  assert.equal(reads, 64)
+  replies[31].sessionId = session.nativeSessionId
+  replies[0].runtimeId = '  '
+  assert.equal(validHistoryTail(session), false)
+  assert.equal(reads, 65)
+})
 
 test('agent and reconnect changes publish immediately without copying the same ordered rows', () => {
   assert.equal(poll(refs), base)

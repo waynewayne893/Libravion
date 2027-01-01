@@ -216,14 +216,24 @@ export function lastPermissionDenied(session: PreviewSession | null | undefined)
 
 export function validHistoryTail(s: PreviewSession): boolean {
   if (s.historyOffset === undefined) return true
-  return Number.isSafeInteger(s.historyOffset + s.history.length) && s.historyOffset > 0 &&
-    s.locked === false && !!s.historyTag && /^[a-f0-9]{64}$/.test(s.historyTag) &&
-    !!s.nativeSessionId && s.history.length > 0 && s.history.every(turn =>
-      turn?.state === 'completed' && typeof turn.request === 'string' && !!turn.request.trim() &&
-      typeof turn.prompt === 'string' && turn.outcome?.businessResult === 'text' &&
-      typeof turn.outcome.text === 'string' && typeof turn.outcome.runtimeId === 'string' &&
-      !!turn.outcome.runtimeId.trim() && turn.outcome.requestId === turn.request &&
-      turn.outcome.sessionId === s.nativeSessionId)
+  const history = s.history
+  const count = history.length
+  const sid = s.nativeSessionId
+  if (!Number.isSafeInteger(s.historyOffset + count) || s.historyOffset <= 0 ||
+      s.locked !== false || !s.historyTag || !/^[a-f0-9]{64}$/.test(s.historyTag) ||
+      !sid || !count) return false
+  // Revalidate every loaded turn on each call, including a reused tail.
+  // Read the outcome once and avoid one callback closure per session.
+  for (let i = 0; i < count; i++) {
+    const turn = history[i]
+    if (turn?.state !== 'completed' || typeof turn.request !== 'string' ||
+        !turn.request.trim() || typeof turn.prompt !== 'string') return false
+    const outcome = turn.outcome
+    if (outcome?.businessResult !== 'text' || typeof outcome.text !== 'string' ||
+        typeof outcome.runtimeId !== 'string' || !outcome.runtimeId.trim() ||
+        outcome.requestId !== turn.request || outcome.sessionId !== sid) return false
+  }
+  return true
 }
 
 /** A cancellation receipt or history page can never replace the workspace. */
