@@ -149,3 +149,116 @@ test('the energy card reads the evidence the host put on the instance', async ()
   assert.match(textOf(root), /轮次预算/, 'the card shows the budget of the rounds')
   assert.match(textOf(root), /轮次 2\/2 · 并发 1/, 'the card says the rounds and the parallelism')
 })
+
+test('a budget in the core s own shape still shows only what the view reads', async () => {
+  // The core s ProjectBudget carries projectId, revision, updatedAt and
+  // stamp. The view reads a subset, so the extra fields are ignored: the
+  // capsule says the rounds and the parallelism and nothing more.
+  const { CommandCenter } = await loadDesktopModule('/src/universe/CommandCenter.tsx')
+  const root = await render(CommandCenter, {
+    space: space(),
+    statuses: { 'planet-1': 'running' },
+    nodes: {
+      'planet-1': {
+        agent: 'codex',
+        id: 'node-1',
+        title: '资料取证',
+        kind: 'agent',
+        state: 'running',
+        detail: '',
+        sessionId: null,
+        budget: {
+          projectId: 1,
+          revision: 6,
+          updatedAt: 1767000000000,
+          stamp: 'stamp-1',
+          limits: { maxAgentTurns: 2, parallel: 1 },
+          usedAgentTurns: 2,
+          outstanding: 1,
+          unknown: 0,
+          blocked: null,
+        },
+      },
+    },
+    routeStatuses: {},
+    context: null,
+  })
+  const text = textOf(root)
+  assert.match(text, /轮次 2\/2 · 并发 1/, 'the capsule reads the rounds out of the core s shape')
+  assert.doesNotMatch(text, /stamp-1/, 'the capsule does not show the bookkeeping the view does not read')
+})
+
+test('the energy frame the core sends shows the slots and says the rest is unreported', async () => {
+  // The core s EnergyFrame is project scoped: projectId and slots. The
+  // card shows the five products; the rows the frame does not carry have
+  // nothing to show, so they say the host did not report them. That is the
+  // honest result, not a defect to repair.
+  const { Inspector } = await loadDesktopModule('/src/universe/Inspector.tsx')
+  const root = await render(Inspector, {
+    runtime: runtime(),
+    space: space(),
+    projectId: 1,
+    statuses: { 'planet-1': 'running' },
+    routeStatuses: {},
+    nodes: {
+      'planet-1': {
+        agent: 'codex',
+        id: 'node-1',
+        title: '资料取证',
+        kind: 'agent',
+        state: 'running',
+        detail: '',
+        sessionId: null,
+      },
+    },
+    flows: [],
+    choices: [],
+    onBindNode: () => {},
+    details: {
+      'planet-1': {
+        inputs: [],
+        outputs: [],
+        events: [],
+        allowed: [],
+        energy: {
+          projectId: 1,
+          slots: [
+            {
+              agent: 'codex',
+              ready: true,
+              models: ['gpt-5'],
+              stoppable: 1,
+              resume: 'thread',
+              runtimeId: 'runtime-1',
+              catalogEpoch: 3,
+              samples: [],
+            },
+            {
+              agent: 'antigravity',
+              ready: false,
+              models: [],
+              stoppable: null,
+              resume: null,
+              runtimeId: null,
+              catalogEpoch: null,
+              samples: [],
+            },
+          ],
+        },
+      },
+    },
+    controls: [],
+    onBindWorkflow: () => {},
+    onRenamePlanet: () => {},
+    onSetRole: () => {},
+    onSetGoal: () => {},
+    onSetWorkingDirectory: () => {},
+    onRemovePlanet: () => {},
+    onRemoveRoute: () => {},
+  })
+  const text = textOf(root)
+  assert.match(text, /已连接/, 'a product the host says is ready says so')
+  assert.match(text, /未就绪/, 'a product the host says is not ready says so')
+  assert.match(text, /额度来源宿主未报告/, 'the rows the frame does not carry say the host did not report them')
+  assert.match(text, /额度状态未知/, 'the quota the frame does not carry is unknown, not invented')
+})

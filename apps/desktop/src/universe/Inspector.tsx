@@ -32,6 +32,7 @@ import {
   canReconcileResult,
   excerptSources,
   followUpLabel,
+  hasEnergyEvidence,
   isStructuralRoute,
   lockLabel,
   lockedBranch,
@@ -270,16 +271,15 @@ export function Inspector({
     sessionId: extended.sessionId ?? null,
   })
   const events = sortTraceEvents(((detail as DetailedPlanet | undefined)?.events ?? []) as TracedEvent[])
-  // The energy evidence, when the host reported any.
-  const energy = (detail as DetailedPlanet | undefined)?.energy ?? null
-  const hasEnergy = Boolean(
-    energy &&
-      (energy.model ||
-        energy.quota ||
-        energy.budget ||
-        energy.stats ||
-        energy.suggestion),
-  )
+  // The energy evidence, when the host reported any. The node carries it —
+  // the command centre reads it from there — and the details are the
+  // fallback for a host that reports it per instance.
+  const energy =
+    (node as { energy?: EnergyEvidence | null } | undefined)?.energy ??
+    (detail as DetailedPlanet | undefined)?.energy ??
+    null
+  // The shared rule, so both surfaces agree on what counts as evidence.
+  const hasEnergy = hasEnergyEvidence(energy)
   // A result that waits for a human: the excerpt, the evidence and the
   // structured actions stand together.
   const awaitingReview =
