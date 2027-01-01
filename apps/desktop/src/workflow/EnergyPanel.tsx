@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { formatPercent } from '../agentAccountModel'
 import { conversationText } from '../conversationText'
 import type { Advice, Agent, Definition, Flow, NodeRun, NodeSpec, Requirement, SessionChoice } from './contract'
-import { currentSlot, recommend, signal, status, suggestDraft, type EnergyFrame, type EnergySlot } from './energy'
+import { currentSlot, recommend, sampleDeadline, signal, status, suggestDraft, type EnergyFrame, type EnergySlot } from './energy'
 import { agentName } from './model'
 import { Stamp } from './Parts'
 import { advise, problem } from './host'
@@ -67,7 +67,8 @@ export function useObservedTime(frame?: EnergyFrame, deadline?: number | null) {
   let next = deadline && deadline > now ? deadline : Infinity
   for (const slot of frame?.slots ?? []) {
     for (const sample of slot.samples) {
-      if (sample.expires > now) next = Math.min(next, sample.expires)
+      const end = sampleDeadline(sample)
+      if (end > now) next = Math.min(next, end)
     }
     // Wake just past the account host's 15 minute display window.
     // currentSlot still uses the host's isStale predicate at every read.

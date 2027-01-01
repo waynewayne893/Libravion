@@ -166,10 +166,29 @@ export function currentSlot(slot: EnergySlot, now: number): EnergySlot {
   return { ...slot, ready:false, models:[], resume:null }
 }
 
+// Cached frames may outlive a window reset. The earliest host deadline
+// applies both to a rendered suggestion and to a click before the timer.
+export function sampleDeadline(sample: Sample) {
+  if (!Number.isSafeInteger(sample.sampledAt) || sample.sampledAt < 1 || !Number.isSafeInteger(sample.expires)) return 0
+  let end = Math.min(sample.expires, sample.sampledAt + LIVE_MS)
+  for (const { reset } of sample.windows) {
+    if (reset === null) continue
+    if (!Number.isSafeInteger(reset)) return 0
+    end = Math.min(end,reset)
+  }
+  return end
+}
+
 export function status(sample: Sample | undefined, now: number) {
   if (!sample) return 'unknown'
-  if (!Number.isFinite(now) || sample.sampledAt > now || sample.expires <= now) return 'stale'
+  if (!Number.isFinite(now) || sample.sampledAt > now || sampleDeadline(sample) <= now) return 'stale'
   return sample.allowed === true ? 'available' : sample.allowed === false ? 'restricted' : 'unknown'
+}
+
+// Unknown is a warning, never a grant. Missing evidence on a legacy host
+// still needs the native preflight. A stale or negative reading is a veto.
+export function canPreview(state: ReturnType<typeof status>) {
+  return state === 'available' || state === 'unknown'
 }
 
 export const signal = { unknown: '额度未知', stale: '读数过期或时钟异常', restricted: '受限或已用尽', available: '有可用额度证据' }
@@ -204,9 +223,7 @@ export function quotaSummary(slot: EnergySlot | undefined, run: NodeRun, now: nu
     const groups = new Set(slot.models.map(model => quotaGroup(slot.agent,model)))
     if (groups.size === 1) sample = slot.samples.find(s => groups.has(s.group))
   }
-  if (!sample || slot.samples.filter(s => s.group === sample.group).length !== 1 ||
-      !Number.isSafeInteger(sample.sampledAt) || sample.sampledAt < 1 || !Number.isSafeInteger(sample.expires) ||
-      sample.windows.some(w => w.reset !== null && (!Number.isSafeInteger(w.reset) || w.reset <= now))) return
+  if (!sample || slot.samples.filter(s => s.group === sample.group).length !== 1) return
   const state = status(sample,now)
   if (state === 'stale') return
   const reset = sample.windows[0]?.reset
@@ -251,7 +268,7 @@ function rank(routes: Route[], sessions: readonly SessionChoice[], frame: Energy
       models.set(t.model, status(matching(slot, t), now))
       if (fresh) capacity.set(t.model, (capacity.get(t.model) ?? 0) + 1)
     }
-    const possible = [...models].filter(([, s]) => s === 'available' || s === 'unknown')
+    const possible = [...models].filter(([, s]) => canPreview(s))
     const checked = possible.some(([, s]) => s === 'available')
     const eligible = possible.filter(([, s]) => !checked || s === 'available')
     const preferred = eligible.find(([model]) => chosen?.agent === route.agent && chosen.model === model)

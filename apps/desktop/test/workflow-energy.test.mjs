@@ -338,6 +338,11 @@ test('Codex uses only current ordinary subscription decisions and main windows, 
   assert.deepEqual(measured.windows,[{name:'5 小时',remaining:80,reset:now+40000}])
   assert.equal(status(measured,now+40000),'stale')
   assert.equal(status(measured,now-100),'stale')
+  const oldFrame={...measured,expires:now+90_000}
+  assert.equal(status(oldFrame,now+40_000),'stale')
+  assert.equal(status({...oldFrame,windows:[]},now+60_000),'stale')
+  assert.equal(status({...oldFrame,windows:[]},now+59_999),'available')
+  assert.equal(status({...measured,windows:[{...measured.windows[0],reset:NaN}]},now),'stale')
   for (const change of [s=>s.quota.accountMatched=false,s=>s.catalogEpoch=4,s=>s.accountRevision=null,
     s=>s.account.type='apiKey',s=>s.readAt=at+10,s=>s.quota.buckets.push(s.quota.buckets[0]),
     s=>s.evidence={observed:false},s=>s.quota.status='failed']) {

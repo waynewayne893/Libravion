@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Agent, DispatchPreview, Flow, NodeSpec, SendSelection, SessionChoice } from './contract'
 import { preview, problem } from './host'
-import { currentSlot, matching, matchesSlot, signal, status, type EnergyFrame, type EnergySlot, type Sample } from './energy'
+import { canPreview, currentSlot, matching, matchesSlot, signal, status, type EnergyFrame, type EnergySlot, type Sample } from './energy'
 import { useObservedTime } from './EnergyPanel'
 import { agentName, needsNewSession, reference, routable, sharedAgentInput, validDestination } from './model'
 
@@ -20,7 +20,7 @@ function Review({ flow, node, session, send, subscription, sample, observed }: P
 }) {
   const current = () => {
     const now = Date.now()
-    return status(sample,now) === observed && observed !== 'restricted' &&
+    return status(sample,now) === observed && canPreview(observed) &&
       (session.agent !== 'minimax-code' || !!subscription && currentSlot(subscription,now).ready)
   }
   const [result, setResult] = useState<DispatchPreview | null>(null)
@@ -126,7 +126,7 @@ export function Handoff({ flow, node, sessions, send, disabled, energy }: Props)
   const used = fresh && target?.empty === false
   const sample = target?.target ? matching(subscription,target.target) : undefined
   const observed = status(sample,now)
-  const ready = !used && observed !== 'restricted' && bound && target?.available && validDestination(target.agent, target.target)
+  const ready = !used && canPreview(observed) && bound && target?.available && validDestination(target.agent, target.target)
   const exhausted = flow.usedAgentTurns >= flow.definition.policy.maxAgentTurns
   const hint = !agent ? '请先指派执行 Agent。'
     : !routable(agent) ? '旧版会话仅可查看历史记录，请选择可派发的执行者。'
@@ -138,6 +138,7 @@ export function Handoff({ flow, node, sessions, send, disabled, energy }: Props)
     : used ? '复核或独立复算须使用本项目的全新会话。请选择其他会话。'
     : !bound && mini ? '请先在「Agent 与账户」重新核对 MiniMax Code 的订阅、运行时和模型。'
     : !bound ? '当前项目的运行时或模型无法核对。请刷新账户状态并重新选择会话。'
+    : observed === 'stale' ? '请先核对系统时间并刷新该模型的额度，或手动选择其他会话。'
     : observed === 'restricted' ? '请刷新额度或手动选择其他会话。'
     : !ready ? '请在该会话中重新核对运行时和模型。'
     : fresh && target.empty === undefined ? '复核或独立复算须使用全新会话，预览时由原生宿主核对。' : ''
@@ -154,7 +155,7 @@ export function Handoff({ flow, node, sessions, send, disabled, energy }: Props)
     </label>
     {hint && <small>{hint}</small>}
     {target?.available && bound && !used && <small>本次会话 · {sample && sample.group + ' · '}{signal[observed]}
-      {observed !== 'restricted' && ' · 发送前请核对账户和费用。'}</small>}
+      {canPreview(observed) && ' · 发送前请核对账户和费用。'}</small>}
     {ready && !disabled && !exhausted
       ? <Review key={JSON.stringify([flow.projectId, flow.id, flow.revision, flow.projectBudget?.stamp, node.id, target.agent, target.id, target.title, target.target,
           target.empty, subscription?.subscriptionCheckedAt, observed, sample])}

@@ -709,6 +709,7 @@ test('a manual preview follows the exact target quota and loses its confirmation
   await act(async()=>t.mock.timers.tick(801))
   assert.doesNotMatch(ui.text(),/确认发送一轮/)
   assert.match(ui.text(),/本次会话.*读数过期/)
+  assert.equal(ui.button('预览交接内容').props.disabled,true)
   await ui.update({energy:energy([{...slot,runtimeId:'another',samples:[{...sample,expires:now+5000}]}])})
   assert.doesNotMatch(ui.text(),/本次会话.*有可用额度证据/)
   assert.equal(ui.button('预览交接内容').props.disabled,true)
@@ -723,6 +724,52 @@ test('a manual preview follows the exact target quota and loses its confirmation
   assert.match(ui.text(),/本次会话.*额度未知/)
   assert.equal(ui.button('确认发送一轮').props.disabled,true)
   assert.equal(ui.calls.filter(c=>c.request.op==='preview').length,3)
+})
+
+test('manual preview rejects stale and contradictory readings and wakes at the earliest quota reset', async t => {
+  const now=1850000000000
+  t.mock.timers.enable({apis:['Date','setTimeout'],now})
+  const flow=single()
+  const sample={group:'Codex 订阅',sampledAt:now-100,expires:now+100,allowed:true,
+    windows:[{name:'日',remaining:70,reset:null}]}
+  const energy=samples=>({projectId:7,slots:[{agent:'codex',ready:true,models:['sample'],runtimeId:'fixture',
+    catalogEpoch:7,stoppable:0,resume:'thread',samples}]})
+  const loaded=energy([{...sample,expires:now}])
+  const ui=await mount(t,req=>{
+    if(req.op==='list') return [flow]
+    if(req.op==='read') return flow
+    if(req.op==='preview') return handoff
+    assert.fail(req.op)
+  },{sessions:[session],energy:loaded})
+  await ui.open()
+  await ui.input(sessionSelect(ui),session.id)
+  for(const slots of [loaded,energy([{...sample,sampledAt:now+1}]),energy([{...sample,expires:NaN}]),
+    energy([{...sample,sampledAt:0}]),energy([{...sample,windows:[{...sample.windows[0],reset:now}]}])]) {
+    await ui.update({energy:slots})
+    assert.match(ui.text(),/本次会话.*读数过期/)
+    assert.equal(ui.button('预览交接内容').props.disabled,true)
+    assert.doesNotMatch(ui.text(),/本次会话.*发送前请核对账户/)
+  }
+  await ui.update({energy:energy([sample,{...sample,allowed:false}])})
+  assert.match(ui.text(),/无法核对/)
+  assert.equal(ui.button('预览交接内容').props.disabled,true)
+  for(const unknown of [[],[{...sample,allowed:null}]]) {
+    await ui.update({energy:energy(unknown)})
+    assert.match(ui.text(),/本次会话.*额度未知.*发送前请核对账户/)
+    assert.equal(ui.button('预览交接内容').props.disabled,false)
+  }
+  assert.equal(ui.calls.filter(c=>c.request.op==='preview').length,0)
+  // A provider window can reset sooner than an older cached frame expects.
+  await ui.update({energy:energy([{...sample,expires:now+500,windows:[{...sample.windows[0],reset:now+100}]}])})
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui),true)
+  assert.equal(ui.button('确认发送一轮').props.disabled,false)
+  await act(async()=>t.mock.timers.tick(100))
+  assert.equal(ui.button('预览交接内容').props.disabled,true)
+  await ui.update({energy:energy([{...sample,sampledAt:now+100,expires:now+200}])})
+  assert.equal(ui.button('预览交接内容').props.disabled,false)
+  assert.doesNotMatch(ui.text(),/确认发送一轮/)
+  assert.equal(ui.calls.filter(c=>c.request.op==='preview').length,1)
 })
 
 test('Antigravity uses the selected group and rechecks the reading even before the expiry timer fires', async t => {
