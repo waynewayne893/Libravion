@@ -1,5 +1,6 @@
 """P3 reuses the frozen P1 pair and the P2 checks, including both cohorts."""
 import json
+from math import isfinite
 from pathlib import Path
 import plistlib
 from statistics import median
@@ -148,6 +149,25 @@ def check_workload(raw):
         "historyCheck", "done", "starts",
     ], stages
     by = {e["stage"]: e for e in events}
+    samples = raw["loaded"]["samples"]
+    for left, right in zip(stages, stages[1:]):
+        assert 0 <= by[left]["idx"] <= by[right]["idx"] < len(samples)
+        assert by[left]["wallMs"] <= by[right]["wallMs"]
+    # The original script still waits 6200 ms. Browser timestamps can
+    # round at each end. Long scheduling delays remain in the cohort.
+    assert by["idleEnd"]["at"] - by["idleBegin"]["at"] >= 6199
+    assert by["idleBegin"]["idx"] < by["idleEnd"]["idx"]
+    # Extend the original counter checks through the history peak too.
+    previous = None
+    for sample in samples[by["ready"]["idx"]:by["historyCheck"]["idx"] + 1]:
+        at, counters = sample
+        assert isfinite(at) and set(counters) == set(verify.ROLES)
+        assert previous is None or previous[0] <= at
+        for role, values in counters.items():
+            assert len(values) == 3 and all(isfinite(v) and v >= 0 for v in values)
+            assert values[2] > 0
+            assert previous is None or values[0] >= previous[1][role][0] - 0.05
+        previous = sample
     assert by["historyCheck"]["stats"] == [
         dict(index=i, turns=128, maxRows=16, moves=60) for i in (1, 0, 2, 3)
     ]
