@@ -18,6 +18,21 @@
 
 　　已在 Mac ARM64 独立工作树以原始 SHA 复现同一行的 `unknown variant poll`。验证命令为 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --bin Libravion native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only -- --exact --test-threads=1`。D 不改共享测试或 CI 选择器。原接入工作流只接受 #90 的目标分支与指定来源，#97 作为目标的后续分支需由集成人接入。
 
+## 本轮 Mac Personal 授权脱敏实证
+
+　　在独占锁内按 CODEX_DSH_ONLY_NO_TURNS 范围各核对一次。运行时与探针来源为 e72dc42，测试进程正常退出。未更改授权、启动其他客户端或发起模型请求。这两次许可已经用完。
+
+| 客户端 | 程序及连接 | 登录与目录 | 发送、取消与续接 |
+| --- | --- | --- | --- |
+| Codex | 恢复内置程序选择，身份绑定通过，连接返回 account 类失败 | 未取得本次登录、目录和额度结论。该分类含多种账户检查，不能推断已登出 | 均未执行 |
+| DeepSeek Harness | 已核验隔离运行时，ACP 1 握手成功 | 会话能力探测成功。原始目录 1 项，账户组、选择器、名称分别匹配 0 项。无账户版 Flash，计费未确认 | 拒绝发送。声明支持载入或续接和关闭，本轮未测续接 |
+
+　　其余三家仅沿用 #92 历史记录。Antigravity 的旧授权不适用于 1.6.6，需本人在支持新引导的应用重新确认。MiniMax Code 和 Grok Build 先前仅握手且要求登录。DeepSeek 曾恢复无消息隔离会话。以上均无本轮真实可发证据。
+
+## 合成回归
+
+　　已在 D 的 provider_driver/session_checks.rs 用桌面公开 status 入口及仓库 Node 对端复算。验证已知历史省略、第二轮导致旧标签失效、账户版 Flash 目录保持、重放拒绝以及重启后保留两轮且不自动打开会话。内部 poll 仍拒绝外部反序列化。Mac 定向测试通过，原始联合测试仍待 A 处理。
+
 ## 实施范围与检查点
 
 - [√] 继承原生驱动、账户界面、运行时发现与 P1/P2 采样器。只在本线模块、测试和脚本中做增量。
