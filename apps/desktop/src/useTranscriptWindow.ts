@@ -5,14 +5,18 @@ import { readingPosition } from './readingPosition'
 const size = 16
 const step = size / 2
 
-type Tail = { pane: RefObject<HTMLDivElement | null>; follow: RefObject<boolean> }
+type Tail = {
+  pane: RefObject<HTMLDivElement | null>
+  follow: RefObject<boolean>
+  written: RefObject<number | null>
+}
 const tails = new Set<Tail>()
 let nextFrame: number | undefined
 
 // Separate layout reads from scroll writes even when several roots commit
 // independently. Never take the reader back to a tail they have left.
-export function followOnFrame(pane: Tail['pane'], follow: Tail['follow']) {
-  const task = { pane, follow }
+export function followOnFrame(pane: Tail['pane'], follow: Tail['follow'], written: Tail['written']) {
+  const task = { pane, follow, written }
   tails.add(task)
   nextFrame ??= requestAnimationFrame(() => {
     nextFrame = undefined
@@ -20,11 +24,17 @@ export function followOnFrame(pane: Tail['pane'], follow: Tail['follow']) {
     tails.clear()
     const positions = pending.map(({ pane, follow }) => {
       const node = pane.current
-      return node && follow.current ? { node, top: node.scrollHeight } : null
+      if (!node || !follow.current) return null
+      const top = node.scrollHeight
+      const limit = Math.max(0, top - node.clientHeight)
+      return limit === node.scrollTop ? null : { node, top, limit }
     })
     positions.forEach((target, index) => {
       const view = pending[index]!
       if (target && view.pane.current === target.node && view.follow.current) {
+        // WebKit reports the clamped offset asynchronously. Another batch
+        // may have enlarged the scroll range by the time the event arrives.
+        view.written.current = target.limit
         target.node.scrollTop = target.top
       }
     })

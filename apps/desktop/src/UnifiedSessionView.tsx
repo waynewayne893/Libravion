@@ -350,6 +350,7 @@ const SessionSurface = memo(function SessionSurface({
   }, [streaming, lastMessage, stage, unknownOutcome, processExit, cancelPending])
 
   const follow = useRef(true)
+  const writtenTop = useRef<number | null>(null)
   const find = useConversationFind(messages, () => history.edge(true))
   const view = useTranscriptWindow(messages, sessionKey, find.selected, stream, follow)
   const history = useHistoryPages(sessionKey, messages, find.open, controls, view)
@@ -449,7 +450,7 @@ const SessionSurface = memo(function SessionSurface({
     // is ready, and scroll only this pane. Keep entry/terminal positioning
     // synchronous, and don't override an intervening manual scroll.
     if (streaming && answer && stream.current && typeof requestAnimationFrame === 'function') {
-      return followOnFrame(stream, follow)
+      return followOnFrame(stream, follow, writtenTop)
     }
     const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
     if (anchor && typeof anchor.scrollIntoView === 'function') {
@@ -476,8 +477,14 @@ const SessionSurface = memo(function SessionSurface({
         role="region"
         aria-label="会话记录"
         onScroll={({ currentTarget }) => {
+          const expected = writtenTop.current
+          writtenTop.current = null
           if (history.restoring) return
           const remaining = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight
+          // A delayed acknowledgement of this pane's previous bottom is
+          // not a scroll back. A different position always takes precedence.
+          if (streaming && follow.current && !find.open && !view.later && remaining >= 64 &&
+              expected !== null && Math.abs(expected - currentTarget.scrollTop) <= 1) return
           const atBottom = !view.later && remaining < 64
           follow.current = atBottom
           view.track(atBottom)
