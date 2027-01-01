@@ -4,10 +4,11 @@ import { prepareLayout, type LayoutReview, type ProposedLayout } from './layout.
 import { validPublication } from './publication.ts'
 import { citationsMatch, validCitations, validMaterial, validSelection } from './material.ts'
 import { conversationText } from '../conversationText.ts'
+import { matchesPage } from './events.ts'
 import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodParameter, MethodOrigin, MethodPattern } from './contract.ts'
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
-  type Advice, type Domain, type NodeSpec, type Route, type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
+  type Advice, type Domain, type EventPage, type WorkflowEvent, type NodeSpec, type Route, type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { emptyDraft, isCollaboration, matchesShape, parameterPeer, parameterStep, type CollaborationTemplate } from './collaboration.ts'
 import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes, validOutputs } from './model.ts'
 
@@ -192,7 +193,13 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       p.child.role === 'executor' && p.child.dependsOn.length === 1 && p.child.dependsOn[0] === node.id &&
       [p.child.title, p.child.goal, p.child.acceptance].every(text)))
   }
-  for (const event of flow.events) {
+  checkEvents(flow.events)
+  return flow
+}
+
+function checkEvents(events: WorkflowEvent[]) {
+  check(Array.isArray(events))
+  for (const event of events) {
     check(event && int(event.seq) && int(event.time) && text(event.label) && int(event.attempt) &&
       (event.nodeId === null || text(event.nodeId)) && agent(event.agent) && texts(event.evidence) &&
       (event.result === undefined || text(event.result)) &&
@@ -208,7 +215,17 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       (event.requestId == null || text(event.requestId)) && (event.sessionId == null || text(event.sessionId)) &&
       (nodeStates.includes(event.state) || runStates.includes(event.state)))
   }
-  return flow
+}
+
+// Keep the current flow and the old page separate. No page may replace a
+// newer observation or confer an action, even when two saves share a time.
+export async function earlierEvents(projectId: number, flow: Ref, before: number) {
+  check(int(projectId) && projectId > 0 && validRef(flow) && int(before) && before > 1)
+  const {id,revision} = flow
+  const page = await ask<EventPage>(projectId, { op:'earlierEvents', flow:{id,revision}, before })
+  check(matchesPage(page,projectId,{id,revision},before))
+  checkEvents(page.events)
+  return page
 }
 
 export async function list(projectId: number) {

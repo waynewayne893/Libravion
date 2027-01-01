@@ -39,7 +39,7 @@
 | [√] 画布驳回 | 在 `a404a25c` 上增补 `workflowScope.prepareCanvasRejection`。本人明确确认前只读。二次读取时可以取消，发出后只核对同一请求的持久化决定，不自动重发。`test/workflow-universe.test.mjs` 使用现有组件验证原因和确认，详见[宿主契约](../MULTI-AGENT-FRONTEND-CONTRACT.md)。请 C 在原地确认控件绑定。 |
 | [√] 方法复用与历史 | 在 [Draft #100](https://github.com/waynewayne893/Libravion/pull/100) 的 `079e88d2` 上扩展 `methods.apply` 和 B 的 `workflow/{contract,host}.ts`。用户切换节点时保留每步输入及验收条件，历史仅按当前项目和完整版本来源查找。独立测试库中重新分配会话并批准一轮合成执行，验证重开与最终决定。D `f9a974ec` 的 Windows 和连接变更静态核对无新增文件冲突，仍以 D 的实际连接状态为准 |
 | [√] 合成交付复验 | 接续 `e76339ae`。复核输入和已结请求在原生库中逐条比对。导出仅保留合成请求摘要、已核对的决定与白名单材料。三类任务均核对全部 47 个事件及 45 份命令响应，22 个文件通过。支持对照另行保留的清单摘要，未使用签发密钥 |
-| [ ] D 回归核对 | [#98 `f9a974ec` 的 CI](https://github.com/waynewayne893/Libravion/actions/runs/53090675950) 在 Windows 的 `provider_driver/session_checks.rs` 两处观测到 `jobActive=2`，预期 1。macOS 的 `native_preview/session_lifecycle_tests.rs` 在创建退出标记时已报告 DeepSeek 上次退出未确认。请 D 分别核对进程计数与测试标记隔离，保留未确认时的派发互锁。B 不改变计数、不清理标记、不改动入口 |
+| [√] D 回归核对 | [#98 `f9a974ec` 的 CI](https://github.com/waynewayne893/Libravion/actions/runs/53090675950) 在 Windows 的 `provider_driver/session_checks.rs` 两处观测到 `jobActive=2`，预期 1。macOS 的 `native_preview/session_lifecycle_tests.rs` 在创建退出标记时已报告 DeepSeek 上次退出未确认。请 D 分别核对进程计数与测试标记隔离，保留未确认时的派发互锁。B 不改变计数、不清理标记、不改动入口。[D `54d5b678` 两平台复跑](https://github.com/waynewayne893/Libravion/actions/runs/53116514649) 已通过 |
 | [√] C 小窗口复测 | B `079e88d2`、D `6ace4c56` 和 C `4bfbf261` 的隔离回放在 800×560 下两次测到第二张卡片右边界 801。C 在 `dfd55d86` 提交的 `universe.css` 副本（SHA-256 `f1484eb38c678e8a6da432040b1b3fe91f922c1e2b7a50f0609b8fc22920e52d`）恢复至 800。一次返回后抽屉已收起，等待停止按钮超时。临时测试改为先等待工具栏、必要时打开详情，170 次调用通过。C `dfd55d86`、B `b74c9f36`、D `f9a974ec` 按提交重建后，原样浏览器 170 次调用通过，前端 1,217 项、桌面结构 3 项和构建通过。保留原断言与 C 文件不变 |
 | [√] 多行原文 | 接续 `c79dccad`。摘录、Diff、补查和项目保存按原件的换行记录。原生在交接和生成发送内容时核对完整文件摘要。部分摘录不可用于整份文件认证。旧记录保留可读 |
 | [√] C 接线演练 | 在无 Git 的副本，用 `projectProductivity` 提供投影，把 `requestedAction` 和 `requestedReason` 传给 `Run`。B `e76339ae` 与 C `4bfbf261` 的临时接线加下述样式和 D `6ace4c56` 能构建，相关前端 367 项通过。混合换行扩展实验按同一页面的真实预览元素检查，经过 Chromium、Rust、两个本地测试程序和重开。仅为合成联调，不代表 C 已合入或安装版已验证 |
@@ -59,6 +59,8 @@
 | [√] 多来源引文 | 从 `5fc728d0` 接续。共享 `workflow/contract.ts`、`host.ts` 在原 `node/complete` 增加可选 `citations` 及回读校验。仅在手动交付时逐条选取直接 Agent 成果的原文。重启按来源轮次和验收记录复查。整改清空新交付，旧事件保留。Universe 只投影来源，不含引文 |
 | [ ] C · 布局请求 | C 本地 `da715fa0` 第三项请求为布局到可审阅草稿。B 已提供映射与宿主入口，见前端契约「布局提案转草稿」。C 负责在 `Constellation.tsx` 确认后接入，保留原本机保存入口。C 在途回放组件不在本线修改范围 |
 | [√] B · 布局宿主 | 从 `3203bc4c` 接续。已提供 `host.proposeLayout`，共享 `workflow/host.ts` 复用 `proposeTemplate` 和 `advise`，无新原生命令。B 负责校验及返回零轮草稿，C 负责核对表单与可见方案标识，集成人负责共享入口。E `f51bf8b9` 与工作流路径无重叠 |
+| [√] 事件翻页 | 从 `77f5f4d8` 接续。共享 `workflow/contract.ts` 与 `workflow/host.ts` 通过原 `workflow_request` 增加只读 `earlierEvents`。工作流面板按项目、版本和序号核对，可按节点向前读取，不保存流程、不使预览失效 |
+| [ ] C · 回放 | C 本地 `d4feb603` 的 `podView.mergeTimeline` 合并每个实例最后 8 条记录。10 条事件中最后两条同毫秒，画布顺序与记录相反的样例返回 2 至 8、10、9。请 C 在 `hostWorkflow.view`、`Universe.tsx` 与 `ReplayScrubber.tsx` 接入原序号与版本，在历史视图禁用操作。B 不写这些入口 |
 | [ ] 验收 | 两家真实订阅的交接、独立复核与人工验收由 Human 暂停。离线的两次传输确认与程序复核不等同于真实模型复核或计费验证 |
 
 ## #91 历史工作树与基线

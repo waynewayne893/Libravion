@@ -125,6 +125,7 @@ fn execute(
             f.save(&tx, now)?;
             f.view(&tx)?
         }
+        EarlierEvents { flow, before } => ledger::earlier_events(&tx, project, flow, before, now)?,
         Read { id } => {
             let mut f = Flow::load(&tx, project, id)?;
             f.expire(now);

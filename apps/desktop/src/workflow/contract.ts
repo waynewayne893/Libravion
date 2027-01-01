@@ -159,6 +159,7 @@ export type Flow = Summary & {
   controls: Array<'start' | 'pause' | 'resume' | 'stop' | 'delete'>
 }
 export type Ref = { id: number; revision: number }
+export type EventPage = { projectId: number; flow: Ref; before: number; events: WorkflowEvent[] }
 export type Domain = 'software' | 'empirical' | 'research'
 export type Advice = {
   projectId: number; projectBudget: ProjectBudget; suspended: boolean
@@ -177,6 +178,7 @@ export type Command =
   | { op: 'readNote'; item: NotePick }
   | { op: 'projectNotes'; query: string; offset: number }
   | { op: 'read'; id: number }
+  | { op: 'earlierEvents'; flow: Ref; before: number }
   | { op: 'propose' | 'proposeReview'; goal: string }
   | { op: 'proposeProductivity'; goal: string; domain: Domain | null; splitItems?: boolean }
   | { op: 'advise'; definition: Definition }

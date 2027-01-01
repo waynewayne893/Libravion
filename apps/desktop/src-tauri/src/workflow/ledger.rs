@@ -335,16 +335,51 @@ impl Flow {
         {
             out["publicationsUnavailable"] = json!(true);
         }
-        out["events"] = events(db, self.id, None)?;
+        out["events"] = json!(events(db, self.id, None)?);
         Ok(out)
     }
 }
 
-pub(super) fn events(db: &Connection, id: i64, before: Option<i64>) -> Result<Value> {
+const EVENT_PAGE: i64 = 128;
+
+// The cursor is an existing event, excluded from this page. A read must
+// never save the loaded projection or invalidate a pending send preview.
+pub(super) fn earlier_events(
+    db: &Connection,
+    project: i64,
+    key: Ref,
+    before: i64,
+    now: i64,
+) -> Result<Value> {
+    let flow = Flow::current(db, project, key, now)?;
+    if !(2..=9_007_199_254_740_991).contains(&before)
+        || !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workflow_events WHERE flow=? AND seq=? AND revision BETWEEN 1 AND ?)",
+            params![flow.id, before, key.revision],
+            |row| row.get::<_, bool>(0),
+        )?
+    {
+        return Err(STALE.into());
+    }
+    let rows = events(db, flow.id, Some((before, key.revision)))?;
+    let first = (before - EVENT_PAGE).max(1);
+    if rows.len() as i64 != before - first
+        || rows.iter().enumerate().any(|(i, event)| {
+            event.seq != first + i as i64 || !(0..=flow.updated).contains(&event.time)
+        })
+    {
+        return Err("工作流事件不连续，无法核对更早的记录。".into());
+    }
+    Ok(json!({"projectId":project, "flow":key, "before":before, "events":rows}))
+}
+
+fn events(db: &Connection, id: i64, cursor: Option<(i64, i64)>) -> Result<Vec<Event>> {
+    let (before, revision) = cursor.unwrap_or((i64::MAX, i64::MAX));
     let mut query = db.prepare_cached(
-        "SELECT seq,event FROM workflow_events WHERE flow=? AND seq<? ORDER BY seq DESC LIMIT 128",
+        "SELECT seq,event FROM workflow_events WHERE flow=? AND seq<? AND revision BETWEEN 1 AND ?
+         ORDER BY seq DESC LIMIT ?",
     )?;
-    let rows = query.query_map(params![id, before.unwrap_or(i64::MAX)], |r| {
+    let rows = query.query_map(params![id, before, revision, EVENT_PAGE], |r| {
         Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
     })?;
     let mut recent = Vec::new();
@@ -384,7 +419,7 @@ pub(super) fn events(db: &Connection, id: i64, before: Option<i64>) -> Result<Va
         recent.push(event);
     }
     recent.reverse();
-    Ok(json!(recent))
+    Ok(recent)
 }
 
 pub(crate) fn session_clear(db: &Connection, agent: &str, session: &str) -> Result<()> {

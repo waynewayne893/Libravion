@@ -275,6 +275,10 @@ pub(crate) enum Command {
     Read {
         id: i64,
     },
+    EarlierEvents {
+        flow: Ref,
+        before: i64,
+    },
     Propose {
         goal: String,
     },

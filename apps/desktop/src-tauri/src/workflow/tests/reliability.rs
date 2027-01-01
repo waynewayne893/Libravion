@@ -1,6 +1,82 @@
 use super::*;
 
 #[test]
+fn earlier_events_page_by_sequence_without_revoking_a_preview_or_changing_the_run() -> Result<()> {
+    let st = fixture()?;
+    let mut f = start(&st, vec![spec("task", "agent", &[])])?;
+    // The clock intentionally stays still across several hundred revisions.
+    for i in 0..260 {
+        f = act(&st, &f, "task", "correct", &format!("核对第 {i} 项"))?;
+    }
+    let p = preview(&st, &f, "task", "1")?;
+    let binding = binding(&f, "task", &p)?;
+    let page = |before: i64| json!({"op":"earlierEvents","flow":key(&f),"before":before});
+    let tail = f["events"].as_array().unwrap();
+    assert_eq!(tail.len(), 128);
+    let mut seq = tail[0]["seq"].as_i64().unwrap();
+    let last = tail.last().unwrap()["seq"].as_i64().unwrap();
+    let mut seen = tail.clone();
+    let mut pages = 0;
+    while seq > 1 {
+        let r = send(&st, page(seq), T + 300)?;
+        assert_eq!(r["flow"], key(&f));
+        assert_eq!(r["projectId"], 1);
+        assert_eq!(r["before"], seq);
+        let mut older = r["events"].as_array().unwrap().clone();
+        assert_eq!(older.len(), (seq - 1).min(128) as usize);
+        seq = older[0]["seq"].as_i64().unwrap();
+        older.extend(seen);
+        seen = older;
+        pages += 1;
+    }
+    assert_eq!(pages, 2);
+    assert_eq!(seen.len(), last as usize);
+    for (index, e) in seen.iter().enumerate() {
+        assert_eq!(e["seq"], index + 1);
+    }
+    for bad in [-1, 0, 1, last + 1, i64::MAX] {
+        assert!(send(&st, page(bad), T + 300).is_err());
+    }
+    let mut stale = page(last);
+    stale["flow"]["revision"] = json!(1);
+    assert!(send(&st, stale, T + 300).is_err());
+    assert!(execute(&st, None, 2, serde_json::from_value(page(last))?, T + 300).is_err());
+    assert_eq!(read(&st, &f)?, f);
+    assert_eq!(f["usedAgentTurns"], 0);
+    reserve(&st, &binding, &p, "1", REQUEST, T + 300)?;
+    assert!(send(&st, page(last), T + 300).is_err());
+    Ok(())
+}
+
+#[test]
+fn earlier_events_refuse_missing_rows_inside_the_requested_page() -> Result<()> {
+    let st = fixture()?;
+    let f = start(&st, vec![spec("a", "human", &[]), spec("b", "human", &[])])?;
+    let cursor = f["events"].as_array().unwrap().last().unwrap()["seq"]
+        .as_i64()
+        .unwrap();
+    assert!(cursor > 2);
+    let read = json!({"op":"earlierEvents","flow":key(&f),"before":cursor});
+    assert!(send(&st, read.clone(), T + 300).is_ok());
+    let rev: i64 = st.0.query_row(
+        "SELECT revision FROM workflow_events WHERE flow=1 AND seq=1",
+        [],
+        |r| r.get(0),
+    )?;
+    let change = "UPDATE workflow_events SET revision=? WHERE flow=1 AND seq=1";
+    assert_eq!(st.0.execute(change, [99999])?, 1);
+    assert!(send(&st, read.clone(), T + 300).is_err());
+    assert_eq!(st.0.execute(change, [rev])?, 1);
+    assert!(send(&st, read.clone(), T + 300).is_ok());
+    assert_eq!(
+        st.0.execute("DELETE FROM workflow_events WHERE flow=1 AND seq=2", [])?,
+        1
+    );
+    assert!(send(&st, read, T + 300).is_err());
+    Ok(())
+}
+
+#[test]
 fn invalid_workflow_is_retained_without_losing_healthy_projects_or_locks() -> Result<()> {
     let dir = crate::app_data::fixture_dir("local-damage");
     let path = dir.join("workspace.sqlite3");

@@ -819,6 +819,65 @@ test('unconfirmed dispatch invalidates consent, exposes a read-only check and ne
   assert.deepEqual(ui.calls.map(c => c.request.op), ['list', 'read', 'preview', 'read', 'read'])
 })
 
+const priorEvent = seq => ({seq,nodeId:'prepare',time,label:'原记录 ' + seq,
+  state:'waiting',attempt:0,agent:'codex',evidence:[]})
+
+test('older ledger pages preserve a node filter and are never joined to a newer revision', async t => {
+  const tail = Array.from({length:128},(_,i)=>({...priorEvent(i+4),nodeId:null,state:'paused',agent:null}))
+  let flow = single({state:'waiting',allowed:[]},{state:'paused',events:tail})
+  let page = {projectId:7,flow:{id:9,revision:3},before:4,events:[1,2,3].map(priorEvent)}
+  const ui = await mount(t, req => req.op==='read' ? flow : page, {
+    visible:true, id:9, initial:flow, selectedNode:flow.nodes[0].id,
+  }, Run)
+  const filter = ui.all('input').find(e => e.props.type==='checkbox' && textOf(e.parent).includes('仅当前节点'))
+  await ui.input(filter,true)
+  assert.doesNotMatch(ui.text(),/原记录 131/)
+  await ui.click('读取更早事件')
+  assert.deepEqual(ui.calls.at(-1).request,{op:'earlierEvents',flow:page.flow,before:4})
+  assert.match(ui.text(),/原记录 3.*原记录 2.*原记录 1/)
+  assert.doesNotMatch(ui.text(),/读取更早事件|原记录 131/)
+  flow = {...flow,revision:4}
+  await ui.click('刷新状态')
+  assert.doesNotMatch(ui.text(),/原记录 3(?:\D|$)/)
+  assert.ok(ui.calls.every(c=>['earlierEvents','read'].includes(c.request.op)))
+})
+
+test('a gap in the current event window prevents appending older records without hiding the run', async t => {
+  const flow = single({state:'waiting',allowed:[]},{state:'paused',events:[priorEvent(4),priorEvent(6)]})
+  const ui = await mount(t, () => flow, {
+    visible:true, id:9, initial:flow, selectedNode:flow.nodes[0].id,
+  }, Run)
+  assert.match(ui.text(),/事件序号不连续/)
+  assert.doesNotMatch(ui.text(),/读取更早事件/)
+  assert.match(ui.text(),/原记录 6.*原记录 4/)
+  assert.ok(ui.button('刷新状态'))
+})
+
+test('older event pages reject foreign or incomplete responses and late reads after a refresh', async t => {
+  let flow = single({state:'waiting',allowed:[]},{state:'paused',events:[priorEvent(3)]})
+  const valid = {projectId:7,flow:{id:9,revision:3},before:3,events:[priorEvent(1),priorEvent(2)]}
+  let page
+  const ui = await mount(t, req => req.op==='read' ? flow : page, {
+    visible:true, id:9, initial:flow, selectedNode:flow.nodes[0].id,
+  }, Run)
+  for (const bad of [{projectId:8},{flow:{id:9,revision:2}},{flow:{id:8,revision:3}},{before:4},
+    {events:[priorEvent(1)]},{events:[priorEvent(1),priorEvent(1)]},
+    {events:[priorEvent(2),priorEvent(1)]},{events:[priorEvent(1),{...priorEvent(2),state:'pretend'}]}]) {
+    page = {...valid,...bad}
+    await ui.click('读取更早事件')
+    assert.match(ui.text(),/无法核对更早的事件/)
+    assert.doesNotMatch(ui.text(),/原记录 1/)
+  }
+  let release
+  page = new Promise(r => {release=r})
+  await ui.click('读取更早事件')
+  flow = {...flow,revision:4}
+  await ui.click('刷新状态')
+  await act(async () => release(valid))
+  assert.doesNotMatch(ui.text(),/原记录 1|无法核对更早的事件/)
+  assert.ok(ui.button('读取更早事件'))
+})
+
 test('unknown is reconciliation only and previous events keep historical agent, result and evidence', async t => {
   let flow = single({
     state: 'unknown', allowed: ['dispatch', 'retry', 'assign', 'reconcile'], requestId: 'req-7', sessionId: 'missing',

@@ -1,11 +1,12 @@
 import { linkedSession } from './destination'
-import { useEffect, useState } from 'react'
+import { consecutive } from './events'
+import { useEffect, useRef, useState } from 'react'
 import { currentIntent, reviewIntent } from './reviewIntent'
 import { projectState } from './observation'
 import { conversationText } from '../conversationText'
-import type { Flow, WorkflowPanelProps } from './contract'
+import type { Flow, WorkflowEvent, WorkflowPanelProps } from './contract'
 import type { Draft } from './Editor'
-import type { Mutation } from './host'
+import { earlierEvents, type Mutation } from './host'
 import { agentName, limits, reference } from './model'
 import { Evidence, NodeDetail } from './NodeDetail'
 import { CitedText } from './Materials'
@@ -72,12 +73,35 @@ function Controls({ flow, disabled, change, onEdit, allowDelete }: Edit & {
   </div>
 }
 
-type HistoryProps = Pick<WorkflowPanelProps, 'sessions' | 'onOpenSession'> & { flow: Flow; selected: string }
+type HistoryProps = Pick<WorkflowPanelProps, 'sessions' | 'onOpenSession'> & { flow: Flow; selected: string; disabled: boolean }
 
-function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
+function History({ flow, selected, sessions, onOpenSession, disabled }: HistoryProps) {
   const [onlyNode, setOnlyNode] = useState(false)
   const [limit, setLimit] = useState(10)
-  const events = flow.events.filter(e => !onlyNode || e.nodeId === selected).sort((a, b) => b.seq - a.seq)
+  const [older, setOlder] = useState<WorkflowEvent[]>([])
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const lock = useRef(false)
+  const continuous = consecutive(flow.events)
+  const all = continuous ? [...older,...flow.events].reverse() : [...flow.events].sort((a,b) => b.seq-a.seq)
+  const events = all.filter(e => !onlyNode || e.nodeId === selected)
+  const before = continuous ? older[0]?.seq ?? flow.events[0]?.seq ?? 1 : 1
+  async function more() {
+    if (disabled || lock.current || before <= 1) return
+    lock.current = true
+    setLoading(true)
+    setFailed(false)
+    try {
+      const page = await earlierEvents(flow.projectId,reference(flow),before)
+      setOlder(previous => [...page.events,...previous])
+      setLimit(n => n + 20)
+    } catch {
+      setFailed(true)
+    } finally {
+      lock.current = false
+      setLoading(false)
+    }
+  }
   return <section className="wf-stack" aria-label="事件记录">
     <div className="wf-line">
       <strong>最近事件 · {events.length}</strong>
@@ -85,7 +109,7 @@ function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
         <input type="checkbox" checked={onlyNode} onChange={e => setOnlyNode(e.target.checked)} />仅当前节点
       </label>
     </div>
-    {!events.length && <p className="lr-empty">暂无事件记录。</p>}
+    {!events.length && <p className="lr-empty">{before > 1 ? '已读取的记录中暂无匹配事件。' : '暂无事件记录。'}</p>}
     {events.slice(0, limit).map(event => {
       const node = flow.definition.nodes.find(n => n.id === event.nodeId)
       const session = linkedSession(sessions, event.agent, event.sessionId ?? null)
@@ -113,7 +137,12 @@ function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
         {event.evidence.length > 0 && <Evidence items={event.evidence} />}
       </div>
     })}
-    {events.length > limit && <button tabIndex={0} type="button" onClick={() => setLimit(limit + 20)}>查看更早记录</button>}
+    {!continuous && <small role="alert">事件序号不连续，已停用翻页。请刷新工作流。</small>}
+    {failed && <small role="alert">无法核对更早的事件，请刷新工作流后重试。</small>}
+    {events.length > limit
+      ? <button tabIndex={0} type="button" onClick={() => setLimit(limit + 20)}>查看更早记录</button>
+      : before > 1 && <button tabIndex={0} type="button" disabled={disabled || loading}
+          onClick={more}>{loading ? '正在读取事件…' : '读取更早事件'}</button>}
   </section>
 }
 
@@ -194,7 +223,9 @@ export function Run(props: RunProps & Edit & {
           disabled={disabled || !props.visible} sessions={props.sessions} onOpenSession={props.onOpenSession}
           choose={choose} send={dispatch} change={change} />
       </div>
-      <History flow={flow} selected={run.id} sessions={props.sessions} onOpenSession={props.onOpenSession} />
+      <History key={JSON.stringify([flow.projectId,flow.id,flow.revision])} flow={flow} selected={run.id}
+        disabled={!props.visible || !!readError || writing || flow.projectId !== props.projectId || flow.id !== props.id}
+        sessions={props.sessions} onOpenSession={props.onOpenSession} />
     </>}
   </div>
 }
