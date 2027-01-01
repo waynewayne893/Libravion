@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { json } from 'node:stream/consumers'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { React, loadDesktopModule, closeComponentServer } from '../test/componentHarness.mjs'
+import { nodeForms } from './workflow-forms.mjs'
 import { chosen } from './workflow-cases.mjs'
 
 const input = chosen(process.argv[2])
@@ -30,6 +31,7 @@ const detail = (flow,id) => render(NodeDetail, {
 // Use the display and the two subsequent SQLite reads already validated
 // through host.read. Only host.change can consume the recorded write reply.
 const recent = []
+const forms = nodeForms(NodeDetail,artifacts)
 async function rejectFromCanvas(project,cmd) {
   const [{flow,space:shown}, ...reads] = recent
   const planet = shown.planets.find(p => p.nodeId === cmd.nodeId)
@@ -58,8 +60,11 @@ async function rejectFromCanvas(project,cmd) {
   return saved
 }
 
-async function throughHost({project,cmd,reply}) {
+async function throughHost(step) {
+  const {project,cmd,reply} = step
   const {op,action} = cmd
+  const form = ['node','handoff','publish'].includes(op) && action !== 'reject'
+    ? await forms.request(recent.at(-1).flow,step) : undefined
   let calls = 0
   globalThis.__TAURI_INTERNALS__ = { invoke:async (name,args) => {
     assert.equal(++calls,1)
@@ -112,10 +117,10 @@ async function throughHost({project,cmd,reply}) {
         previews++
         break
       }
-      case 'node':
+      case 'node': case 'publish': case 'handoff':
         if (action === 'reject') return await rejectFromCanvas(project,cmd)
-        return await host.change(project,cmd)
-      case 'control': case 'publish': case 'handoff': return await host.change(project,cmd)
+        return await host.change(project,form)
+      case 'control': return await host.change(project,cmd)
       case 'methods':
         switch (action.kind) {
           case 'prepare': preview = await host.methodPreview(project,action.flow); break
@@ -340,9 +345,11 @@ try {
     }
   }
   assert.deepEqual([...seen].sort(),['approval','canvasRejection','citations','files','inputSources','localFiles','locked','published','reassigned','rejected','reused','shared','timeline'])
+  forms.verify()
   assert.equal(previews,5)
   assert.ok(submitted >= 5)
   console.log(JSON.stringify({validated:checkpoints.length, mapped, previews, origin, verified:[...seen].sort()}))
 } finally {
+  await forms.close()
   await closeComponentServer()
 }
