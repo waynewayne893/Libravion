@@ -188,12 +188,14 @@ function rank(routes: Route[], sessions: readonly SessionChoice[], frame: Energy
     const slots = frame?.slots.filter(s => s.agent === route.agent)
     const slot = slots?.length === 1 ? slots[0] : undefined
     const models = new Map<string, ReturnType<typeof status>>()
+    const capacity = new Map<string,number>()
     for (const choice of sessions) {
       const t = choice.target
       if (!choice.available || choice.agent !== route.agent || !validDestination(choice.agent, t) || (fresh && choice.empty !== true) ||
           (frame && (!slot?.ready || !slot.models.includes(t.model) || t.runtimeId !== slot.runtimeId || t.catalogEpoch !== slot.catalogEpoch)) ||
           counts.get(choice.agent + ':' + choice.id) !== 1) continue
       models.set(t.model, status(matching(slot, t), now))
+      if (fresh) capacity.set(t.model, (capacity.get(t.model) ?? 0) + 1)
     }
     const possible = [...models].filter(([, s]) => s === 'available' || s === 'unknown')
     const checked = possible.some(([, s]) => s === 'available')
@@ -201,7 +203,8 @@ function rank(routes: Route[], sessions: readonly SessionChoice[], frame: Energy
     const preferred = eligible.find(([model]) => chosen?.agent === route.agent && chosen.model === model)
     const model = preferred?.[0] ?? eligible[0]?.[0]
     const ready = !!model && !global && !route.blocked && !route.active && !route.unknown
-    return { ...route, slot, model, models, checked, ready, matches: !!preferred }
+    const freshModels = fresh ? new Map(eligible.map(([id]) => [id, capacity.get(id)!])) : undefined
+    return { ...route, slot, model, models, checked, ready, matches: !!preferred, freshModels }
   })
   // Stable sort preserves native independence, fallback and project history
   // ordering within each group. No cross-vendor conversion or inferred prices.
@@ -228,10 +231,33 @@ export function suggestDraft(def: Definition, advice: Advice, sessions: readonly
       (budget.limits && tasks.length > budget.limits.maxAgentTurns - budget.usedAgentTurns)) {
     return { picks: [], problem: '当前轮次或项目并发预算不足。请核对用量，或改为人工交付。' }
   }
+  // A reviewer or either side of a blind comparison consumes an empty
+  // session even when tasks run in sequence. Count only distinct, eligible
+  // sessions. Keep their ids out of suggestions and out of the saved plan.
+  const fixed: Pick[] = []
+  const fresh = new Set(tasks.filter(n => n.role === 'auditor' || tasks.some(t => t.blindPeer === n.id)).map(n => n.id))
+  type Choice = ReturnType<typeof rank>['ranked'][number]
+  function modelFor(choice: Choice, picks: Map<string,Pick>) {
+    if (!choice.freshModels) return choice.model
+    const free = new Map(choice.freshModels)
+    for (const p of [...fixed,...picks.values()]) {
+      if (p.agent === choice.agent && fresh.has(p.id)) free.set(p.model, (free.get(p.model) ?? 0) - 1)
+    }
+    if (choice.model && (free.get(choice.model) ?? 0) > 0) return choice.model
+    for (const [model,count] of free) if (count > 0) return model
+  }
+  const trial = new Map<string,Pick>()
+  let missingFixed = false
   const todo = tasks.flatMap((task, i) => {
-    if (task.agent) return []
-    const fresh = task.role === 'auditor' || tasks.some(n => n.blindPeer === task.id)
-    const { ranked } = rank(advice.tasks[i]!.routes, sessions, frame, now, task.energy?.candidate, fresh, false)
+    if (task.agent && !fresh.has(task.id)) return []
+    const { ranked } = rank(advice.tasks[i]!.routes, sessions, frame, now, task.energy?.candidate, fresh.has(task.id), false)
+    if (task.agent) {
+      const choice = ranked.find(r => r.agent === task.agent)
+      const model = choice && modelFor(choice,trial)
+      if (choice && model) fixed.push({id:task.id,agent:task.agent,model,checked:choice.checked})
+      else missingFixed = true
+      return []
+    }
     const excluded = incompatible(def.nodes,task)
     const choices = ranked.filter(r => routable(r.agent) && r.agent !== task.fallback && !excluded.includes(r.agent))
     return [{ task, choices }]
@@ -241,25 +267,28 @@ export function suggestDraft(def: Definition, advice: Advice, sessions: readonly
   // provider. Reconsider draft picks only, keeping the best partial result
   // within a bounded amount of work on the UI thread (up to 32 nodes).
   const peers = new Map(todo.map(({task}) => [task.id,independentPeers(def.nodes,task)]))
-  const trial = new Map<string,Pick>()
   let picks = new Map<string,Pick>()
   let remaining = 512
   function explore(rows: typeof todo) {
     if (trial.size > picks.size) picks = new Map(trial)
-    const open = rows.filter(row => row.choices.length)
+    const open = rows.flatMap(row => {
+      const choices = fresh.has(row.task.id) ? row.choices.filter(c => modelFor(c,trial)) : row.choices
+      return choices.length ? [{...row,choices}] : []
+    })
     if (trial.size + open.length <= picks.size) return
     open.sort((a,b) => a.choices.length - b.choices.length)
     const {task,choices} = open.shift()!
     const conflicts = peers.get(task.id)!
     for (const choice of choices) {
       if (!remaining || trial.size + open.length + 1 <= picks.size) return
-      if (!choice.model) continue
+      const model = modelFor(choice,trial)
+      if (!model) continue
       remaining--
-      trial.set(task.id, { id:task.id, agent:choice.agent, model:choice.model, checked:choice.checked })
+      trial.set(task.id, { id:task.id, agent:choice.agent, model, checked:choice.checked })
       explore(open.map(row => !conflicts.has(row.task) ? row :
         { ...row, choices:row.choices.filter(item => item.agent !== choice.agent) }))
       trial.delete(task.id)
-      if (!open.some(row => conflicts.has(row.task))) return
+      if (!open.some(row => conflicts.has(row.task) || (fresh.has(task.id) && fresh.has(row.task.id)))) return
     }
   }
   explore(todo)
@@ -281,14 +310,18 @@ export function suggestDraft(def: Definition, advice: Advice, sessions: readonly
       if (!pick || (counts.get(pick.agent) ?? 0) < 2 || task.energy?.candidate?.agent === pick.agent) continue
       const peersTaken = new Set([...peers.get(task.id)!].map(node => picks.get(node.id)?.agent))
       const alternate = todo.find(row => row.task === task)?.choices.find(choice =>
-        choice.checked && !counts.has(choice.agent) && !peersTaken.has(choice.agent))
-      if (!alternate?.model) continue
+        choice.checked && !counts.has(choice.agent) && !peersTaken.has(choice.agent) && modelFor(choice,picks))
+      const model = alternate && modelFor(alternate,picks)
+      if (!alternate || !model) continue
       counts.set(pick.agent,counts.get(pick.agent)! - 1)
       counts.set(alternate.agent,1)
-      picks.set(task.id, { id:task.id,agent:alternate.agent,model:alternate.model,checked:true })
+      picks.set(task.id, { id:task.id,agent:alternate.agent,model,checked:true })
     }
   }
   const ordered = tasks.flatMap(n => picks.get(n.id) ?? [])
+  if (missingFixed || tasks.some(t => fresh.has(t.id) && !t.agent && !picks.has(t.id))) {
+    return { picks:ordered, problem:'部分复核或独立复算缺少可用的独立空白会话。请核对各自的连接、模型和指派。' }
+  }
   if (picks.size < todo.length) return { picks:ordered, problem:'部分节点未找到可用或独立的会话，请核对后手动指派。' }
   return { picks:ordered }
 }

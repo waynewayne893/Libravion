@@ -209,6 +209,54 @@ test('all 343 nonempty three-provider lists preserve independent review and admi
   }
 })
 
+test('distinct auditors each need an unused fresh destination even in serial drafts', () => {
+  const nodes = ['a','b'].flatMap(id => [
+    {id,kind:'agent',role:'executor',agent:'codex',dependsOn:[]},
+    {id:'r'+id,kind:'agent',role:'auditor',agent:null,dependsOn:[id]},
+  ])
+  const def = {nodes,policy:{parallel:1,maxAgentTurns:4}}
+  const advice = {projectId:4,suspended:false,projectBudget:{projectId:4,limits:null,blocked:null},
+    tasks:nodes.map(n=>({nodeId:n.id,routes:['codex','antigravity','minimax-code'].map(route)}))}
+  const run = (choices, frame=view()) => suggestDraft(def,advice,choices,frame,now)
+  const extra = {...agy,id:'another-private-session'}
+  for (const other of [alt,{...extra,empty:false},{...extra,empty:undefined},{...extra,available:false}]) {
+    const partial = run([cx,agy,other])
+    assert.deepEqual(partial.picks.map(p=>p.id),['ra'])
+    assert.match(partial.problem,/空白会话/)
+  }
+  assert.equal(run([cx,agy,agy]).picks.length,0)
+  const pair = run([cx,agy,extra])
+  assert.equal(pair.problem,undefined)
+  assert.deepEqual(pair.picks.map(p=>p.agent),['antigravity','antigravity'])
+  assert.doesNotMatch(JSON.stringify(pair),/another-private-session/)
+  assert.deepEqual(run([cx,agy,mm]).picks.map(p=>[p.agent,p.checked]),[['antigravity',true],['minimax-code',false]])
+  const frame = view()
+  slot(frame,'antigravity').models.push('gemini-new')
+  const newer = choice('antigravity','gemini-new','agy-1')
+  nodes[1].energy = {candidate:{agent:'antigravity',model:'gemini-new'}}
+  assert.deepEqual(run([cx,agy,newer],frame).picks.map(p=>p.model),['gemini-new','gemini-fast'])
+  nodes[1].agent = 'antigravity'
+  assert.equal(run([cx,agy]).picks.length,0)
+  assert.deepEqual(run([cx,agy,mm]).picks.map(p=>p.agent),['minimax-code'])
+  assert.deepEqual(run([cx,agy,newer],frame).picks.map(p=>p.model),['gemini-fast'])
+})
+
+test('both blind peers need fresh sessions and a later parallel pass cannot reuse one', () => {
+  const nodes = ['left','right'].flatMap(id => [
+    {id,kind:'agent',role:'executor',agent:null,dependsOn:[]},
+    {id:'r'+id,kind:'agent',role:'auditor',agent:'codex',blindPeer:id,dependsOn:[]},
+  ])
+  const def = {nodes,policy:{parallel:2,maxAgentTurns:4}}
+  const advice = {projectId:4,suspended:false,projectBudget:{projectId:4,limits:null,blocked:null},
+    tasks:nodes.map(n=>({nodeId:n.id,routes:['codex','antigravity','minimax-code'].map(route)}))}
+  const sessions = [cx,{...cx,id:'second'},agy,mm]
+  const run = () => suggestDraft(def,advice,sessions,view(),now)
+  assert.deepEqual(run().picks.map(p=>p.agent),['antigravity','minimax-code'])
+  sessions.pop()
+  assert.equal(run().picks.length,1)
+  assert.ok(run().problem)
+})
+
 test('an explicit Codex sign-out, failed identity, or blocked allowance cannot become an unknown-quota suggestion', () => {
   const {suggest} = setup()
   for (const change of [
