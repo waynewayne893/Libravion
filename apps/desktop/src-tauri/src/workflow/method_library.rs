@@ -2,7 +2,7 @@
 //! A v1 array is always checklist-only. Recipients never open the source
 //! workflow, all parameters in the new draft come from the receiving project.
 use super::*;
-use crate::workflow::{ledger, planner::Domain, routing, validation};
+use crate::workflow::{ledger, planner::Domain, validation};
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -61,6 +61,20 @@ fn personalize(
     if parameters.len() > def.nodes.len() {
         return Err(UNAVAILABLE.into());
     }
+    // Both recipients must have been named. A value intended for one
+    // position never implicitly becomes input to a second provider.
+    let fields = |i: usize| {
+        parameters.iter().find(|p| p.step == i)
+            .map(|p| (p.text.as_deref(), p.acceptance.as_deref()))
+    };
+    for (index, node) in def.nodes.iter().enumerate() {
+        if let Some(peer) = &node.blind_peer {
+            let other = def.nodes.iter().position(|n| n.id == *peer).ok_or(UNAVAILABLE)?;
+            if fields(index) != fields(other) {
+                return Err("独立复算两侧须同时指定相同的输入与验收要求。".into());
+            }
+        }
+    }
     let mut seen = std::collections::HashSet::new();
     for Parameter {
         step,
@@ -69,8 +83,8 @@ fn personalize(
     } in parameters
     {
         let node = def.nodes.get(step).ok_or(UNAVAILABLE)?;
-        if !matches!(node.kind, Kind::Human | Kind::Agent) || routing::paired(def, &node.id) {
-            return Err("请单独核对复算两侧的共同输入，或选择其他人工或 Agent 任务。".into());
+        if !matches!(node.kind, Kind::Human | Kind::Agent) {
+            return Err("请仅为人工或 Agent 任务指定输入。".into());
         }
         if !seen.insert(step) || (text.is_none() && acceptance.is_none()) {
             return Err("请为每个节点提供一组输入或验收要求。".into());
@@ -265,4 +279,50 @@ pub(super) fn list(db: &Connection, project: i64, offset: usize) -> Result<Value
         }
     }
     Ok(json!({"projectId":project,"offset":offset,"items":items,"more":more}))
+}
+
+#[cfg(test)]
+#[test]
+fn paired_reuse_requires_two_matching_choices_and_keeps_a_joint_gate() -> Result<()> {
+    let template: constellation::Template = serde_json::from_value(json!({
+        "format":1,"version":2,"collaboration":{
+            "policy":{"parallel":2,"maxAgentTurns":0,"maxRetries":0,"ttlMinutes":120,
+                "delegation":false,"tools":false,"extraBilling":false},
+            "steps":[
+                {"task":{"kind":"agent","role":"executor","needs":"freshText"},"dependsOn":[]},
+                {"task":{"kind":"agent","role":"auditor","needs":"freshText","blindPeer":0},"dependsOn":[]},
+                {"task":{"kind":"approval"},"dependsOn":[0,1]}
+            ]
+        }
+    }))?;
+    let apply = |values: Value| -> Result<Definition> {
+        let mut d = template.draft("新项目复算".to_string())?;
+        personalize(&mut d, None, serde_json::from_value(values)?)?;
+        validation::validate(&d)?;
+        Ok(d)
+    };
+    let left = json!({"step":0,"text":"本次样本","acceptance":"说明缺失与单位"});
+    let right = json!({"step":1,"text":"本次样本","acceptance":"说明缺失与单位"});
+    for values in [
+        json!([left]),
+        json!([right]),
+        json!([left,left]),
+        json!([left,{"step":1,"text":"其他样本","acceptance":"说明缺失与单位"}]),
+        json!([left,{"step":1,"text":"本次样本"}]),
+        json!([left,{"step":2,"text":"本次样本","acceptance":"说明缺失与单位"}]),
+    ] {
+        assert!(apply(values).is_err());
+    }
+    let applied = apply(json!([right,left]))?;
+    for node in &applied.nodes[..2] {
+        assert_eq!(node.context, "本次样本");
+        assert_eq!(node.acceptance, "说明缺失与单位");
+        assert!(node.agent.is_none() && node.fallback.is_none());
+    }
+    assert!(applied.nodes[2].context.is_empty());
+    assert_eq!(applied.nodes[2].depends_on, ["step1", "step2"]);
+    assert_eq!(applied.policy.max_agent_turns, 0);
+    assert_eq!(applied.policy.parallel, 2);
+    assert!(apply(json!([]))?.nodes.iter().all(|n| n.context.is_empty()));
+    Ok(())
 }

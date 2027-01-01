@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { outputNames, roleNames, type LibraryMethod, type LibraryPage, type MethodParameter, type MethodPattern, type Proposal } from './contract'
 import { applyMethod, methodLibrary, problem } from './host'
-import { parameterStep } from './collaboration'
+import { parameterPeer, parameterStep } from './collaboration'
 import { kinds, lengthOf, limits } from './model'
 import { Status, TextField } from './Parts'
 
@@ -37,8 +37,15 @@ function UseMethod({ projectId, item, choose, open }: LibraryProps & { item: Lib
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
-  const steps = item.pattern.template.collaboration.steps
-  const inputSteps = steps.flatMap((_, i) => parameterStep(item.pattern.template, i) ? [i] : [])
+  const { template } = item.pattern
+  const inputSteps = template.collaboration.steps.flatMap(({task}, i) =>
+    parameterStep(template,i) || task.kind === 'agent' && task.role === 'executor' ? [i] : [])
+  const shared = step !== '' && parameterPeer(template,Number(step)) !== undefined
+  function optionLabel(index: number) {
+    const peer = parameterPeer(template,index)
+    const label = stepLabel(item.pattern,index)
+    return peer === undefined ? label : label + ' 与 ' + stepLabel(item.pattern,peer) + '（两侧共用）'
+  }
   const current = values[step] ?? { text:'', acceptance:'' }
   const parameters: MethodParameter[] = []
   for (const index of inputSteps) {
@@ -67,9 +74,13 @@ function UseMethod({ projectId, item, choose, open }: LibraryProps & { item: Lib
     setError('')
     try {
       // Keep the original single-input request for earlier hosts.
-      const sole = parameters.length === 1 ? parameters[0] : undefined
+      const fields = parameters.flatMap(p => {
+        const peer = parameterPeer(template,p.step)
+        return peer === undefined ? [p] : [p,{ ...p,step:peer }]
+      })
+      const sole = fields.length === 1 ? fields[0] : undefined
       const one = sole?.text && !sole.acceptance ? { step:sole.step, text:sole.text } : null
-      choose(await applyMethod(projectId, item, goal.trim(), acceptance.trim(), one, one ? [] : parameters))
+      choose(await applyMethod(projectId, item, goal.trim(), acceptance.trim(), one, one ? [] : fields))
     } catch (e) {
       setError(problem(e, '无法核对该版星座，请刷新方法库。'))
     } finally {
@@ -94,19 +105,23 @@ function UseMethod({ projectId, item, choose, open }: LibraryProps & { item: Lib
     {!!inputSteps.length && <label>指定输入节点（可选）
       <select aria-label="指定输入节点" value={step} onChange={e => setStep(e.target.value)}>
         <option value="">选择节点，或稍后在草稿填写</option>
-        {inputSteps.map(i => <option key={i} value={i}>{stepLabel(item.pattern, i)}</option>)}
+        {inputSteps.map(i => <option key={i} value={i}>{optionLabel(i)}</option>)}
       </select>
     </label>}
     {step && <>
-      <TextField label="仅此节点的输入" value={current.text} onChange={value => update('text', value)} rows={3} limit={limits.context} />
-      <TextField label="仅此节点的验收要求" value={current.acceptance} onChange={value => update('acceptance', value)} rows={2} limit={limits.acceptance} />
+      {shared && <small>这组参数将写入两侧草稿。请仅填写可供两位执行者独立核对的内容，各自发送仍须确认。</small>}
+      <TextField label={shared ? '复算两侧共同输入' : '仅此节点的输入'} value={current.text}
+        onChange={value => update('text', value)} rows={3} limit={limits.context} />
+      <TextField label={shared ? '复算两侧共同验收要求' : '仅此节点的验收要求'} value={current.acceptance}
+        onChange={value => update('acceptance', value)} rows={2} limit={limits.acceptance} />
     </>}
     {parameters.length > 0 && <div className="wf-stack">
       <small>切换节点保留以下参数，仅写入本次草稿。整体验收要求另填。</small>
       {parameters.map(p => <div className="wf-line" key={p.step}>
-        <button tabIndex={0} type="button" onClick={() => setStep(String(p.step))}>核对 {stepLabel(item.pattern,p.step)}</button>
+        <button tabIndex={0} type="button" onClick={() => setStep(String(p.step))}>核对 {optionLabel(p.step)}</button>
         <small>{[p.text && '输入', p.acceptance && '验收要求'].filter(Boolean).join('、')}</small>
-        <button tabIndex={0} type="button" onClick={() => clear(p.step)}>移除第 {p.step+1} 项参数</button>
+        <button tabIndex={0} type="button" onClick={() => clear(p.step)}>
+          {parameterPeer(template,p.step) === undefined ? '移除第 ' + (p.step+1) + ' 项参数' : '移除两侧参数'}</button>
       </div>)}
     </div>}
     <button tabIndex={0} type="button" disabled={!valid} onClick={create}>用这版星座新建草稿</button>

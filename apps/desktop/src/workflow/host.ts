@@ -7,7 +7,7 @@ import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodPara
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
   type Advice, type Domain, type Route, type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
-import { emptyDraft, isCollaboration, matchesShape, parameterStep, type CollaborationTemplate } from './collaboration.ts'
+import { emptyDraft, isCollaboration, matchesShape, parameterPeer, parameterStep, type CollaborationTemplate } from './collaboration.ts'
 import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes, validOutputs } from './model.ts'
 
 export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
@@ -359,10 +359,17 @@ export async function applyMethod(projectId: number, item: LibraryMethod, goal: 
   const fields: MethodParameter[] = input === null ? parameters : [input]
   for (const param of fields) {
     check(param && Object.keys(param).every(k => ['step','text','acceptance'].includes(k)) && int(param.step) &&
-      !local.has(param.step) && parameterStep(pattern.template,param.step) &&
+      !local.has(param.step) && (parameterStep(pattern.template,param.step) ||
+        parameterPeer(pattern.template,param.step) !== undefined) &&
       (param.text !== undefined || param.acceptance !== undefined) &&
       field(param.text, limits.context) && field(param.acceptance, limits.acceptance))
     local.set(param.step, param)
+  }
+  for (const [index, parameter] of local) {
+    const peer = parameterPeer(pattern.template,index)
+    if (peer === undefined) continue
+    const other = local.get(peer)
+    check(other && other.text === parameter.text && other.acceptance === parameter.acceptance)
   }
   const p = await ask<Proposal & { projectId:number }>(projectId, {
     op:'methods', action:{ kind:'apply', origin, goal, acceptance, input, ...(parameters.length ? {parameters} : {}) },

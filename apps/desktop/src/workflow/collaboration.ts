@@ -94,6 +94,17 @@ export function parameterStep(template: CollaborationTemplate, index: number) {
     !steps.some(s => s.task.kind === 'agent' && s.task.blindPeer === index)
 }
 
+// When a template contains a blind comparison, expose a single joint
+// field in the editor but require both explicit indices at the host boundary.
+export function parameterPeer(template: CollaborationTemplate, index: number) {
+  const steps = template.collaboration.steps
+  const task = steps[index]?.task
+  if (task?.kind !== 'agent') return undefined
+  if (task.blindPeer !== undefined) return task.blindPeer
+  const other = steps.findIndex(s => s.task.kind === 'agent' && s.task.blindPeer === index)
+  return other < 0 ? undefined : other
+}
+
 export function matchesShape(t: CollaborationTemplate, def: Definition) {
   const {steps,policy} = t.collaboration
   const nodes = def.nodes

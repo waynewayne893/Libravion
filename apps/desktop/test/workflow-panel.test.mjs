@@ -1711,6 +1711,72 @@ test('method inputs survive switching steps, stay local to their steps and requi
   assert.ok(ui.calls.every(call => !['save','control','node'].includes(call.request?.op)))
 })
 
+test('reusing a blind comparison explicitly targets both peers and never sends either draft', async t => {
+  const { reviewTemplate } = await import('../src/workflow/collaboration.ts')
+  const template = reviewTemplate()
+  template.collaboration.policy.parallel = 2
+  template.collaboration.steps = [
+    {task:{kind:'agent',role:'executor',needs:'freshText'},dependsOn:[]},
+    {task:{kind:'agent',role:'auditor',needs:'freshText',blindPeer:0},dependsOn:[]},
+    {task:{kind:'approval'},dependsOn:[0,1]},
+  ]
+  const pattern = {edition:1,template,outputs:[['dataset'],['dataset'],[]]}
+  const origin = {id:'1'.repeat(32),stamp:'2'.repeat(64),edition:1}
+  const common = {text:'只取本项目完整配对',acceptance:'列出缺失值与原始单位'}
+  const actions = []
+  let different = true
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return []
+    if (req.action?.kind === 'library') return {projectId:7,offset:0,more:false,
+      items:[{pattern,origin,scope:'empirical',body:'两侧独立',history:[]}]}
+    if (req.action?.kind === 'apply') {
+      actions.push(req.action)
+      const definition = {
+        name:'复算',goal:req.action.goal,
+        policy:{parallel:2,maxAgentTurns:0,maxRetries:0,ttlMinutes:120,maxDepth:16,delegation:false},
+        nodes:template.collaboration.steps.map(({task,dependsOn},i)=>({
+          ...templates[0].nodes[0],id:'step'+(i+1),kind:task.kind,role:task.role,title:'节点'+i,
+          ...(i===1 ? {blindPeer:'step1'} : {}), agent:null,
+          outputs:pattern.outputs[i],dependsOn:dependsOn.map(j=>'step'+(j+1)),
+          context:i===2 ? '' : different && i===1 ? '不匹配' : common.text,
+          acceptance:i===2 ? req.action.acceptance : common.acceptance,
+        })),
+      }
+      return {projectId:7,origin,definition,reasons:['使用相同输入进行两次独立复算']}
+    }
+    throw Error('unexpected write')
+  })
+  await ui.click(/^工作流/)
+  await ui.click('星座方法库')
+  const { applyMethod } = await loadDesktopModule('/src/workflow/host.ts')
+  const item = {pattern,origin}
+  const start = ui.calls.length
+  const apply = (params,input=null) => applyMethod(7,item,'按月复核样本','核对结果',input,params)
+  await assert.rejects(apply([{step:0,...common}]))
+  await assert.rejects(apply([{step:1,...common}]))
+  await assert.rejects(apply([],{step:0,text:common.text}))
+  await assert.rejects(apply([{step:0,...common},{step:1,...common,text:'其他样本'}]))
+  await assert.rejects(apply([{step:0,...common},{step:1,text:common.text}]))
+  assert.equal(ui.calls.length,start)
+  await ui.input('新任务目标','按月复核样本')
+  await ui.input('本次最终验收要求','对照两份独立结果')
+  assert.match(ui.text(),/两侧共用/)
+  await ui.input('指定输入节点','0')
+  await ui.input('复算两侧共同输入','待清除的文本')
+  await ui.click('移除两侧参数')
+  await ui.input('复算两侧共同输入',common.text)
+  await ui.input('复算两侧共同验收要求',common.acceptance)
+  await ui.click('用这版星座新建草稿')
+  assert.equal(actions.length,1)
+  assert.deepEqual(actions[0].parameters,[{step:0,...common},{step:1,...common}])
+  assert.equal(actions[0].input,null)
+  assert.doesNotMatch(ui.text(),/使用相同输入进行两次独立复算/)
+  different=false
+  await ui.click('用这版星座新建草稿')
+  assert.match(ui.text(),/使用相同输入进行两次独立复算/)
+  assert.ok(ui.calls.every(c=>['methods','list'].includes(c.request?.op)))
+})
+
 test('the method library opens only a receiving-project history row through the regular task panel', async t => {
   const { reviewTemplate } = await import('../src/workflow/collaboration.ts')
   const pattern = {edition:1,template:reviewTemplate(),outputs:[[],[],[],[]]}
