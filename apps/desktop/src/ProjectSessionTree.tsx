@@ -62,10 +62,28 @@ const SessionLeaf = memo(function SessionLeaf({
   )
 })
 
+type RowsProps = Omit<LeafProps, 'session' | 'label' | 'isActive'> & {
+  rows: ReturnType<typeof sessionBranches>[number]['rows']
+  activeKey: string | null
+}
+
+// Project heading callbacks can change on every clock tick. Keep those
+// callbacks on the heading so an unchanged list skips even the row map.
+const SessionRows = memo(function SessionRows({
+  rows, activeKey, available, selectedRef, onSelect, onManage,
+}: RowsProps) {
+  return rows.map(({ session, label }) => (
+    <SessionLeaf key={session.key} session={session} label={label}
+      isActive={session.key === activeKey} available={available}
+      selectedRef={selectedRef} onSelect={onSelect} onManage={onManage} />
+  ))
+})
+
 export function ProjectSessionTree({ projects, sessions, activeKey, activeProjectId, highlightProject = true, onSelectProject, onSelectSession, onManage }: Props) {
   const id = useId()
   const branches = useMemo(() => sessionBranches(projects, sessions), [projects, sessions])
-  const active = sessions.find(item => item.key === activeKey)
+  const active = useMemo(() => activeKey === null ? undefined : sessions.find(item => item.key === activeKey),
+    [sessions, activeKey])
   const owner = active ? active.projectId : activeProjectId
   const archived = branches.filter(branch => branch.archived === true)
   const archivedOwner = archived.some(branch => branch.id === owner)
@@ -115,18 +133,8 @@ export function ProjectSessionTree({ projects, sessions, activeKey, activeProjec
         </div>
         <div className="session-branch-list" id={region} hidden={!open}>
           {open && !rows.length && <p className="alpha2-side-empty">暂无会话</p>}
-          {open && rows.map(({ session, label }) => (
-            <SessionLeaf
-              key={session.key}
-              session={session}
-              label={label}
-              isActive={session.key === activeKey}
-              available={available}
-              selectedRef={selected}
-              onSelect={onSelectSession}
-              onManage={onManage}
-            />
-          ))}
+          {open && <SessionRows rows={rows} activeKey={activeKey} available={available}
+            selectedRef={selected} onSelect={onSelectSession} onManage={onManage} />}
         </div>
       </section>
     )

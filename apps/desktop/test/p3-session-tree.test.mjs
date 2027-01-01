@@ -39,3 +39,43 @@ test('a long session tree keeps the accessible name on each button as status and
   assert.deepEqual(selected, [changed])
   assert.deepEqual(managed, [changed])
 })
+
+test('a clock update reuses the project rows but selection, metadata and action changes propagate', async t => {
+  let reads = 0
+  const sessions = Array.from({ length: 100 }, (_, i) => ({
+    get key() { reads++; return 'codex:' + i },
+    agentId: 'codex', sourceId: String(i), title: '会话 ' + i,
+    projectId: null, status: 'idle', updatedAt: null, pinned: false,
+  }))
+  const initial = { projects: [], sessions, activeProjectId: null,
+    onSelectSession: () => assert.fail('stale selection'), onManage: () => assert.fail('stale action') }
+  // The shell recreates the project handler each second. It belongs to
+  // the heading, and is not an input to any of the session buttons.
+  const tree = (activeKey, patch) => React.createElement(ProjectSessionTree, {
+    ...initial, activeKey, onSelectProject() {}, ...patch,
+  })
+  let root
+  await act(async () => { root = TestRenderer.create(tree(null)) })
+  t.after(() => act(async () => root.unmount()))
+  for (const active of [null, 'codex:99']) {
+    await act(async () => root.update(tree(active)))
+    reads = 0
+    await act(async () => root.update(tree(active)))
+    assert.equal(reads, 0)
+  }
+  const buttons = () => root.root.findAllByProps({ className: 'session-leaf' }).at(-1).findAllByType('button')
+  assert.equal(buttons()[0].props['aria-current'], true)
+  const selected = [], managed = []
+  const handlers = { onSelectSession: s => selected.push(s), onManage: s => managed.push(s) }
+  await act(async () => root.update(tree('codex:99', handlers)))
+  await act(async () => { buttons()[0].props.onClick(); buttons()[1].props.onClick() })
+  const renamed = { ...sessions[99], title: '已改名', status: 'needs_human' }
+  await act(async () => root.update(tree('codex:1', {
+    ...handlers, sessions: [...sessions.slice(0, -1), renamed],
+  })))
+  assert.equal(buttons()[0].props['aria-current'], false)
+  assert.equal(buttons()[0].props['aria-label'], 'Codex 已改名（需要你处理）')
+  await act(async () => { buttons()[0].props.onClick(); buttons()[1].props.onClick() })
+  assert.deepEqual(selected, [sessions[99], renamed])
+  assert.deepEqual(managed, [sessions[99], renamed])
+})
