@@ -8,7 +8,7 @@
 
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -410,8 +410,10 @@ try {
     "  const slots = card ? [...card.querySelectorAll('.uni-energy-slot')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const windows = card ? [...card.querySelectorAll('.uni-energy-windows .uni-chip')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const reconcile = document.querySelector('.uni-reconcile');",
+    "  const candidates = [...document.querySelectorAll('.uni-detail .uni-energy-candidate')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim());",
     "  return {",
     "    card: Boolean(card),",
+    "    candidates,",
     "    rows,",
     "    suggest: suggest ? (suggest.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
     "    hint: hint ? (hint.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
@@ -433,6 +435,14 @@ try {
   assert.ok(energy.slots.some((slot) => slot.includes('未就绪')), 'a product that is not ready says so')
   assert.ok(energy.windows.some((line) => line.includes('剩余 62%')), 'a quota window shows what is left')
   assert.ok(energy.windows.some((line) => line.includes('剩余未知')), 'a window the host did not measure says so')
+  assert.ok(energy.windows.some((line) => line.includes('5 小时窗口')), 'the window carries the name the host gave it')
+  assert.ok(energy.windows.some((line) => line.includes('有可用额度证据')), 'the group says what the host measured')
+  assert.ok(energy.windows.some((line) => line.includes('额度未知')), 'a group the host did not measure says so')
+  assert.equal(energy.candidates.length, 3, 'the host ranked three candidates')
+  assert.ok(energy.candidates[0].includes('主选'), 'the first candidate is the primary one')
+  assert.ok(energy.candidates[0].includes('Codex'), 'the primary one is the host s first')
+  assert.ok(energy.candidates[1].includes('备用'), 'the rest are backups')
+  assert.ok(energy.candidates[1].includes('Antigravity'), 'the backups keep the order the host gave')
   assert.match(energy.reconcile, /未知结果不会被自动重发/, 'an unknown result is not sent again')
   assert.match(energy.reconcile, /核实对账/, 'an unknown result can be reconciled')
   await snap('02-wave4-energy-and-trace-dark-1280x800')
@@ -759,6 +769,28 @@ try {
   assert.ok(framed.top >= 0 && framed.top < 800, 'the dropdown is on the screen, not below it')
   await sleep(600)
   await snap('06-wave4-node-kind-dark-1280x800')
+
+  // The stages this gate also covers get their evidence filed under the
+  // stage they belong to. The bytes are the ones of this run: the same
+  // file, copied, so the stage folders never drift from the gate.
+  const stageEvidence = {
+    stage2: [
+      '02-wave4-energy-and-trace-dark-1280x800.png',
+      '02b-wave4-command-center-energy-dark-1280x800.png',
+    ],
+    stage3: ['03-wave4-constellation-executable-dark-1280x800.png'],
+    stage4: [
+      '04-wave4-light-and-800x560-compact.png',
+      '06-wave4-node-kind-dark-1280x800.png',
+    ],
+  }
+  const evidenceRoot = path.dirname(outDir)
+  for (const [stage, names] of Object.entries(stageEvidence)) {
+    mkdirSync(path.join(evidenceRoot, stage), { recursive: true })
+    for (const name of names) {
+      copyFileSync(path.join(outDir, name), path.join(evidenceRoot, stage, name))
+    }
+  }
 
   assert.deepEqual(report.console, [], 'the console stayed quiet')
   writeFileSync(path.join(outDir, 'universe-wave4-report.json'), JSON.stringify(report, null, 2))

@@ -395,3 +395,177 @@ test('the cockpit prefers the evidence on the node over the details', async () =
   assert.match(text, /node-model/, 'the evidence of the node is the one that is shown')
   assert.doesNotMatch(text, /detail-model/, 'the details do not overrule the node')
 })
+
+test('the quota windows of the core own shape are read out of windows', async () => {
+  // The core s Sample carries its quota windows inside windows[]. The view
+  // reads them there: a flat sample would hide every window and every
+  // reading would say "unknown".
+  const { Inspector } = await loadDesktopModule('/src/universe/Inspector.tsx')
+  const root = await render(Inspector, {
+    runtime: runtime(),
+    space: space(),
+    projectId: 1,
+    statuses: { 'planet-1': 'running' },
+    routeStatuses: {},
+    nodes: {
+      'planet-1': {
+        agent: 'codex',
+        id: 'node-1',
+        title: '资料取证',
+        kind: 'agent',
+        state: 'running',
+        detail: '',
+        sessionId: null,
+        energy: {
+          projectId: 1,
+          slots: [
+            {
+              agent: 'codex',
+              ready: true,
+              models: ['gpt-6.3-astra'],
+              stoppable: 1,
+              resume: 'thread',
+              runtimeId: 'runtime-1',
+              catalogEpoch: 3,
+              samples: [
+                {
+                  group: 'Codex 订阅',
+                  sampledAt: 1767000000000,
+                  expires: 1767600000000,
+                  allowed: true,
+                  windows: [{ name: '5 小时窗口', remaining: 62, reset: 1767600000000 }],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+    flows: [],
+    choices: [],
+    onBindNode: () => {},
+    details: {
+      'planet-1': {
+        inputs: [],
+        outputs: [],
+        events: [],
+        allowed: [],
+      },
+    },
+    controls: [],
+    onBindWorkflow: () => {},
+    onRenamePlanet: () => {},
+    onSetRole: () => {},
+    onSetGoal: () => {},
+    onSetWorkingDirectory: () => {},
+    onRemovePlanet: () => {},
+    onRemoveRoute: () => {},
+  })
+  const text = textOf(root)
+  assert.match(text, /5 小时窗口/, 'the window keeps the name the host gave it')
+  assert.match(text, /剩余 62%/, 'the window shows what is left')
+  assert.match(text, /有可用额度证据/, 'the group says what the host measured')
+})
+
+test('a quota group that carries no window says the host did not report one', async () => {
+  // The host reported the group but no window in it. The view must not
+  // invent a reading, and must not count a missing one as zero.
+  const { Inspector } = await loadDesktopModule('/src/universe/Inspector.tsx')
+  const root = await render(Inspector, {
+    runtime: runtime(),
+    space: space(),
+    projectId: 1,
+    statuses: { 'planet-1': 'running' },
+    routeStatuses: {},
+    nodes: {
+      'planet-1': {
+        agent: 'codex',
+        id: 'node-1',
+        title: '资料取证',
+        kind: 'agent',
+        state: 'running',
+        detail: '',
+        sessionId: null,
+        energy: {
+          projectId: 1,
+          slots: [
+            {
+              agent: 'codex',
+              ready: true,
+              models: ['gpt-6.3-astra'],
+              stoppable: 1,
+              resume: 'thread',
+              samples: [
+                {
+                  group: 'Codex 订阅',
+                  sampledAt: 1767000000000,
+                  expires: 1767600000000,
+                  allowed: true,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+    flows: [],
+    choices: [],
+    onBindNode: () => {},
+    details: {
+      'planet-1': {
+        inputs: [],
+        outputs: [],
+        events: [],
+        allowed: [],
+      },
+    },
+    controls: [],
+    onBindWorkflow: () => {},
+    onRenamePlanet: () => {},
+    onSetRole: () => {},
+    onSetGoal: () => {},
+    onSetWorkingDirectory: () => {},
+    onRemovePlanet: () => {},
+    onRemoveRoute: () => {},
+  })
+  const text = textOf(root)
+  assert.match(text, /窗口宿主未报告/, 'a group without windows says so')
+  assert.doesNotMatch(text, /剩余 0%/, 'a missing window is not a zero reading')
+})
+
+test('the candidates keep the order the host ranked them', async () => {
+  // The core ranks the handover candidates itself: usable quota evidence
+  // first, then the model a human marked, then the primary and backup
+  // order. The view reads the order it was given and never re-ranks it.
+  const { CommandCenter } = await loadDesktopModule('/src/universe/CommandCenter.tsx')
+  const root = await render(CommandCenter, {
+    space: space(),
+    statuses: { 'planet-1': 'running' },
+    nodes: {
+      'planet-1': {
+        agent: 'codex',
+        id: 'node-1',
+        title: '资料取证',
+        kind: 'agent',
+        state: 'running',
+        detail: '',
+        sessionId: null,
+        energy: {
+          candidates: [
+            { agent: 'codex', model: 'gpt-6.3-astra', checked: true, matches: true },
+            { agent: 'antigravity', model: 'gemini-4-neon', checked: false, matches: false },
+          ],
+        },
+      },
+    },
+    routeStatuses: {},
+    context: null,
+  })
+  const text = textOf(root)
+  assert.match(text, /主选 · Codex/, 'the first candidate is the primary one')
+  assert.match(text, /备用 · Antigravity/, 'the rest are backups')
+  assert.ok(
+    text.indexOf('主选 · Codex') < text.indexOf('备用 · Antigravity'),
+    'the order the host gave is the order on screen',
+  )
+})

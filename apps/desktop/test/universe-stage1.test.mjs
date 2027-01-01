@@ -20,6 +20,7 @@ import {
   followUpLabel,
   lockLabel,
   lockedBranch,
+  slotQuotaGroups,
   slotSummary,
   slotWindows,
   UNKNOWN,
@@ -155,17 +156,47 @@ test('a product slot says what it can and what it cannot', () => {
 })
 
 test('the quota windows are listed one by one and never added up', () => {
+  // The core carries its windows inside windows[]. A flat sample would
+  // hide every window, and the card would write "unknown" for all of them.
   const windows = slotWindows({
-    samples: [{ group: 'Codex 订阅', remaining: 62, reset: 1767600000000 }],
+    samples: [
+      {
+        group: 'Codex 订阅',
+        sampledAt: 1767000000000,
+        expires: 1767600000000,
+        allowed: true,
+        windows: [{ name: '5 小时窗口', remaining: 62, reset: 1767600000000 }],
+      },
+    ],
   })
   assert.equal(windows.length, 1)
   assert.match(windows[0], /Codex 订阅/)
+  assert.match(windows[0], /5 小时窗口/)
   assert.match(windows[0], /剩余 62%/)
   assert.match(windows[0], /重置 \d{2}:\d{2}:\d{2}/)
-  const unknown = slotWindows({ samples: [{ group: '未知组' }] })
+  const unknown = slotWindows({
+    samples: [{ group: '未知组', windows: [{ name: '月度窗口' }] }],
+  })
   assert.match(unknown[0], /剩余未知/)
   assert.match(unknown[0], /重置未知/)
+  const withoutWindows = slotWindows({ samples: [{ group: '未知组' }] })
+  assert.match(withoutWindows[0], /窗口宿主未报告/)
   assert.deepEqual(slotWindows(null), [])
+})
+
+test('the quota group says what the host measured about it', () => {
+  const groups = slotQuotaGroups({
+    samples: [
+      { group: 'Codex 订阅', sampledAt: 1767000000000, expires: 1767600000000, allowed: true },
+      { group: 'Gemini Models', sampledAt: 1767000000000, expires: 1767600000000, allowed: null },
+    ],
+  })
+  assert.equal(groups.length, 2)
+  assert.match(groups[0], /Codex 订阅/)
+  assert.match(groups[0], /有可用额度证据/)
+  assert.match(groups[0], /采样于 \d{2}:\d{2}:\d{2}/)
+  assert.match(groups[1], /额度未知/)
+  assert.deepEqual(slotQuotaGroups(null), [])
 })
 
 test('a moved budget ends the old preview, gently', () => {

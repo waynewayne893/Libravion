@@ -11,11 +11,13 @@ import type { Agent } from '../workflow/contract.ts'
 import {
   budgetPreviewHint,
   budgetSummary,
+  slotQuotaGroups,
   slotSummary,
   slotWindows,
   UNKNOWN,
   type EnergySlot,
   type BudgetInfo,
+  type EnergyCandidate,
   type EnergyEvidence,
   type EnergyQuota,
   type EnergyStats,
@@ -53,6 +55,8 @@ export type EnergyCardProps = {
   compact?: boolean | undefined
   // The products of the project, as the host reports them.
   slots?: readonly EnergySlot[] | null | undefined
+  // The candidates of the handover, in the order the host ranked them.
+  candidates?: readonly EnergyCandidate[] | null | undefined
 }
 
 // The moment a reading was taken, as a short time of the day.
@@ -92,6 +96,7 @@ export function EnergyCard({
   suggestion,
   compact,
   slots,
+  candidates,
 }: EnergyCardProps) {
   const capabilityText = capability ?? (agent ? AGENT_CAPABILITIES[agent] : null)
   const quotaLabel = quota?.label?.trim() ? quota.label.trim() : '未知'
@@ -135,15 +140,16 @@ export function EnergyCard({
           {slots.map((slot, index) => {
             const agent = slot.agent as Agent | undefined
             const windows = slotWindows(slot)
+            const groups = slotQuotaGroups(slot)
             return (
               <div className="uni-energy-slot" key={agent ?? index}>
                 <div className="uni-energy-slot-head">
                   <strong>{agent ? AGENT_DISPLAY_NAMES[agent] : UNKNOWN}</strong>
                   <span>{slotSummary(slot)}</span>
                 </div>
-                {windows.length > 0 && (
+                {(groups.length > 0 || windows.length > 0) && (
                   <div className="uni-energy-windows">
-                    {windows.map((line) => (
+                    {[...groups, ...windows].map((line) => (
                       <span className="uni-chip" key={line}>
                         {line}
                       </span>
@@ -155,17 +161,46 @@ export function EnergyCard({
           })}
         </div>
       )}
+      <div className="uni-energy-candidates">
+        <div className="uni-energy-candidates-head">
+          <span>主选与备用</span>
+          <small>宿主排序</small>
+        </div>
+        {candidates && candidates.length > 0 ? (
+          candidates.map((candidate, index) => (
+            <div className="uni-energy-candidate" key={candidate.agent ?? index}>
+              <strong>
+                {index === 0 ? '主选 · ' : '备用 · '}
+                {candidate.agent ? AGENT_DISPLAY_NAMES[candidate.agent as Agent] : UNKNOWN}
+              </strong>
+              <span>
+                {candidate.model ?? UNKNOWN}
+                {candidate.checked === true ? ' · 有可用额度证据' : ''}
+                {candidate.matches === true ? ' · 符合手动标定的模型' : ''}
+              </span>
+            </div>
+          ))
+        ) : (
+          <p className="uni-energy-candidates-empty">宿主未报告主选与备用排序</p>
+        )}
+      </div>
       {suggestion && (
         <div className="uni-energy-suggest">
           <div className="uni-energy-suggest-head">
             <span>建议接棒</span>
             <strong>
               {suggestion.agent ? AGENT_DISPLAY_NAMES[suggestion.agent as Agent] : UNKNOWN}
+              {suggestion.model ? ' · ' + suggestion.model : ''}
             </strong>
           </div>
-          {suggestion.reason && (
-            <p className="uni-energy-suggest-reason">{suggestion.reason}</p>
-          )}
+          <p className="uni-energy-suggest-reason">
+            {suggestion.checked === true
+              ? '匹配当前运行时和额度窗口'
+              : suggestion.checked === false
+                ? '额度受限或已用尽，发送前须核对套餐'
+                : '额度未知，发送前须核对套餐'}
+            {suggestion.matches === true ? '；符合手动标定的模型' : ''}
+          </p>
           <p className="uni-energy-suggest-note">
             这只是一条建议：不会自动切换，也不会发起计费调用。
           </p>

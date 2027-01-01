@@ -265,10 +265,14 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
         stalePreview: true,
       },
       stats: { elapsedMs: 84200, accepted: 3, submitted: 1 },
-      suggestion: {
-        agent: 'codex',
-        reason: '当前 Provider 额度偏紧，建议改由 Codex 接棒复核。',
-      },
+      suggestion: { agent: 'codex', model: 'gpt-6.3-astra', checked: true, matches: true },
+      // The candidates, in the order the host ranked them: the first one is
+      // the primary, the rest are the backups. The view never re-ranks them.
+      candidates: [
+        { agent: 'codex', model: 'gpt-6.3-astra', checked: true, matches: true },
+        { agent: 'antigravity', model: 'gemini-4-neon', checked: false, matches: false },
+        { agent: 'grok-build', model: 'cursor-agent', checked: true, matches: false },
+      ],
       slots: [
         {
           agent: 'codex',
@@ -277,7 +281,13 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
           stoppable: 1,
           resume: 'thread',
           samples: [
-            { group: 'Codex 订阅', remaining: 62, reset: 1767600000000, sampledAt: 1767000000000, allowed: true },
+            {
+              group: 'Codex 订阅',
+              sampledAt: 1767000000000,
+              expires: 1767600000000,
+              allowed: true,
+              windows: [{ name: '5 小时窗口', remaining: 62, reset: 1767600000000 }],
+            },
           ],
         },
         {
@@ -286,7 +296,15 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
           models: ['gemini-4-neon'],
           stoppable: 0,
           resume: 'acp',
-          samples: [{ group: 'Gemini Models', remaining: null, reset: null, allowed: null }],
+          samples: [
+            {
+              group: 'Gemini Models',
+              sampledAt: 1767000000000,
+              expires: 1767600000000,
+              allowed: null,
+              windows: [{ name: '月度窗口', remaining: null, reset: null }],
+            },
+          ],
         },
         { agent: 'deepseek-harness', ready: false, models: [], stoppable: null, resume: null },
         { agent: 'grok-build', ready: true, models: ['cursor-agent'], stoppable: 2, resume: 'acp' },

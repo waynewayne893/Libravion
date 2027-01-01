@@ -108,10 +108,15 @@ function blockEnd(source, open) {
 }
 
 // The declaration of one exported type: a block type up to its closing
-// brace, a union type up to the end of its line.
+// brace, a union type up to the end of its line. A type the module keeps
+// to itself is read the same way: its shape still matters.
 function declaration(source, name) {
-  const marker = 'export type ' + name + ' ='
-  const start = source.indexOf(marker)
+  let marker = 'export type ' + name + ' ='
+  let start = source.indexOf(marker)
+  if (start < 0) {
+    marker = 'type ' + name + ' ='
+    start = source.indexOf(marker)
+  }
   if (start < 0) return null
   const lineEnd = source.indexOf('\n', start)
   const line = source.slice(start, lineEnd < 0 ? source.length : lineEnd)
@@ -239,6 +244,35 @@ test('the details of an instance still carry the fields the cockpit reads', () =
   assertFields(source, 'UniverseProjection', [
     'mode', 'observed', 'planets', 'routes', 'note',
     'context', 'choices', 'nodes', 'details', 'controls',
+  ])
+})
+
+test('the energy evidence the view reads still matches the core shape', () => {
+  // The core's Sample carries its quota windows inside windows[], and
+  // each window has a name, a remaining and a reset. The view reads them
+  // there: a flat sample would hide every window, and the card would
+  // write "unknown" for every reading. Both sides are checked member by
+  // member, so a rename on either side is reported here.
+  const core = read('workflow/energy.ts')
+  const view = read('universe/podView.ts')
+  assertFields(core, 'EnergyFrame', ['projectId', 'slots'])
+  assertFields(core, 'EnergySlot', [
+    'agent', 'ready', 'models', 'stoppable', 'resume', 'samples',
+  ])
+  assertFields(core, 'Sample', [
+    'group', 'sampledAt', 'expires', 'allowed', 'windows',
+  ])
+  assertFields(core, 'Reading', ['name', 'remaining', 'reset'])
+  assertFields(view, 'EnergySlot', [
+    'agent', 'ready', 'models', 'stoppable', 'resume', 'samples',
+  ])
+  assertFields(view, 'EnergySample', [
+    'group', 'sampledAt', 'expires', 'allowed', 'windows',
+  ])
+  assertFields(view, 'EnergyReading', ['name', 'remaining', 'reset'])
+  assertFields(view, 'EnergyEvidence', [
+    'model', 'capability', 'quota', 'budget', 'stats', 'suggestion',
+    'slots', 'candidates',
   ])
 })
 
@@ -389,6 +423,20 @@ test('the guard tells a renamed name from a kept one', () => {
   assert.notEqual(renamed, nodeBlock, 'the sample rename did not happen')
   assertFieldsIn(nodeBlock, 'WorkflowNodeProjection', ['state'])
   assert.throws(() => assertFieldsIn(renamed, 'WorkflowNodeProjection', ['state']))
+
+  // A quota window the core renamed: the view reads it by that name.
+  const sampleBlock = declaration(read('workflow/energy.ts'), 'Sample')
+  const renamedWindows = sampleBlock.replace(/(^|[\s{;])windows(\??\s*:)/, '$1window$2')
+  assert.notEqual(renamedWindows, sampleBlock, 'the sample rename did not happen')
+  assertFieldsIn(sampleBlock, 'Sample', ['windows'])
+  assert.throws(() => assertFieldsIn(renamedWindows, 'Sample', ['windows']))
+
+  // The view drifts back to a flat sample: the same check reports it.
+  const viewSample = declaration(read('universe/podView.ts'), 'EnergySample')
+  const flatSample = viewSample.replace(/(^|[\s{;])windows(\??\s*:)/, '$1remaining$2')
+  assert.notEqual(flatSample, viewSample, 'the view rename did not happen')
+  assertFieldsIn(viewSample, 'EnergySample', ['windows'])
+  assert.throws(() => assertFieldsIn(flatSample, 'EnergySample', ['windows']))
 
   // A member of the binding choices is taken out of the Pick.
   const pickBlock = declaration(projection, 'NodeChoice')

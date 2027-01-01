@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T00:52:26.271Z",
+  "generatedAt": "2027-01-01T02:15:04.063Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -82,6 +82,11 @@
     },
     "energy": {
       "card": true,
+      "candidates": [
+        "主选 · Codex gpt-6.3-astra · 有可用额度证据 · 符合手动标定的模型",
+        "备用 · Antigravity gemini-4-neon",
+        "备用 · Grok Build cursor-agent · 有可用额度证据"
+      ],
       "rows": [
         "Agent DeepSeek Harness",
         "模型 deepseek-v4.1-flash",
@@ -95,18 +100,20 @@
         "历史耗时 1 分钟",
         "验收统计 待验收 1 · 已验收 3"
       ],
-      "suggest": "建议接棒 Codex 当前 Provider 额度偏紧，建议改由 Codex 接棒复核。 这只是一条建议：不会自动切换，也不会发起计费调用。",
+      "suggest": "建议接棒 Codex · gpt-6.3-astra 匹配当前运行时和额度窗口；符合手动标定的模型 这只是一条建议：不会自动切换，也不会发起计费调用。",
       "hint": "预算已变动：旧的预览作废，需要重新预览后再发送。",
       "slots": [
-        "Codex 已连接 · 模型 1 个 · 可取消 1 · 恢复 线程 Codex 订阅 · 剩余 62% · 重置 00:00:00",
-        "Antigravity 已连接 · 模型 1 个 · 可取消 0 · 恢复 ACP Gemini Models · 剩余未知 · 重置未知",
+        "Codex 已连接 · 模型 1 个 · 可取消 1 · 恢复 线程 Codex 订阅 · 有可用额度证据 · 采样于 01:20:00 · 有效至 00:00:00 Codex 订阅 · 5 小时窗口 · 剩余 62% · 重置 00:00:00",
+        "Antigravity 已连接 · 模型 1 个 · 可取消 0 · 恢复 ACP Gemini Models · 额度未知 · 采样于 01:20:00 · 有效至 00:00:00 Gemini Models · 月度窗口 · 剩余未知 · 重置未知",
         "DeepSeek Harness 未就绪 · 模型 未报告 · 可取消 未报告 · 恢复 未报告",
         "Grok Build 已连接 · 模型 1 个 · 可取消 2 · 恢复 ACP",
         "MiniMax Code 未就绪 · 模型 未报告 · 可取消 未报告 · 恢复 未报告"
       ],
       "windows": [
-        "Codex 订阅 · 剩余 62% · 重置 00:00:00",
-        "Gemini Models · 剩余未知 · 重置未知"
+        "Codex 订阅 · 有可用额度证据 · 采样于 01:20:00 · 有效至 00:00:00",
+        "Codex 订阅 · 5 小时窗口 · 剩余 62% · 重置 00:00:00",
+        "Gemini Models · 额度未知 · 采样于 01:20:00 · 有效至 00:00:00",
+        "Gemini Models · 月度窗口 · 剩余未知 · 重置未知"
       ],
       "reconcile": "待对账 宿主没有报告这个实例的结果。未知结果不会被自动重发：先核实，再决定。 核实对账"
     },

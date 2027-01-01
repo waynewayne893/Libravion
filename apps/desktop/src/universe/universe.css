@@ -2341,6 +2341,61 @@
   color: var(--lr-status-warning-fg);
 }
 
+/* The candidates the host ranked: the primary one first, the backups
+   after it. The order is the host's — the view never re-ranks it. */
+.uni-energy-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-canvas);
+}
+
+.uni-energy-candidates-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-candidates-head small {
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-candidate {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+}
+
+.uni-energy-candidate strong {
+  flex: none;
+  color: var(--lr-text-primary);
+  font-weight: 600;
+}
+
+.uni-energy-candidate span {
+  min-width: 0;
+  color: var(--lr-text-muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.uni-energy-candidates-empty {
+  margin: 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
 /* The suggestion to hand the work over. It is a note, never an action. */
 .uni-energy-suggest {
   padding: var(--lr-space-2);

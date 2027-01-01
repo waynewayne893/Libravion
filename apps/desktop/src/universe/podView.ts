@@ -358,20 +358,41 @@ export type EnergyStats = {
 }
 
 // A suggestion to hand the work over. It is a note, never an action.
+// The fields are the ones the core line's own recommendation carries: who
+// it picked, which model, whether it has usable quota evidence, and
+// whether it matches the model a human marked.
 export type EnergySuggestion = {
   agent?: string | null | undefined
-  reason?: string | null | undefined
+  model?: string | null | undefined
+  checked?: boolean | null | undefined
+  matches?: boolean | null | undefined
 }
 
-// One quota window of a provider: the group it belongs to, how much is
-// left and when it resets. The windows are never added together.
-export type EnergySample = {
-  group?: string | null | undefined
+// One candidate of the handover. The order is the host's: the view reads
+// it as it comes and never re-ranks it.
+export type EnergyCandidate = {
+  agent?: string | null | undefined
+  model?: string | null | undefined
+  checked?: boolean | null | undefined
+  matches?: boolean | null | undefined
+}
+
+// One quota window of a provider: its name, how much is left and when it
+// resets. The windows are never added together.
+export type EnergyReading = {
+  name?: string | null | undefined
   remaining?: number | null | undefined
   reset?: number | null | undefined
+}
+
+// One quota group of a provider, as the core line reports it: the group,
+// what the host says about it, and the windows it carries.
+export type EnergySample = {
+  group?: string | null | undefined
   sampledAt?: number | null | undefined
   expires?: number | null | undefined
   allowed?: boolean | null | undefined
+  windows?: readonly EnergyReading[] | null | undefined
 }
 
 // One product in the project: whether it is connected, what it can run, how
@@ -395,6 +416,7 @@ export type EnergyEvidence = {
   stats?: EnergyStats | null | undefined
   suggestion?: EnergySuggestion | null | undefined
   slots?: readonly EnergySlot[] | null | undefined
+  candidates?: readonly EnergyCandidate[] | null | undefined
 }
 
 /** The moment of a reading, as a short time of the day. */
@@ -419,17 +441,53 @@ export function slotSummary(slot: EnergySlot | null | undefined): string {
   return parts.join(' · ')
 }
 
-/** The quota windows of a product slot, one line each. */
+/** The quota groups of a product slot, one line each: what the host said
+ * about the group and when it was sampled. The view does not judge the
+ * reading's age on its own clock — that is the host's own state. */
+export function slotQuotaGroups(slot: EnergySlot | null | undefined): string[] {
+  if (!slot?.samples?.length) return []
+  const out: string[] = []
+  for (const sample of slot.samples) {
+    const group = sample.group ?? '额度组'
+    const state =
+      sample.allowed === true
+        ? '有可用额度证据'
+        : sample.allowed === false
+          ? '受限或已用尽'
+          : '额度未知'
+    const sampled =
+      typeof sample.sampledAt === 'number'
+        ? '采样于 ' + readingTime(sample.sampledAt)
+        : '采样时间' + UNKNOWN
+    const expires =
+      typeof sample.expires === 'number'
+        ? '有效至 ' + readingTime(sample.expires)
+        : '失效时间' + UNKNOWN
+    out.push(group + ' · ' + state + ' · ' + sampled + ' · ' + expires)
+  }
+  return out
+}
+
+/** The quota windows of a product slot, one line each. The windows are
+ * never added together, and a group that carries none says so. */
 export function slotWindows(slot: EnergySlot | null | undefined): string[] {
   if (!slot?.samples?.length) return []
   const out: string[] = []
   for (const sample of slot.samples) {
     const group = sample.group ?? '额度组'
-    const remaining =
-      typeof sample.remaining === 'number' ? '剩余 ' + sample.remaining + '%' : '剩余未知'
-    const reset =
-      typeof sample.reset === 'number' ? '重置 ' + readingTime(sample.reset) : '重置未知'
-    out.push(group + ' · ' + remaining + ' · ' + reset)
+    const windows = sample.windows ?? []
+    if (windows.length === 0) {
+      out.push(group + ' · 窗口' + UNKNOWN)
+      continue
+    }
+    for (const window of windows) {
+      const name = window.name ?? '窗口'
+      const remaining =
+        typeof window.remaining === 'number' ? '剩余 ' + window.remaining + '%' : '剩余未知'
+      const reset =
+        typeof window.reset === 'number' ? '重置 ' + readingTime(window.reset) : '重置未知'
+      out.push(group + ' · ' + name + ' · ' + remaining + ' · ' + reset)
+    }
   }
   return out
 }
@@ -457,6 +515,7 @@ export function hasEnergyEvidence(energy: EnergyEvidence | null | undefined): bo
         energy.budget ||
         energy.stats ||
         energy.suggestion ||
+        (energy.candidates && energy.candidates.length > 0) ||
         (energy.slots && energy.slots.length > 0)),
   )
 }
