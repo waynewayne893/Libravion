@@ -21,6 +21,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod book_store;
+mod history;
 #[cfg(test)]
 use book_store::{persist_book, persist_book_with};
 mod project_context_access;
@@ -50,6 +51,7 @@ const PREVIEW_SCHEMA: u32 = 1;
 const UNKNOWN: &str = "UNKNOWN · 未取得原连接可核验终态，禁止自动重发";
 const WRITE: &str = "本地 Preview 记录写入失败";
 const EXIT_UNKNOWN: &str = "无法确认 ACP 进程已退出，保留所有权并暂停重连与更新。";
+pub(crate) const PREVIEW_CHECK_PENDING: &str = "正在核对本机 Agent 状态，请稍后重试。";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PreviewAgent {
@@ -115,6 +117,12 @@ const AGY_APP_DATA_DIR: &str = "antigravity-acp";
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
     Status {},
+    #[serde(skip)]
+    Poll { known: BTreeSet<String>, recent: bool },
+    #[serde(skip)]
+    HistoryPage { tag: String, before: usize },
+    #[serde(skip)]
+    RecentStart {},
     AutoStart {},
     Connect { agent: PreviewAgent },
     Disconnect { agent: PreviewAgent },
@@ -187,7 +195,7 @@ struct SessionRecord {
     config: Option<AcpConfigCatalog>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selection_drift: Option<ExpectedSelection>,
-    turns: Vec<TurnRecord>,
+    turns: history::History,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -309,7 +317,7 @@ fn validate_book(mut book: Book) -> Result<Book, String> {
             return Err("preview state has an empty or duplicate session id".into());
         }
         let mut seen_requests = BTreeSet::new();
-        for turn in &mut session.turns {
+        for turn in session.turns.iter_mut() {
             if turn.request.trim().is_empty() || !seen_requests.insert(turn.request.clone()) {
                 return Err("preview state has an empty or duplicate turn request id".into());
             }
@@ -1626,9 +1634,23 @@ impl Host {
     /// request, a connecting slot or an unreconciled pending/UNKNOWN turn all
     /// stop an update from silently interrupting the Agent.
     pub fn active_tasks(&self) -> Vec<String> {
+        self.probe_tasks(false)
+    }
+
+    pub(crate) fn update_tasks(&self) -> Vec<String> {
+        self.probe_tasks(true)
+    }
+
+    // Inspect connection ownership and pending work under one snapshot.
+    // Contention must block installation but proves nothing about a process.
+    fn probe_tasks(&self, _for_update: bool) -> Vec<String> {
         let mut tasks = Vec::new();
         match self.inner.try_lock() {
             Ok(inner) => {
+                #[cfg(target_os = "macos")]
+                if _for_update && Self::holds_mac_process(&inner) {
+                    tasks.push("请先断开本机 Agent 并核对进程退出。".into());
+                }
                 if inner.store_error.is_some() || !self.book_current() {
                     tasks.push(
                         "Native Preview 持久记录无法核验，需先只读核对；不会自动重发".into(),
@@ -1660,11 +1682,13 @@ impl Host {
                     tasks.push(format!("{label} 有未确认完成的任务"));
                 }
             }
-            Err(_) => tasks.push("Preview 正在处理请求".into()),
+            Err(std::sync::TryLockError::WouldBlock) => tasks.push(PREVIEW_CHECK_PENDING.into()),
+            Err(std::sync::TryLockError::Poisoned(_)) => tasks.push("本机 Agent 状态未知，更新已暂停。".into()),
         }
         match self.active.try_lock() {
             Ok(slot) if slot.is_some() => tasks.push("Preview Agent 任务正在运行".into()),
-            Err(_) => tasks.push("Preview 任务状态正在检查".into()),
+            Err(std::sync::TryLockError::WouldBlock) => tasks.push(PREVIEW_CHECK_PENDING.into()),
+            Err(std::sync::TryLockError::Poisoned(_)) => tasks.push("Preview 任务状态未知，更新已暂停。".into()),
             _ => {}
         }
         tasks
@@ -2252,16 +2276,34 @@ impl Host {
                 self.connect_agent(agent, ConnectReason::Manual)?;
                 self.snapshot_current()
             }
-            Request::AutoStart {} => {
+            Request::AutoStart {} | Request::RecentStart {} => {
                 self.auto_start();
-                self.snapshot_current()
+                let inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+                Ok(self.snapshot_for(&inner, None, matches!(request, Request::RecentStart {})))
+            }
+            Request::HistoryPage { tag, before } => {
+                let inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+                if inner.closed || inner.store_error.is_some() || !self.book_current() {
+                    return Err(book_store::CHANGED.into());
+                }
+                let s = inner.book.sessions.iter()
+                    .find(|s| s.history_tag().as_ref() == Some(&tag))
+                    .filter(|s| before > 0 && before <= s.turns.len() && !session_locked(s) && s.can_page())
+                    .ok_or(book_store::CHANGED)?;
+                let start = before.saturating_sub(32);
+                let mut result = json!({"id":s.id, "historyTag":tag, "historyOffset":start});
+                result["history"] = s.history_rows(start..before);
+                Ok(result)
             }
             // Bookkeeping for proven exits only. Status has no launch path,
             // even when the updater is idle. Never spend a retry on a poll.
-            Request::Status {} => {
+            Request::Status {} | Request::Poll { .. } => {
                 let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
                 self.detect_lost_connections(&mut inner);
-                Ok(self.snapshot(&inner))
+                Ok(match request {
+                    Request::Poll { known, recent } => self.snapshot_for(&inner, Some(&known), recent),
+                    _ => self.snapshot(&inner),
+                })
             }
             lifecycle @ (Request::SessionLifecycle { .. } | Request::RenameLocalSession { .. }) => {
                 self.change_session(lifecycle, core)
@@ -2345,7 +2387,8 @@ impl Host {
                     }
                     Request::RenameLocalSession { .. } | Request::SessionLifecycle { .. }
                     | Request::Cancel { .. } | Request::Connect { .. }
-                    | Request::AutoStart {} | Request::Status {} => unreachable!(),
+                    | Request::HistoryPage { .. } | Request::RecentStart {}
+                    | Request::AutoStart {} | Request::Status {} | Request::Poll { .. } => unreachable!(),
                 }
                 Ok(self.snapshot(&inner))
             }
@@ -3060,7 +3103,7 @@ impl Host {
             effort: open.config.current_effort.clone(),
             config: Some(open.config),
             selection_drift: None,
-            turns: Vec::new(),
+            turns: Vec::new().into(),
         };
         let mut next = inner.book.clone();
         next.sessions.push(record);
@@ -3317,6 +3360,11 @@ impl Host {
             }
             if !conn.open.contains(&sid) {
                 return Err("会话尚未打开，请先新建或恢复会话".into());
+            }
+            if agent == PreviewAgent::Dsh {
+                let catalog = conn.client.session(&sid).and_then(|b| b.config.as_ref())
+                    .ok_or(crate::provider_driver::dsh_catalog::UNAVAILABLE)?;
+                crate::provider_driver::dsh_catalog::check_change(catalog, key, value)?;
             }
             conn.client.set_config_option_for_preview_filtered_raw(
                 &sid,
@@ -3705,6 +3753,15 @@ impl Host {
         {
             return Err("模型或思考强度已变化，消息未发出。请核对后再发送。".into());
         }
+        if agent == PreviewAgent::Dsh {
+            let session = &inner.book.sessions[index];
+            let catalog = session.native_session_id.as_deref()
+                .and_then(|sid| inner.connections.get(&key)?.client.session(sid))
+                .and_then(|binding| binding.config.as_ref());
+            if !catalog.is_some_and(|c| crate::provider_driver::dsh_catalog::selected(c, &selection.model)) {
+                return Err(crate::provider_driver::dsh_catalog::UNAVAILABLE.into());
+            }
+        }
         if agent == PreviewAgent::MiniMaxCode {
             // Mac personal runtime is rejected above until its native subscription proof exists.
             let live_billing = self.verify_minimax_billing_source()?;
@@ -3885,6 +3942,7 @@ impl Host {
         let mut submitted = false;
         let mut bytes = 0usize;
         let mut usages = 0usize;
+        let mut observed = false;
         let mut last_plan = None;
         let mut denial_reported = false;
         let mut cancel_registered = false;
@@ -3911,6 +3969,13 @@ impl Host {
                 },
                 &mut submitted,
                 |progress: &AcpPromptProgress| {
+                    if !observed && (!progress.text.is_empty() || progress.plan.is_some()
+                        || progress.permission_requested || !progress.usage_updates.is_empty()) {
+                        // This is display evidence only. Losing a progress observation
+                        // must not interrupt or retry a prompt already submitted.
+                        if let Some(gate) = admission { let _ = gate.observe_acp_progress(); }
+                        observed = true;
+                    }
                     if progress.plan != last_plan {
                         last_plan = progress.plan;
                         // Retain WS02 sequencing, without representing a plan
@@ -4305,15 +4370,19 @@ impl Host {
     }
 
     fn snapshot(&self, inner: &Inner) -> Value {
+        self.snapshot_for(inner, None, false)
+    }
+
+    fn snapshot_for(&self, inner: &Inner, known: Option<&BTreeSet<String>>, recent: bool) -> Value {
         let agents = self.preview_agents(inner);
         let store_error = inner.store_error.as_deref()
             .or_else(|| (!self.book_current()).then_some(book_store::CHANGED));
         let sessions: Vec<Value> = inner.book.sessions.iter().map(|s| {
-            let mut view = self.session_view(inner, s);
+            let mut view = self.session_status(inner, s, known, store_error.is_none(), recent);
             if store_error.is_some() { view["lifecycleBlocked"] = json!(true); }
             view
         }).collect();
-        json!({
+        let mut result = json!({
             "schema": PREVIEW_SCHEMA,
             "mode": "persistent-preview",
             "autoStartDone": inner.auto_start_done,
@@ -4327,9 +4396,12 @@ impl Host {
             "strongIsolation": false,
             "stopConfirmed": false,
             "storeError": store_error,
-            "agents": agents,
-            "sessions": sessions,
-        })
+        });
+        // Move the already materialized subtrees before applying the same
+        // account-catalog projection to full and incremental snapshots.
+        result["agents"] = agents;
+        result["sessions"] = Value::Array(sessions);
+        crate::provider_driver::dsh_catalog::project(result, false)
     }
 
     fn agent_view(&self, inner: &Inner, agent: PreviewAgent, install: Value) -> Value {
@@ -4422,7 +4494,13 @@ impl Host {
         })
     }
 
+    #[cfg(test)]
     fn session_view(&self, inner: &Inner, session: &SessionRecord) -> Value {
+        self.session_status(inner, session, None, true, false)
+    }
+
+    fn session_status(&self, inner: &Inner, session: &SessionRecord,
+        known: Option<&BTreeSet<String>>, trusted: bool, recent: bool) -> Value {
         let conn = inner.connections.get(&session.agent);
         let sid = session.native_session_id.as_deref();
         let open = match (conn, sid) {
@@ -4433,27 +4511,8 @@ impl Host {
             (Some(c), Some(sid)) => c.present.contains(sid),
             _ => false,
         };
-        // An unknown record may retain a foreign receipt for recovery on
-        // disk. Never serialize it (including its text and usage) to the UI.
-        #[derive(Serialize)]
-        #[serde(rename_all = "camelCase")]
-        struct HistoryRow<'a> {
-            request: &'a str,
-            prompt: &'a str,
-            state: &'a str,
-            outcome: Option<&'a AcpPromptOutcome>,
-            cancel_registered: bool,
-            reconciled: bool,
-        }
-        let history: Vec<_> = session.turns.iter().map(|turn| HistoryRow {
-            request: &turn.request,
-            prompt: &turn.prompt,
-            state: &turn.state,
-            outcome: turn.visible_outcome(sid),
-            cancel_registered: turn.cancel_registered,
-            reconciled: turn.reconciled,
-        }).collect();
-        json!({
+        let locked = session_locked(session);
+        let mut view = json!({
             "id": session.id,
             "agent": session.agent,
             "title": session.title,
@@ -4471,9 +4530,60 @@ impl Host {
             "config": session.config,
             "open": open,
             "present": present,
-            "locked": session_locked(session),
-            "history": history,
-        })
+            "locked": locked,
+        });
+        // Always re-evaluate gates, runtime metadata, and store integrity.
+        if trusted && !locked && !session.turns.is_empty() {
+            if let Some(tag) = session.history_tag() {
+                let hit = known.is_some_and(|tags| tags.contains(&tag));
+                view["historyTag"] = Value::String(tag);
+                if hit {
+                    view["historyUnchanged"] = Value::Bool(true);
+                    return view;
+                }
+            }
+        }
+        let start = if recent && view.get("historyTag").is_some() && session.can_page() {
+            session.turns.len().saturating_sub(8)
+        } else { 0 };
+        if start > 0 { view["historyOffset"] = json!(start); }
+        view["history"] = session.history_rows(start..session.turns.len());
+        view
+    }
+}
+
+impl SessionRecord {
+    // Never hide incomplete evidence or change whether a successful account
+    // text turn exists. A normal status/mutation still returns every row.
+    fn can_page(&self) -> bool {
+        let sid = self.native_session_id.as_deref();
+        self.turns.len() > 8 && self.turns.iter().all(|turn|
+            turn.visible_outcome(sid).is_some_and(|o| matches!(o.business_result, AcpBusinessResult::Text)))
+    }
+
+    fn history_rows(&self, range: std::ops::Range<usize>) -> Value {
+        // Unknown records may retain foreign receipts on disk. Always use
+        // the same projection for full, recent and paginated reads.
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct HistoryRow<'a> {
+            request: &'a str,
+            prompt: &'a str,
+            state: &'a str,
+            outcome: Option<&'a AcpPromptOutcome>,
+            cancel_registered: bool,
+            reconciled: bool,
+        }
+        let sid = self.native_session_id.as_deref();
+        let history: Vec<_> = self.turns[range].iter().map(|turn| HistoryRow {
+            request: &turn.request,
+            prompt: &turn.prompt,
+            state: &turn.state,
+            outcome: turn.visible_outcome(sid),
+            cancel_registered: turn.cancel_registered,
+            reconciled: turn.reconciled,
+        }).collect();
+        json!(history)
     }
 }
 

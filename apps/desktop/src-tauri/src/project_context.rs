@@ -12,6 +12,7 @@ use tauri::{Manager, WebviewWindow};
 
 mod github_note;
 pub(crate) mod node_inputs;
+pub(crate) mod publications;
 mod purpose;
 mod transfer;
 
@@ -39,7 +40,7 @@ pub(crate) enum Side {
     Agent,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Source {
     pub(crate) agent_id: String,
@@ -300,7 +301,7 @@ fn summary_sources(db: &Connection, project: i64, summary: &Reference) -> Result
         return Err(STALE.into());
     }
     let revisions = items.iter().map(exact).collect::<Result<Vec<_>>>()?;
-    Ok(json!(revisions))
+    publications::display(db, project, revisions)
 }
 
 fn current(db: &Connection, project: i64, reference: &Reference) -> Result<Entry> {
@@ -532,6 +533,9 @@ fn selected(
         safe_text(&row.body, MAX_ENTRY)?;
         if summary && row.category == "summary" {
             return Err("请选择原始记录生成摘要，避免重复引用交接摘要。".into());
+        }
+        if let Some(link) = publications::link(db, project, &row)? {
+            crate::workflow::verify_publications(store, Some(host), project, vec![link])?;
         }
         match &row.origin {
             Origin::Excerpt { source } => {
@@ -776,6 +780,11 @@ pub(crate) fn check_codex_dispatch(
     recheck_resources(resources.as_deref())
 }
 
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) fn fixture_entries(db: &mut Store, host: &Host, project: i64) -> Result<Value> {
+    request(db, host, project, Request::List)
+}
+
 fn request(db: &mut Store, host: &Host, project: i64, request: Request) -> Result<Value> {
     use Request::*;
     if !(1..=MAX_SAFE).contains(&project) {
@@ -790,7 +799,7 @@ fn request(db: &mut Store, host: &Host, project: i64, request: Request) -> Resul
                     r.get(0)
                 })?;
             Ok(
-                json!({"projectId":project,"name":source_label(&name),"entries":list(conn,project,None)?,
+                json!({"projectId":project,"name":source_label(&name),"entries":publications::display(conn, project, list(conn,project,None)?)?,
                 "transfers":cfg!(target_os="macos"),"folder":transfer::label(db,project)?}),
             )
         }
@@ -807,7 +816,7 @@ fn request(db: &mut Store, host: &Host, project: i64, request: Request) -> Resul
             if rows.is_empty() {
                 return Err(STALE.into());
             }
-            Ok(json!(rows))
+            publications::display(conn, project, rows)
         }
         SummarySources { summary } => summary_sources(conn, project, &summary),
         Save {

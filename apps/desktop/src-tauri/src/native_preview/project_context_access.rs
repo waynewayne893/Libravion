@@ -100,6 +100,38 @@ impl Host {
         Ok(())
     }
 
+    // Convert a settled workflow request to the existing project excerpt
+    // origin. Session IDs alone never choose a turn or its owner.
+    pub(crate) fn result_origin(
+        &self,
+        project: i64,
+        provider: crate::provider_driver::Provider,
+        id: &str,
+        request: &str,
+    ) -> crate::Result<Source> {
+        let inner = self.inner.try_lock().map_err(|_| CHANGED)?;
+        let row = workflow_access::session(&inner, project, provider, id).ok_or(CHANGED)?;
+        if !self.book_current() || row.lifecycle().archived || !unique_origin(&inner.book, row) {
+            return Err(CHANGED.into());
+        }
+        let mut matches = row
+            .turns
+            .iter()
+            .enumerate()
+            .filter(|(_, turn)| turn.request == request);
+        let (index, turn) = matches.next().ok_or(CHANGED)?;
+        if matches.next().is_some() || !settled(row, turn) {
+            return Err(CHANGED.into());
+        }
+        Ok(Source {
+            agent_id: display_key(&row.agent).into(),
+            session_id: id.into(),
+            revision: i64::try_from(row.lifecycle().revision)?,
+            turn: i64::try_from(index + 1)?,
+            side: Side::Agent,
+        })
+    }
+
     pub(crate) fn project_source_text(
         &self,
         project: i64,

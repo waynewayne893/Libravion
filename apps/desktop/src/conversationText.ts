@@ -5,6 +5,9 @@ const partialMarker = /^<\s*\/?\s*([a-z_-]*)$/i
 const names = ['system-reminder', 'system_reminder', 'analysis', 'think', 'tool_call', 'tool_result', 'internal']
 
 export function conversationText(value: string, streaming = false): string {
+  // Both whole and partial control markers start with '<'. Only a line
+  // containing a JSON object can be a transport envelope.
+  if (!value.includes('<') && !value.includes('{')) return value
   const open: string[] = []
   let visible = ''
   let offset = 0

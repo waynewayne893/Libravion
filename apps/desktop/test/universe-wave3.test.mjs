@@ -35,12 +35,13 @@ test('an instance without a goal says that it is bound to nothing', () => {
 })
 
 test('an instance that runs shows the last thing that happened to it', () => {
+  // The host hands the events newest first.
   const summary = podSummary({
     status: 'running',
     goal: '复核一致性',
     events: [
-      { label: '演示事件：开始复核', state: 'running' },
       { label: '演示事件：正在复核，一致性检查进行中', state: 'running' },
+      { label: '演示事件：开始复核', state: 'running' },
     ],
   })
   assert.equal(summary, '演示事件：正在复核，一致性检查进行中')
@@ -114,10 +115,11 @@ test('the pill points at the instances that wait for a human', () => {
     d: 'running',
   })
   assert.equal(attention.length, 2)
-  assert.equal(attention[0].planetId, 'b')
-  assert.equal(attention[0].tone, 'awaiting')
-  assert.equal(attention[1].planetId, 'c')
-  assert.equal(attention[1].tone, 'failed')
+  // The most urgent comes first: a failure before a result that waits.
+  assert.equal(attention[0].planetId, 'c')
+  assert.equal(attention[0].tone, 'failed')
+  assert.equal(attention[1].planetId, 'b')
+  assert.equal(attention[1].tone, 'awaiting')
 })
 
 test('a space without anything to decide has no pill', () => {

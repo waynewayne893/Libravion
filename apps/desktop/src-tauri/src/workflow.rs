@@ -1,11 +1,17 @@
 //! Project-scoped workflows. Only an explicit send through provider_driver
 //! may consume a one-use preview. No timer or restore path sends messages.
+mod budget;
+mod constellation;
 mod dependencies;
 mod dispatch;
 mod editing;
+mod energy;
 mod engine;
+mod execution;
+mod follow_up;
 pub(crate) mod interlock;
 mod ledger;
+pub(crate) mod methods;
 mod model;
 mod planner;
 mod queue;
@@ -17,6 +23,7 @@ pub(crate) mod tests;
 mod validation;
 
 use crate::{native_preview::Host, Core, Ipc, Result, Store};
+pub(crate) use dependencies::verify_publications;
 pub(crate) use dispatch::{hash, Admission, Send, CHANGED, HEADER, UNAVAILABLE, UNCONFIRMED};
 pub(crate) use ledger::{attach_codex, session_clear};
 use model::{Action, Command, Flow, Status};
@@ -52,12 +59,16 @@ fn execute(
     let value = match command {
         List {} => ledger::list(&tx, project)?,
         Queue {} => queue::read(&tx, project, now)?,
+        Methods { action } => methods::execute(store, host, project, action, now)?,
+        ProjectBudget {} => serde_json::to_value(budget::read(&tx, project)?)?,
+        SetBudget { stamp, change } => budget::change(&tx, project, &stamp, change, now)?,
         ReadNote { item } => {
-            let rendered = crate::project_context::node_inputs::render(
+            let (rendered, links) = crate::project_context::node_inputs::inputs(
                 store,
                 project,
                 std::slice::from_ref(&item),
             )?;
+            verify_publications(store, host, project, links)?;
             let row = rendered.first().ok_or(ledger::STALE)?;
             let field = |name: &str| row[name].as_str().ok_or(ledger::STALE);
             let text = format!(
@@ -70,19 +81,56 @@ fn execute(
             serde_json::json!({"projectId":project, "item":item, "text":text})
         }
         ProjectNotes { query, offset } => {
-            crate::project_context::node_inputs::search(store, project, query, offset)?
+            crate::project_context::node_inputs::search(store, host, project, query, offset)?
         }
         Relay { request } => relay::execute(&tx, project, now, request)?,
         Propose { goal } => planner::propose(goal)?,
+        ProposeReview { goal } => planner::review(goal)?,
+        CaptureTemplate { flow } => constellation::capture(store, host, project, flow, now)?,
+        ProposeTemplate { template, goal } => template.propose(project, goal)?,
+        FollowUp { flow, node_id, source_id, mode, question, excerpt } => {
+            interlock::open(&tx)?;
+            let mut f = Flow::current(&tx, project, flow, now)?;
+            f.expire(now);
+            if f.changes.is_empty() {
+                let gate = f.index(&node_id)?;
+                f.verify_inputs(store, gate, dependencies::Sources::Inspect(host))?;
+                f.follow_up(&tx, gate, &source_id, mode, question, excerpt)?;
+                f.advance(&tx)?;
+            }
+            f.save(&tx, now)?;
+            f.view(&tx)?
+        }
+        Publish { flow, node_id, excerpt } => {
+            interlock::open(&tx)?;
+            let mut f = Flow::current(&tx, project, flow, now)?;
+            let i = f.index(&node_id)?;
+            f.publish(store, host.ok_or(UNAVAILABLE)?, i, &excerpt)?;
+            f.save(&tx, now)?;
+            f.view(&tx)?
+        }
+        Handoff { flow, node_id, source_id, excerpt, evidence } => {
+            interlock::open(&tx)?;
+            let mut f = Flow::current(&tx, project, flow, now)?;
+            f.expire(now);
+            if f.changes.is_empty() {
+                let i = f.index(&node_id)?;
+                f.verify_inputs(store, i, dependencies::Sources::Inspect(host))?;
+                f.handoff(i, &source_id, excerpt, evidence)?;
+                f.advance(&tx)?;
+            }
+            f.save(&tx, now)?;
+            f.view(&tx)?
+        }
         Read { id } => {
             let mut f = Flow::load(&tx, project, id)?;
             f.expire(now);
             f.save(&tx, now)?;
             f.view(&tx)?
         }
-        Save { prior, definition } => {
+        Save { prior, definition, requirements } => {
             let mut draft = Flow::draft(project, definition)?;
-            draft.check_notes(store)?;
+            draft.check_notes(store, host)?;
             if let Some(key) = prior {
                 let old = Flow::current(&tx, project, key, now)?;
                 if old.state != Status::Draft {
@@ -92,6 +140,7 @@ fn execute(
                 draft.revision = old.revision;
             }
             draft.save(&tx, now)?;
+            energy::replace(&tx, &draft, requirements)?;
             draft.view(&tx)?
         }
         Control {
@@ -118,7 +167,7 @@ fn execute(
                     routing::independent(&f.data.definition, &routing::history(&tx, f.id)?)?;
                 }
                 if matches!(action, model::Control::Start) {
-                    f.check_notes(store)?;
+                    f.check_notes(store, host)?;
                 }
                 f.control(action, now)?;
                 f.advance(&tx)?;

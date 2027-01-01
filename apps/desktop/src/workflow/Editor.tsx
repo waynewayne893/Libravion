@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { roleNames, type Role, type Definition, type Flow, type NodeKind, type NodeSpec, type Proposal, type Ref } from './contract'
 import * as host from './host'
+import { TaskEnergy } from './EnergyPanel'
+import type { EnergyFrame } from './energy'
 import { ProjectNotes } from './ProjectNotes'
 import { estimate } from './estimate'
 import { incompatible, sharedAgentInput, issue, kinds, layers, limits, lines, linkHint, newNode, policyFields } from './model'
@@ -9,13 +11,15 @@ import { AgentSelect, InputScope, NodePicker, TextField } from './Parts'
 export type Draft = Proposal & { prior: Ref | null }
 
 type EditorProps = {
+  energy?: EnergyFrame | undefined
   projectId: number
   draft: Draft
   onSaved: (flow: Flow) => void
   onCancel: () => void
 }
 
-function NodeEditor({ projectId, nodes, node, update, remove, pair }: {
+function NodeEditor({ projectId, nodes, node, update, remove, pair, energy }: {
+  energy?: EnergyFrame | undefined
   projectId: number
   pair: () => void
   nodes: NodeSpec[]
@@ -27,7 +31,7 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair }: {
   const excluded = incompatible(nodes, node)
   const requires = nodes.filter(item => item.dependsOn.includes(node.id))
   function kindChanged(kind: NodeKind) {
-    update({ kind, projectNotes: undefined, agent: null, role: undefined, fallback: undefined, blindPeer: undefined })
+    update({ kind, energy: undefined, projectNotes: undefined, agent: null, role: undefined, fallback: undefined, blindPeer: undefined })
   }
 
   return <section className="lr-detail wf-stack" aria-label="编辑节点">
@@ -67,6 +71,7 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair }: {
       </>}
     </div>
     {node.kind === 'agent' && <>
+      <TaskEnergy node={node} excluded={excluded} energy={energy} update={update} />
       <small>失败后可人工切换到备用服务。改派不增加预算，也不会自动重发。</small>
       {node.blindPeer ? <p className="wf-note">与「{nodes.find(n => n.id === node.blindPeer)?.title}」使用相同资料。由不同服务在新会话独立完成，再一起交付。</p>
         : node.role === 'auditor' ? <p className="wf-note">普通复核将看到上游结果。请使用不同服务的新会话，复核意见仍需人工验收。</p>
@@ -119,7 +124,7 @@ function independentList({ prior, definition, parallelItems }: Draft): Definitio
   return { ...definition, nodes, policy: { ...definition.policy, parallel: 2 } }
 }
 
-export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
+export function Editor({ projectId, energy, draft, onSaved, onCancel }: EditorProps) {
   const [independent] = useState(() => independentList(draft))
   const [def, setDef] = useState(draft.definition)
   const [selected, setSelected] = useState(def.nodes[0]!.id)
@@ -147,7 +152,7 @@ export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
 
   function pair() {
     const sibling: NodeSpec = { ...active, id: newNode(nodes).id, title: '独立复算', agent: null,
-      role: 'auditor', fallback: undefined, blindPeer: active.id }
+      role: 'auditor', fallback: undefined, energy: undefined, blindPeer: active.id }
     const next = nodes.map(n => n.dependsOn.includes(selected)
       ? { ...n, dependsOn: [...n.dependsOn, sibling.id] } : n)
     next.push(sibling)
@@ -251,7 +256,7 @@ export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
       </div>
       <div className="wf-columns">
         <NodePicker nodes={nodes} selected={selected} choose={setSelected} />
-        <NodeEditor key={projectId + '/' + selected} projectId={projectId} node={active} nodes={nodes} remove={remove} pair={pair}
+        <NodeEditor energy={energy?.projectId === projectId ? energy : undefined} key={projectId + '/' + selected} projectId={projectId} node={active} nodes={nodes} remove={remove} pair={pair}
           update={changes => patch({ nodes: nodes.map(node => node === active ? { ...node, ...changes } : node) })} />
       </div>
     </fieldset>

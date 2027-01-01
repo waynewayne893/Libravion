@@ -180,13 +180,13 @@ impl Host {
         })
     }
 
-    pub(crate) fn mac_personal_update_blocked(&self) -> bool {
-        self.inner.try_lock().map_or(true, |inner| {
-            inner
-                .connections
-                .values()
-                .any(|c| matches!(c.job, OwnedProcess::MacObserved { .. }))
-        })
+    pub(super) fn holds_mac_process(inner: &Inner) -> bool {
+        inner.connections.values().any(|c| matches!(c.job, OwnedProcess::MacObserved { .. }))
+    }
+
+    #[cfg(test)]
+    fn mac_personal_update_blocked(&self) -> bool {
+        self.inner.try_lock().map_or(true, |inner| Self::holds_mac_process(&inner))
     }
 
     fn unowned_record(&self, agent: PreviewAgent) -> Option<PathBuf> {
@@ -304,6 +304,10 @@ impl Host {
         view["authorized"] = json!(authorized);
         if let Some(grant) = opt.filter(|_| authorized) {
             view["profile"] = json!(grant.mode);
+            // Only disclose the public release label, never a path or digest.
+            if let Some(version) = mac_personal_acp::pinned_release(agent, &grant.pinned_fingerprint) {
+                view["approvedVersion"] = json!(version);
+            }
         }
         if let Some(reason) = failure {
             view["failure"] = json!(reason);
@@ -815,6 +819,7 @@ mod tests {
             assert_eq!(live["connected"], true);
         }
         assert!(host.mac_personal_update_blocked());
+        assert!(host.update_tasks().iter().any(|task| task.contains("断开本机 Agent")));
         assert!(
             host.active_tasks().is_empty(),
             "idle connection cannot block Git"

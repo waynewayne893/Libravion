@@ -666,9 +666,10 @@ pub(crate) async fn enable_mac_agent_runtime(
         let expected = host.while_mac_idle(agent, || Ok(opted_in_entry(&core.data_root, agent)))?;
         let (fingerprint, path_label) = verify_runtime(agent).map_err(|e| e.to_string())?;
         let mode = if personal_profile { "personal" } else { "isolated" };
+        let release = pinned_release(agent, &fingerprint).unwrap_or("未知版本");
         let disclosure = match agent {
             PreviewAgent::Antigravity => format!(
-                "将启用 Antigravity 本机 ACP 运行。\n路径：{path_label}\n摘要：{}\n模式：{}\n保护：发送前实时校验额度分组，0% 或受限分组硬拦截，禁止动用 AI credits；工具权限默认自动拒绝。",
+                "将启用 Antigravity {release} 本机 ACP 运行。\n路径：{path_label}\n摘要：{}\n模式：{}\n保护：发送前实时校验额度分组，0% 或受限分组硬拦截，禁止动用 AI credits；工具权限默认自动拒绝。",
                 &fingerprint[..16],
                 if personal_profile { "复用现有 Google 官方登录（禁用默认扩展与遥测）" } else { "完全隔离空目录" }
             ),
@@ -682,7 +683,7 @@ pub(crate) async fn enable_mac_agent_runtime(
                 if personal_profile { "使用个人 ~/.minimax（可能触发本地库迁移）" } else { "隔离 --profile libravion-iso（不动 ~/.minimax）" }
             ),
             PreviewAgent::CursorAgent => format!(
-                "将启用 Grok Build 旧版命令行协议核对。\n路径：{path_label}\n摘要：{}\n提示：须先在官方 CLI 执行 cursor-agent login；当前仅核对连接，不支持发送或恢复、关闭远端会话，工具权限默认拒绝。",
+                "将启用 Grok Build 旧版命令行协议核对（{release}）。\n路径：{path_label}\n摘要：{}\n提示：须先在官方 CLI 执行 cursor-agent login；当前仅核对连接，不支持发送或恢复、关闭远端会话，工具权限默认拒绝。",
                 &fingerprint[..16]
             ),
         };
@@ -1497,24 +1498,37 @@ mod tests {
 }
 
 #[cfg(test)]
+impl super::Host {
+    pub(crate) fn check_relay_subscription(&self, model: &str) -> Result<()> {
+        let inner = self.inner.lock().map_err(|_| "Unavailable ACP registry")?;
+        let connection = inner.connections.get(PreviewAgent::Antigravity.key())
+            .ok_or("Missing subscription connection")?;
+        check_agy_quota_value(&self.personal_quota(connection)?, model)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn relay_test_host(root: &Path) -> Result<super::Host> {
+    // The isolated session book must not manufacture a personal opt-in.
+    // Use the same saved consent and runtime pin as the installed client.
     let agent = PreviewAgent::Antigravity;
-    let (pinned_fingerprint, _) = verify_runtime(agent)?;
-    let mut ledger = OptInLedger {
-        schema: 1,
-        ..Default::default()
-    };
-    ledger.agents.insert(
-        agent.key().into(),
-        OptInEntry {
-            enabled: true,
-            mode: "personal".into(),
-            pinned_fingerprint,
-            authorized_at: now_secs(),
-        },
-    );
-    write_opt_in(root, &ledger)?;
-    Ok(super::Host::new(root.join("native-preview")).with_mac_opt_in_root(root.to_owned()))
+    let installed = mac_desktop::root().ok_or("Missing authorized profile")?;
+    let entry = opted_in_entry(installed, agent).ok_or("Antigravity is not enabled")?;
+    let (pinned, _) = verify_runtime(agent)?;
+    if entry.mode != "personal" {
+        return Err("Antigravity personal-mode consent is missing".into());
+    }
+    if entry.pinned_fingerprint != pinned {
+        return Err("Antigravity binary changed. Reverify in Agent & Accounts before any turn.".into());
+    }
+    if marker_exists(&installed.join("mac-personal-acp"), agent)
+        || marker_exists(&installed.join("workspace-v1/native-preview"), agent)
+        || super::mac_antigravity::exit_marker_exists(&installed.join("workspace-v1/native-preview"))
+    {
+        return Err("Antigravity has unresolved process ownership".into());
+    }
+    Ok(super::Host::new(root.join("native-preview")))
 }
 
 #[cfg(test)]

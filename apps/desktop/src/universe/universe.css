@@ -697,6 +697,27 @@
   filter: saturate(0.3);
 }
 
+/* A result that waits for a human wears the amber of a thing to accept
+   and the teal of a thing to check. */
+.uni-planet[data-status='submitted'] {
+  border-color: rgba(234, 179, 8, 0.45);
+  box-shadow:
+    0 0 0 1px rgba(234, 179, 8, 0.6),
+    0 0 0 4px rgba(45, 212, 191, 0.14),
+    0 18px 40px rgba(0, 0, 0, 0.46);
+}
+
+.uni-planet[data-status='submitted'] .uni-pod-rim {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(234, 179, 8, 0.92) 30%,
+    rgba(45, 212, 191, 0.92) 70%,
+    transparent
+  );
+  opacity: 1;
+}
+
 .uni-planet.is-unlinked .uni-pod-rim {
   opacity: 0.45;
 }
@@ -759,6 +780,13 @@
 .uni-planet.is-running .uni-pod-rim::after {
   opacity: 1;
   animation: uni-pod-thread 2.4s ease-in-out infinite;
+}
+
+/* A run the host only registered is not a run that executes: its light
+   does not travel and its dot does not breathe. */
+.uni-planet[data-phase='dispatched'] .uni-pod-rim::after {
+  animation: none;
+  opacity: 0;
 }
 
 /* The head of the pod: the mark of the agent, the name of the node and the
@@ -882,6 +910,30 @@
   color: var(--lr-text-muted);
 }
 
+/* A result that waits for a human is neither running nor done: it wears
+   the amber of a thing to accept. */
+.uni-pod-status[data-status='submitted'] {
+  color: #EAB308;
+  background: rgba(234, 179, 8, 0.12);
+  border-color: rgba(234, 179, 8, 0.4);
+}
+
+.uni-pod-status[data-status='stopping'] {
+  color: var(--lr-status-warning-fg);
+  background: var(--lr-status-warning-bg);
+  border-color: var(--lr-status-warning-border);
+}
+
+.uni-pod-status[data-status='pending'] {
+  color: var(--lr-text-secondary);
+}
+
+.uni-pod-status[data-status='blocked'] {
+  color: var(--lr-status-danger-fg);
+  background: var(--lr-status-danger-bg);
+  border-color: var(--lr-status-danger-border);
+}
+
 .uni-pod-status[data-status='unlinked'],
 .uni-pod-status[data-status='unknown'] {
   color: var(--lr-text-muted);
@@ -892,6 +944,11 @@
 .uni-pod-status[data-status='running'] .uni-pod-dot,
 .uni-pod-status[data-status='awaiting'] .uni-pod-dot {
   animation: uni-pulse 1.8s ease-in-out infinite;
+}
+
+/* A run the host only registered does not breathe yet. */
+.uni-pod-status[data-phase='dispatched'] .uni-pod-dot {
+  animation: none;
 }
 
 /* The one line that says what this pod is doing. */
@@ -1148,7 +1205,7 @@
   color: var(--lr-status-neutral-fg);
 }
 
-.uni-route.is-active {
+.uni-route.is-active.is-runtime {
   color: var(--lr-status-running-fg);
   filter: drop-shadow(0 0 6px currentColor);
 }
@@ -1166,22 +1223,40 @@
 }
 
 /* A relation that is alive carries a light that travels along it. */
-.uni-route.is-active.is-dependency,
-.uni-route.is-active.is-delegation,
-.uni-route.is-active.is-handoff,
-.uni-route.is-active.is-delivery {
+.uni-route.is-active.is-runtime.is-dependency,
+.uni-route.is-active.is-runtime.is-delegation,
+.uni-route.is-active.is-runtime.is-handoff,
+.uni-route.is-active.is-runtime.is-delivery {
   stroke-dasharray: 12 8;
   animation: uni-flow-20 1.25s linear infinite;
 }
 
-.uni-route.is-active.is-parallel,
-.uni-route.is-active.is-branch {
+.uni-route.is-active.is-runtime.is-parallel,
+.uni-route.is-active.is-runtime.is-branch {
   stroke-dasharray: 3 6;
   animation: uni-flow-9 1.25s linear infinite;
 }
 
 .uni-route.is-selected {
   stroke-width: 2.8;
+}
+
+/* A line that only shows where an instance stands never carries the run:
+   it stays a quiet dashed line, and it never shows the light of an active
+   route. */
+.uni-route.is-layout {
+  color: var(--lr-border-strong);
+  stroke-dasharray: 2 6;
+  stroke-width: 1.4;
+  opacity: 0.5;
+  /* A layout line never carries the run: no light travels along it, even
+     when the instance it points at happens to be running. */
+  animation: none;
+  filter: none;
+}
+
+.uni-route.is-layout.is-selected {
+  stroke-width: 1.8;
 }
 
 /* The label of a relation is a small frosted capsule. */
@@ -1639,6 +1714,18 @@
   border: 1px solid var(--lr-border-subtle);
 }
 
+.uni-collaboration {
+  display: grid;
+  gap: var(--lr-space-2);
+  min-width: 0;
+}
+.uni-collaboration .uni-tpl-card { min-width: 0; overflow-wrap: anywhere; }
+.uni-collaboration details.uni-tpl-card { display: block; }
+.uni-collaboration summary { cursor: pointer; font-weight: var(--lr-weight-medium); }
+.uni-collaboration ol { padding-inline-start: 1.6em; margin-block: var(--lr-space-2); }
+.uni-collaboration li { padding-block: var(--lr-space-1); }
+.uni-collaboration small { color: var(--lr-text-muted); }
+
 .uni-tpl-actions {
   display: flex;
   gap: var(--lr-space-1);
@@ -1743,6 +1830,20 @@
   display: flex;
   flex-direction: column;
   gap: var(--lr-space-3);
+}
+
+/* The header of the command center holds blocks that stack: the name of the
+   space, the budget, the evidence of the compute and the note. The app bar
+   turns every header of the app into a row with its own band, and that row
+   pushed the evidence of the compute out of the narrow panel, so the header
+   brings its own shape here. */
+.uni-cc-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--lr-space-2);
+  padding-right: 0;
+  background: none;
+  border-bottom: 1px solid var(--lr-border-subtle);
 }
 
 .uni-cc-head p {
@@ -1917,39 +2018,39 @@
 /* Reduced motion: the light of the rim keeps its place and the relation
    keeps its dash, but neither travels any more. The state stays readable. */
 @media (prefers-reduced-motion: reduce) {
-  .uni-planet.is-running .uni-pod-rim::after {
+  .uni-planet.is-running:not([data-phase='dispatched']) .uni-pod-rim::after {
     animation: none;
     left: 32%;
     opacity: 0.8;
   }
-  .uni-pod-status[data-status='running'] .uni-pod-dot,
+  .uni-pod-status[data-status='running']:not([data-phase='dispatched']) .uni-pod-dot,
   .uni-pod-status[data-status='awaiting'] .uni-pod-dot {
     animation: none;
   }
-  .uni-route.is-active.is-dependency,
-  .uni-route.is-active.is-delegation,
-  .uni-route.is-active.is-handoff,
-  .uni-route.is-active.is-delivery,
-  .uni-route.is-active.is-parallel,
-  .uni-route.is-active.is-branch {
+  .uni-route.is-active.is-runtime.is-dependency,
+  .uni-route.is-active.is-runtime.is-delegation,
+  .uni-route.is-active.is-runtime.is-handoff,
+  .uni-route.is-active.is-runtime.is-delivery,
+  .uni-route.is-active.is-runtime.is-parallel,
+  .uni-route.is-active.is-runtime.is-branch {
     animation: none;
   }
 }
 
-.uni-canvas.is-reduced-motion .uni-planet.is-running .uni-pod-rim::after {
+.uni-canvas.is-reduced-motion .uni-planet.is-running:not([data-phase='dispatched']) .uni-pod-rim::after {
   animation: none;
   left: 32%;
   opacity: 0.8;
 }
 
-.uni-canvas.is-reduced-motion .uni-pod-status[data-status='running'] .uni-pod-dot,
+.uni-canvas.is-reduced-motion .uni-pod-status[data-status='running']:not([data-phase='dispatched']) .uni-pod-dot,
 .uni-canvas.is-reduced-motion .uni-pod-status[data-status='awaiting'] .uni-pod-dot,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-dependency,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-delegation,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-handoff,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-delivery,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-parallel,
-.uni-canvas.is-reduced-motion .uni-route.is-active.is-branch {
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-dependency,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-delegation,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-handoff,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-delivery,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-parallel,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-branch {
   animation: none;
 }
 
@@ -2019,6 +2120,519 @@
 
 :root[data-theme='light'] .uni-demo-chip {
   background: color-mix(in srgb, var(--lr-color-brass-soft) 88%, transparent);
+}
+
+/* The trace of a run: the attempt, the request, the runtime and the
+   session. Every field the host did not report says so. */
+.uni-trace-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lr-space-1) var(--lr-space-2);
+}
+
+.uni-trace-field {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+}
+
+.uni-trace-key {
+  color: var(--lr-text-muted);
+}
+
+.uni-trace-value {
+  color: var(--lr-text-primary);
+  font-family: var(--lr-font-mono);
+}
+
+/* The events of a run, with the moment they happened and the receipts they
+   carry. */
+.uni-event-list li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.uni-event-time {
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-event-evidence {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* A small chip of a receipt, an excerpt or a reference. */
+.uni-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The workspace of an acceptance: the excerpt, the evidence and the
+   structured actions stand together. */
+.uni-review-excerpt {
+  padding: var(--lr-space-2);
+  margin-bottom: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-canvas);
+}
+
+.uni-review-excerpt p {
+  margin: 0;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.uni-review-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: var(--lr-space-2);
+}
+
+/* The reason an action carries travels with the request. */
+.uni-confirm-reason {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+}
+
+.uni-confirm-reason input {
+  font: inherit;
+  font-size: var(--lr-type-11);
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 2px 6px;
+  width: 100%;
+  min-width: 150px;
+}
+
+/* The evidence of the compute an instance runs on. */
+.uni-energy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-2);
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+}
+
+.uni-energy-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-font-size-caption);
+  font-weight: 600;
+  color: var(--lr-text-secondary);
+  /* The app bar styles every header of the app: it brings its own band,
+     its own hairline and its own right padding. The card brings its own
+     surface, so the head stays part of the card. */
+  padding-right: 0;
+  background: none;
+  border-bottom: 0;
+}
+
+.uni-energy-head small {
+  font-size: var(--lr-type-10);
+  font-weight: 400;
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.uni-energy-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+}
+
+.uni-energy-key {
+  flex: none;
+  width: 68px;
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-value {
+  min-width: 0;
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* The products of the project and the quota windows they reported. */
+.uni-energy-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.uni-energy-slot {
+  padding: 4px 6px;
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-canvas);
+}
+
+.uni-energy-slot-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+}
+
+.uni-energy-slot-head strong {
+  color: var(--lr-text-primary);
+  font-weight: 600;
+}
+
+.uni-energy-slot-head span {
+  color: var(--lr-text-muted);
+  text-align: right;
+}
+
+.uni-energy-windows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+/* A budget that moved: the old preview ended and has to be made again. */
+.uni-energy-hint {
+  margin: 2px 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-status-warning-fg);
+}
+
+/* The candidates the host ranked: the primary one first, the backups
+   after it. The order is the host's — the view never re-ranks it. */
+.uni-energy-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-canvas);
+}
+
+.uni-energy-candidates-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-candidates-head small {
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-candidate {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+}
+
+.uni-energy-candidate strong {
+  flex: none;
+  color: var(--lr-text-primary);
+  font-weight: 600;
+}
+
+.uni-energy-candidate span {
+  min-width: 0;
+  color: var(--lr-text-muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.uni-energy-candidates-empty {
+  margin: 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
+/* The suggestion to hand the work over. It is a note, never an action. */
+.uni-energy-suggest {
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-color-brass-soft-border);
+  background: var(--lr-color-brass-soft);
+}
+
+.uni-energy-suggest-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-suggest-head strong {
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+}
+
+.uni-energy-suggest-reason {
+  margin: 4px 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-secondary);
+}
+
+.uni-energy-suggest-note {
+  margin: 4px 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
+/* The structure of a constellation, written on its card. */
+.uni-tpl-structure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.uni-tpl-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+}
+
+.uni-tpl-tag.is-gate {
+  color: var(--lr-status-warning-fg);
+  border-color: var(--lr-status-warning-border);
+  background: var(--lr-status-warning-bg);
+}
+
+.uni-tpl-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* What every instance of a constellation needs. */
+.uni-tpl-planets {
+  list-style: none;
+  margin: 0 0 var(--lr-space-2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.uni-tpl-planets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+}
+
+.uni-tpl-planet-name {
+  color: var(--lr-text-primary);
+  font-weight: 600;
+}
+
+.uni-tpl-planet-role {
+  color: var(--lr-text-muted);
+}
+
+.uni-tpl-planet-goal {
+  flex: 1 1 100%;
+  color: var(--lr-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The check of a shape before it is imported. */
+.uni-tpl-verify {
+  list-style: none;
+  margin: 0 0 var(--lr-space-2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.uni-tpl-verify li {
+  position: relative;
+  padding-left: 12px;
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-muted);
+}
+
+.uni-tpl-verify li::before {
+  content: '·';
+  position: absolute;
+  left: 2px;
+  color: var(--lr-text-disabled);
+}
+
+.uni-tpl-verify.is-error li {
+  color: var(--lr-status-danger-fg);
+}
+
+.uni-tpl-verify.is-error li::before {
+  content: '!';
+  color: var(--lr-status-danger-fg);
+}
+
+.uni-tpl-verify-ok {
+  margin: 0 0 var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-status-success-fg);
+}
+
+/* The boundary of a shape: it is a structure, never a permission. */
+.uni-tpl-boundary {
+  margin: 0 0 var(--lr-space-2);
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-muted);
+}
+
+/* A fork or a branch: the shape of the plan, never a run. */
+.uni-route.is-structural {
+  stroke-dasharray: 8 4 2 4;
+  stroke-width: 1.6;
+  opacity: 0.62;
+}
+
+.uni-fork .uni-detail-muted {
+  margin-bottom: 2px;
+}
+
+/* The budget of the rounds of a project. */
+.uni-cc-budget {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--lr-space-2);
+}
+
+.uni-cc-budget-line {
+  align-self: flex-start;
+  padding: 1px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  white-space: nowrap;
+}
+
+/* The excerpt of an accepted result and the chips that trace it. */
+.uni-excerpt .uni-review-excerpt {
+  border-color: var(--lr-color-brand-blue-soft-border);
+}
+
+.uni-chip.is-locked {
+  color: var(--lr-status-warning-fg);
+  border-color: var(--lr-status-warning-border);
+  background: var(--lr-status-warning-bg);
+}
+
+/* The options of a human branch. */
+.uni-branch .uni-review-evidence {
+  margin-bottom: var(--lr-space-1);
+}
+
+/* The lock of an attempt nobody can read. */
+.uni-lock {
+  border-left: 2px solid var(--lr-status-warning-fg);
+  padding-left: var(--lr-space-2);
+}
+
+.uni-lock-line {
+  margin: 0 0 4px;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+  font-family: var(--lr-font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* The shared excerpts of the project and their boundary. */
+.uni-context-excerpts {
+  padding-bottom: var(--lr-space-2);
+  border-bottom: 1px solid var(--lr-border-subtle);
+}
+
+.uni-excerpt-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  margin-bottom: var(--lr-space-1);
+}
+
+.uni-excerpt-entry .uni-context-entry {
+  flex: 1 1 100%;
+  margin: 0 0 2px;
+}
+
+.uni-context-boundary {
+  margin: var(--lr-space-1) 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
 }
 
 /* Keep a usable canvas inside the desktop rail, activity drawer and split panes. */

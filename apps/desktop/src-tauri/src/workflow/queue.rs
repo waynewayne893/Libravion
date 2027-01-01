@@ -35,6 +35,12 @@ pub(super) fn read(db: &Connection, project: i64, now: i64) -> Result<Value> {
             continue;
         }
         let expires = f.data.expires_at.ok_or(super::ledger::STALE)?;
+        // The queue only needs the phase. Never expose session details here.
+        let observations = if f.data.nodes.iter().any(|n| n.state == State::Running) {
+            f.executions(db).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         for (i, (n, d)) in f
             .data
             .nodes
@@ -51,11 +57,17 @@ pub(super) fn read(db: &Connection, project: i64, now: i64) -> Result<Value> {
                     waiting += 1
                 }
             }
-            rows.push(((bucket(n.state),Reverse(d.priority),expires,id,i),json!({
+            let mut item = json!({
                 "flowId":id,"revision":f.revision,"flow":f.data.definition.name,"flowState":f.state,
                 "nodeId":n.id,"title":d.title,"state":n.state,"attempt":n.attempt,"kind":d.kind,
                 "priority":d.priority,"agent":d.agent,"remaining":waiting,"expiresAt":expires
-            })));
+            });
+            if n.state == State::Running {
+                if let Some(row) = observations.iter().find(|row| row.index == i) {
+                    item["executionPhase"] = json!(row.phase);
+                }
+            }
+            rows.push(((bucket(n.state), Reverse(d.priority), expires, id, i), item));
         }
     }
     rows.sort_by_key(|(key, _)| *key);

@@ -6,17 +6,34 @@ export const roleNames = { planner: '规划者', coordinator: '协调者', execu
 export type Role = keyof typeof roleNames
 export type Route = {
   agent: Agent; protocol: string; replies: number; failures: number; active: number; unknown: number
-  preferred: boolean; meanMs: number | null; blocked: string | null
+  reviewed?: number; accepted?: number; preferred: boolean; meanMs: number | null; blocked: string | null
 }
 export type NodeKind = 'human' | 'approval' | 'agent' | 'checkpoint'
 export type NodeState = 'pending' | 'running' | 'submitted' | 'waiting' | 'done' | 'failed' | 'blocked' | 'unknown' | 'stopped'
 export type RunState = 'draft' | 'active' | 'paused' | 'stopping' | 'stopped' | 'done' | 'failed' | 'unknown'
 export type NotePick = { id: string; version: number; stamp: string; mode: 'full' | 'extract' }
 export type NoteOption = Omit<NotePick, 'mode'> & {
-  category: string; source: string; updatedAt: number; body: string; extract: string
+  category: string; source: string; updatedAt?: number; body: string; extract: string
 }
 export type NotePage = { projectId: number; offset: number; items: NoteOption[]; more: boolean }
+export const methodTopics = ['evidence','scope','handoff','audit','blind','parallel','approval'] as const
+export type Topic = typeof methodTopics[number]
+export type MethodPreview = {projectId:number; flow:Ref; stamp:string; items:Array<{id:Topic; text:string}>}
+export type OwnedMethod = {id:string; flow:Ref; body:string; stamp:string; active:boolean}
+export type MethodPage = {projectId:number; offset:number; more:boolean; items:OwnedMethod[]}
+type MethodAction =
+  | { kind:'prepare'; flow:Ref }
+  | { kind:'share'; flow:Ref; stamp:string; selected:Topic[] }
+  | { kind:'owned'; offset:number }
+  | { kind:'withdraw'; id:string; stamp:string }
+  | { kind:'browse'; offset:number; query:string }
+export type Requirement = {
+  complexity: 'routine' | 'standard' | 'complex'
+  preference: 'balanced' | 'planning' | 'economy'
+  candidate?: { agent: Agent; model: string }
+}
 export type NodeSpec = {
+  energy?: Requirement | undefined
   id: string // local [A-Za-z][A-Za-z0-9_-]{0,39}
   title: string
   kind: NodeKind
@@ -42,7 +59,17 @@ export type Policy = {
 }
 export type Definition = { name: string; goal: string; nodes: NodeSpec[]; policy: Policy }
 export type Action = 'complete' | 'accept' | 'approve' | 'revoke' | 'reject' | 'retry' | 'rework' | 'assign' | 'correct' | 'dispatch' | 'reconcile' | 'stop'
+export type Execution = Destination & {
+  instanceId: string
+  protocol: 'app-server' | 'acp'
+  phase: 'dispatched' | 'running' | 'submitted' | 'accepted' | 'failed' | 'unknown' | 'stopped'
+  registeredAt: number
+  settledAt: number | null
+}
 export type NodeRun = {
+  followUp?: { sourceId: string; auditors: Agent[] }
+  publicationCount?: number
+  execution?: Execution
   id: string
   state: NodeState
   detail: string
@@ -65,7 +92,18 @@ export type Summary = {
   unavailable?: true
   id: number; projectId: number; revision: number; name: string; state: RunState; updatedAt: number
 }
+export type ProjectLimits = { maxAgentTurns: number; parallel: number }
+export type BudgetChange = ({ kind: 'limit' } & ProjectLimits) | { kind: 'remove' }
+export type ProjectBudget = {
+  projectId: number; revision: number; updatedAt: number | null; stamp: string
+  limits: ProjectLimits | null; usedAgentTurns: number; outstanding: number; unknown: number; blocked: string | null
+}
 export type Flow = Summary & {
+  projectBudget?: ProjectBudget
+  budgetUnavailable?: true
+  requirementsUnavailable?: true
+  executionUnavailable?: true
+  publicationsUnavailable?: true
   definition: Definition
   nodes: NodeRun[]
   events: WorkflowEvent[]
@@ -78,24 +116,33 @@ export type Ref = { id: number; revision: number }
 export type Proposal = { definition: Definition; reasons: string[]; parallelItems?: string[] }
 export type Destination = { runtimeId: string; model: string; effort: string | null; catalogEpoch: number | null }
 export type WorkflowBinding = { projectId: number; flow: Ref; nodeId: string; digest: string; reviewedInputs?: string }
-export type SessionChoice = { id: string; agent: Agent; title: string; available: boolean; reason: string; target?: Destination }
-export type DispatchPreview = { reviewInputs?: boolean; sharedAgentInput?: boolean; prompt: string; digest: string; agent: Agent; sessionId: string; target?: Destination }
+export type SessionChoice = { id: string; agent: Agent; title: string; available: boolean; empty?: boolean; reason: string; target?: Destination }
+export type DispatchPreview = { projectBudget?: ProjectBudget; reviewInputs?: boolean; sharedAgentInput?: boolean; prompt: string; digest: string; agent: Agent; sessionId: string; target?: Destination }
 export type Command =
   | { op: 'list' }
+  | { op: 'methods'; action: MethodAction }
+  | { op: 'projectBudget' }
+  | { op: 'setBudget'; stamp: string; change: BudgetChange }
   | { op: 'readNote'; item: NotePick }
   | { op: 'projectNotes'; query: string; offset: number }
   | { op: 'read'; id: number }
-  | { op: 'propose'; goal: string }
-  | { op: 'save'; prior: Ref | null; definition: Definition }
+  | { op: 'propose' | 'proposeReview'; goal: string }
+  | { op: 'captureTemplate'; flow: Ref }
+  | { op: 'proposeTemplate'; template: import('./collaboration').CollaborationTemplate; goal: string }
+  | { op: 'followUp'; flow: Ref; nodeId: string; sourceId: string; mode: 'human' | 'auditor'; question: string; excerpt: string }
+  | { op: 'publish'; flow: Ref; nodeId: string; excerpt: string }
+  | { op: 'handoff'; flow: Ref; nodeId: string; sourceId: string; excerpt: string; evidence: string[] }
+  | { op: 'save'; prior: Ref | null; definition: Definition; requirements?: Array<Requirement & { nodeId: string }> }
   | { op: 'control'; flow: Ref; action: 'start' | 'pause' | 'resume' | 'stop' | 'delete' }
   | { op: 'node'; flow: Ref; nodeId: string; action: Exclude<Action,'dispatch'>; text: string; evidence: string[]; agent: Agent | null }
   | { op: 'isolate'; flow: Ref; nodeId: string; requestId: string; reason: string; evidence: string[] }
   | { op: 'delegate'; flow: Ref; parent: string; before: string; digest: string }
-  | { op: 'preview'; flow: Ref; nodeId: string; sessionId: string; target?: Destination }
+  | { op: 'preview'; flow: Ref; nodeId: string; sessionId: string; target: Destination }
 export type SendSelection = {
   flow: Ref; nodeId: string; preview: DispatchPreview; reviewedInputs?: string
 }
 export type WorkflowPanelProps = {
+  energy?: import('./energy').EnergyFrame | undefined
   projectId: number
   sessions: readonly SessionChoice[]
   onOpenSession: (agent: Agent, sessionId: string) => void

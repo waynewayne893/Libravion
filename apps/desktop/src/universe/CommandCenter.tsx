@@ -5,9 +5,20 @@
 // through a callback and never approves, dispatches or stops anything.
 
 import { useState } from 'react'
-import { planetStatusLabels, routeStatusLabels } from './model.ts'
+import { routeStatusLabels } from './model.ts'
+import { EnergyCard } from './EnergyCard.tsx'
+import {
+  budgetPreviewHint,
+  budgetSummary,
+  budgetWarning,
+  hasEnergyEvidence,
+  podStatusLabel,
+  readEnergyEvidence,
+  type BudgetInfo,
+  type PodStatus,
+} from './podView.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
-import type { Agent } from '../workflow/contract.ts'
+import { agents as products, type Agent } from '../workflow/contract.ts'
 import {
   buildCommandCenterItems,
   commandCenterGroupLabels,
@@ -31,7 +42,7 @@ export type CommandCenterProps = {
   onFocus?: ((planetId: string) => void) | undefined
   // The host decides whether a goal becomes a task. The command center only
   // states the goal and hands it over.
-  onProposeGoal?: ((agent: Agent, goal: string) => void) | undefined
+  onProposeGoal?: ((agent: Agent, goal: string, review?: boolean) => void) | undefined
 }
 
 function Item({
@@ -51,7 +62,14 @@ function Item({
     <li className="uni-cc-item" data-status={item.status}>
       <div className="uni-cc-item-head">
         <strong>{item.name}</strong>
-        <span className="uni-cc-state">{planetStatusLabels[item.status]}</span>
+        <span className="uni-cc-state">
+          {podStatusLabel({
+            status: item.status as PodStatus,
+            phase: node?.execution?.phase,
+            executionObserved: !!node?.execution,
+            nodeState: node?.state,
+          })}
+        </span>
       </div>
       <small>
         {item.agentLabel}
@@ -110,11 +128,30 @@ export function CommandCenter({
   for (const planet of space.planets) {
     if (!agents.includes(planet.agent)) agents.push(planet.agent)
   }
+  if (onProposeGoal && !agents.length) agents.push(...products)
+  const [review, setReview] = useState(false)
   const [mainAgent, setMainAgent] = useState<Agent>(agents[0] ?? 'codex')
   const [goal, setGoal] = useState('')
   // The goal was handed over. The panel says so for a moment, without a
   // banner under the bar.
   const [sent, setSent] = useState(false)
+  // The energy evidence of the space, when the host reported any of it.
+  const energyEntry = Object.entries(nodes).find(([, node]) =>
+    hasEnergyEvidence(readEnergyEvidence(node)),
+  )
+  const energy = energyEntry ? readEnergyEvidence(energyEntry[1]) : null
+  const energyAgent = energyEntry
+    ? space.planets.find((planet) => planet.id === energyEntry[0])?.agent ?? null
+    : null
+  // The budget of the project, when the host reported one.
+  const budgetEntry = Object.entries(nodes).find(([, node]) =>
+    Boolean((node as { budget?: BudgetInfo | null }).budget),
+  )
+  const budget = budgetEntry
+    ? ((budgetEntry[1] as { budget?: BudgetInfo | null }).budget ?? null)
+    : null
+  const budgetLine = budgetSummary(budget)
+  const budgetNote = budgetWarning(budget)
   const groups = groupCommandCenterItems(items)
   const sections = [
     { key: 'attention' as const, list: groups.attention },
@@ -131,6 +168,29 @@ export function CommandCenter({
           {space.name} · {items.length} 个实例
           {attention > 0 ? ' · ' + attention + ' 个需要你处理' : ''}
         </p>
+        {budgetLine && (
+          <div className="uni-cc-budget">
+            <span className="uni-cc-budget-line">{budgetLine}</span>
+            {budgetNote && <p className="uni-cc-note">{budgetNote}</p>}
+            {budgetPreviewHint(budget) && (
+              <p className="uni-energy-hint">{budgetPreviewHint(budget)}</p>
+            )}
+          </div>
+        )}
+        {energy && (
+          <EnergyCard
+            agent={energyAgent}
+            model={energy.model ?? null}
+            capability={energy.capability ?? null}
+            quota={energy.quota ?? null}
+            budget={energy.budget ?? null}
+            stats={energy.stats ?? null}
+            suggestion={energy.suggestion ?? null}
+            slots={energy.slots ?? null}
+            candidates={energy.candidates ?? null}
+            compact
+          />
+        )}
         {attention > 0 && (
           <p className="uni-cc-note">
             这里只指出需要你处理的地方。确认、批准与停止都由你和宿主决定。
@@ -191,6 +251,9 @@ export function CommandCenter({
             onChange={(event) => setGoal(event.target.value)}
           />
         </label>
+        {onProposeGoal && <label className="uni-cc-muted">
+          <input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} /> 双 Agent 交接与复核
+        </label>}
         <div className="uni-cc-actions">
           <button
             tabIndex={0}
@@ -202,18 +265,17 @@ export function CommandCenter({
             }
             onClick={() => {
               if (!goal.trim()) return
-              onProposeGoal?.(mainAgent, goal.trim())
-              setGoal('')
+              onProposeGoal?.(mainAgent, goal.trim(), review)
               setSent(true)
               window.setTimeout(() => setSent(false), 1800)
             }}
           >
-            提交给宿主
+            {onProposeGoal ? '审阅本地方案' : '提交给宿主'}
           </button>
         </div>
         {sent && (
           <span className="uni-confirm-done" role="status">
-            已转交给宿主
+            正在打开方案，未派发
           </span>
         )}
         {!onProposeGoal && (

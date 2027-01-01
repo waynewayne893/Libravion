@@ -55,8 +55,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--acp-exit", action="store_true",
                         help="Exercise recovery with local shell peers in the disposable test copy")
-    exit_cases = parser.parse_args().acp_exit
-    script = "macos-acp-exit-ui.js" if exit_cases else "macos-settings-ui.js"
+    parser.add_argument("--onboarding", action="store_true",
+                        help="Check the account and official installation guide without opening a browser")
+    args = parser.parse_args()
+    if args.acp_exit and args.onboarding:
+        parser.error("Choose one fixture at a time")
+    exit_cases = args.acp_exit
+    script = ("macos-acp-exit-ui.js" if exit_cases else
+              "macos-native-onboarding-ui.js" if args.onboarding else "macos-settings-ui.js")
     run_js = Path(__file__).with_name(script).read_text()
     with tempfile.TemporaryDirectory(prefix="mac-initial-", dir="/private/tmp") as temp:
         root = Path(temp).resolve()
@@ -218,7 +224,7 @@ if __name__ == "__main__":
             db = profile / "workspace-v1/workspace.sqlite3"
             with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as conn:
                 assert conn.execute("PRAGMA quick_check").fetchall() == [("ok",)]
-                expected = [] if exit_cases else [(f"中文工作台 {width}",)]
+                expected = [] if exit_cases or args.onboarding else [(f"中文工作台 {width}",)]
                 assert conn.execute("SELECT name FROM projects").fetchall() == expected
                 assert conn.execute("SELECT count(*) FROM turns").fetchone() == (0,)
                 assert conn.execute("SELECT count(*) FROM google_desktop_client").fetchone() == (0,)

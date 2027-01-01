@@ -463,6 +463,13 @@ async fn request_mac_chat(window: tauri::WebviewWindow) -> Ipc<bool> {
 /// Lock contention is treated as busy so a just-started turn cannot be missed
 /// in the window between admission and its native turn registration.
 fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
+    collect_host_tasks(app, native_preview::Host::active_tasks)
+}
+
+fn collect_host_tasks(
+    app: &tauri::AppHandle,
+    preview_tasks: fn(&native_preview::Host) -> Vec<String>,
+) -> Vec<String> {
     let mut tasks = Vec::new();
     let core = app.state::<Core>();
     match core.registry.try_lock() {
@@ -482,7 +489,7 @@ fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
     let dsh = app.state::<dsh_live::Host>();
     tasks.extend(dsh.active_tasks());
     let preview = app.state::<native_preview::Host>();
-    tasks.extend(preview.active_tasks());
+    tasks.extend(preview_tasks(&preview));
     #[cfg(target_os = "macos")]
     if let Some(mac_acp) = app.try_state::<native_preview::mac_personal_acp::MacPersonalAcpHost>() {
         if mac_acp.has_active_or_unconfirmed(&core.data_root.join("mac-personal-acp")) {
@@ -504,13 +511,10 @@ fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
 // A Human terminal blocks updates and changes to its own directory.
 // It must not disable other projects or ordinary account preferences.
 fn collect_update_tasks(app: &tauri::AppHandle) -> Vec<String> {
-    let tasks = collect_active_tasks(app);
+    let tasks = collect_host_tasks(app, native_preview::Host::update_tasks);
     #[cfg(target_os = "macos")]
     let tasks = {
         let mut tasks = tasks;
-        if app.state::<native_preview::Host>().mac_personal_update_blocked() {
-            tasks.push("请先断开本机 Agent 并核对进程退出。".into());
-        }
         if app.state::<local_resources::mcp_inspect::Host>().active()
             || local_resources::mcp_inspect::blocks_update(&app.state::<Core>().data_root)
         {
@@ -540,10 +544,11 @@ fn updater_status_value(app: &tauri::AppHandle) -> Ipc<Value> {
     } else if local_resources::mcp_inspect::blocks_update(&app.state::<Core>().data_root) {
         object.insert("mcpInspection".into(), json!("unsettled"));
     }
-    object.insert(
-        "activeTasks".into(),
-        serde_json::to_value(collect_update_tasks(app)).map_err(|_| "无法读取任务状态".to_owned())?,
-    );
+    let tasks = collect_update_tasks(app);
+    if tasks.iter().any(|s| s == native_preview::PREVIEW_CHECK_PENDING) {
+        object.insert("retryPreviewStatus".into(), json!(true));
+    }
+    object.insert("activeTasks".into(), json!(tasks));
     Ok(value)
 }
 
@@ -574,7 +579,7 @@ fn blocked_update(active: Vec<String>) -> Value {
     json!({
         "status": "blocked_by_active_tasks",
         "activeTasks": active,
-        "message": "检测到正在运行或尚未确认完成的后台 Agent 任务。请等待完成或手动停止后再更新；Libravion 不会静默中断它们。"
+        "message": "安装前状态已变化，更新已暂停。请核对当前状态后重试。"
     })
 }
 

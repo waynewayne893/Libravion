@@ -18,8 +18,14 @@
     await showRail()
     await until('discovery', () => one('.mac-connection-prompt')?.textContent.includes(
       veto ? '本次运行限制了 Codex' : '已核验 Codex'))
-    expect('entry', (!!button('连接 Codex') === !veto) && !one('textarea') && !one('#home-agent') &&
-      !!button('暂时跳过') && fitPage() && all('.entry-actions button').length === 3)
+    expect('entry-connect', !!button('连接 Codex') === !veto)
+    // Build 686 preserves an unassigned local draft until a provider is ready.
+    const draftOnly = () => all('textarea').length === 1 &&
+      !!one('textarea[aria-label="未选择 Agent 的草稿"]') && !one('#home-agent') &&
+      !one('textarea[aria-label="消息"]') && !button('发送')
+    expect('entry-compose', draftOnly())
+    expect('entry-actions', !!button('暂时跳过') && all('.entry-actions button').length === 3)
+    expect('entry-width', fitPage())
     const railButton = one('.alpha2-brand-button')
     expect('safeInset', railButton.getBoundingClientRect().left >= 78)
     await click('collapse', () => label('收起侧栏'))
@@ -160,7 +166,7 @@
     expect('drawerScroll', scrollers.length <= 1 && scrollers.every(el => el.classList.contains('alpha2-drawer-body')))
     await click('close', () => label('收起活动抽屉'))
     key(window, 'n', { metaKey: true })
-    await until('new', () => one('.workbench-entry') && !one('textarea'))
+    await until('new', () => one('.workbench-entry') && draftOnly())
     await click('createProject', () => one('.entry-actions button'))
     const field = await until('projectName', () => one('dialog[open] input'))
     edit(field, '中文工作台 ' + innerWidth)

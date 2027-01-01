@@ -1,0 +1,269 @@
+{
+  "generatedAt": "2027-01-01T02:15:04.063Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "space": {
+      "pods": 4,
+      "submitted": true,
+      "submittedCapsule": "成果待验收",
+      "submittedRim": "linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(234, 179, 8, 0.92) 30%, rgba(45, 212, 191, 0.92) 70%, rgba(0, 0, 0, 0))",
+      "runningCapsule": "已派发等待响应",
+      "unknownCapsule": "在途 · 未观测",
+      "runtimeRoutes": 1,
+      "layoutRoutes": 4,
+      "layoutAnimations": [
+        "none",
+        "none",
+        "none",
+        "none"
+      ],
+      "layoutFilters": [
+        "none",
+        "none",
+        "none",
+        "none"
+      ],
+      "layoutActive": 0,
+      "layoutMarkers": [
+        "url(#uni-arrow-handoff-planned)",
+        "url(#uni-arrow-delivery-planned)",
+        "url(#uni-arrow-parallel-planned)",
+        "url(#uni-arrow-branch-planned)"
+      ],
+      "dispatched": {
+        "thread": "none",
+        "threadOpacity": "0",
+        "dot": "none"
+      },
+      "layoutHint": "仅布局示意，非执行依赖"
+    },
+    "spill": {
+      "found": true,
+      "overflow": "hidden",
+      "busy": [],
+      "region": {
+        "x": 380,
+        "y": 241,
+        "width": 120,
+        "height": 8
+      }
+    },
+    "spillPixels": {
+      "stable": true
+    },
+    "review": {
+      "drawer": true,
+      "excerpt": "取证明细已整理：3 份来源、1 处口径冲突待裁决。",
+      "chips": [
+        "worktree:sample",
+        "https://example.invalid/issue/7",
+        "快线复核",
+        "慢线复核 · 已锁定"
+      ],
+      "trace": [
+        "尝试 #1",
+        "请求 req-7f2a",
+        "运行时 宿主未报告",
+        "会话 demo-session-1"
+      ],
+      "buttons": [
+        "接受结果",
+        "驳回",
+        "返工"
+      ]
+    },
+    "reason": {
+      "input": true,
+      "placeholder": "写下这次决定的原因",
+      "confirmDisabled": true
+    },
+    "energy": {
+      "card": true,
+      "candidates": [
+        "主选 · Codex gpt-6.3-astra · 有可用额度证据 · 符合手动标定的模型",
+        "备用 · Antigravity gemini-4-neon",
+        "备用 · Grok Build cursor-agent · 有可用额度证据"
+      ],
+      "rows": [
+        "Agent DeepSeek Harness",
+        "模型 deepseek-v4.1-flash",
+        "运行能力 V4.1 Flash",
+        "额度原文 周额度 62%",
+        "额度状态 紧张",
+        "额度来源 native/quota 观测",
+        "观测时间 01:20:00",
+        "重置时间 00:00:00",
+        "轮次预算 轮次 2/2 · 并发 1",
+        "历史耗时 1 分钟",
+        "验收统计 待验收 1 · 已验收 3"
+      ],
+      "suggest": "建议接棒 Codex · gpt-6.3-astra 匹配当前运行时和额度窗口；符合手动标定的模型 这只是一条建议：不会自动切换，也不会发起计费调用。",
+      "hint": "预算已变动：旧的预览作废，需要重新预览后再发送。",
+      "slots": [
+        "Codex 已连接 · 模型 1 个 · 可取消 1 · 恢复 线程 Codex 订阅 · 有可用额度证据 · 采样于 01:20:00 · 有效至 00:00:00 Codex 订阅 · 5 小时窗口 · 剩余 62% · 重置 00:00:00",
+        "Antigravity 已连接 · 模型 1 个 · 可取消 0 · 恢复 ACP Gemini Models · 额度未知 · 采样于 01:20:00 · 有效至 00:00:00 Gemini Models · 月度窗口 · 剩余未知 · 重置未知",
+        "DeepSeek Harness 未就绪 · 模型 未报告 · 可取消 未报告 · 恢复 未报告",
+        "Grok Build 已连接 · 模型 1 个 · 可取消 2 · 恢复 ACP",
+        "MiniMax Code 未就绪 · 模型 未报告 · 可取消 未报告 · 恢复 未报告"
+      ],
+      "windows": [
+        "Codex 订阅 · 有可用额度证据 · 采样于 01:20:00 · 有效至 00:00:00",
+        "Codex 订阅 · 5 小时窗口 · 剩余 62% · 重置 00:00:00",
+        "Gemini Models · 额度未知 · 采样于 01:20:00 · 有效至 00:00:00",
+        "Gemini Models · 月度窗口 · 剩余未知 · 重置未知"
+      ],
+      "reconcile": "待对账 宿主没有报告这个实例的结果。未知结果不会被自动重发：先核实，再决定。 核实对账"
+    },
+    "command": {
+      "panel": {
+        "cw": 319,
+        "sw": 319
+      },
+      "panelBox": {
+        "left": 921,
+        "right": 1241
+      },
+      "cardBox": {
+        "left": 938,
+        "right": 1225
+      },
+      "card": true,
+      "slots": 5,
+      "slotBoxes": [
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        }
+      ],
+      "rows": 8
+    },
+    "fallback": {
+      "card": true,
+      "rows": [
+        "Agent Grok Build",
+        "模型 cursor-agent 兼容入口",
+        "运行能力 Cursor 兼容入口",
+        "额度原文 未知",
+        "额度状态 未知",
+        "额度来源 宿主未报告",
+        "观测时间 宿主未报告",
+        "重置时间 宿主未报告",
+        "轮次预算",
+        "历史耗时 宿主未报告",
+        "验收统计 宿主未报告"
+      ],
+      "slots": 0,
+      "source": "额度来源 宿主未报告"
+    },
+    "constellation": {
+      "tags": [
+        "4 节点",
+        "3 连线",
+        "0 人工门禁",
+        "版本 v1"
+      ],
+      "roles": [
+        "规划者",
+        "执行者",
+        "复核者",
+        "整合者"
+      ],
+      "plans": [
+        "架构规划 规划者 产出接口与数据结构方案",
+        "实现执行 执行者 按方案实现并通过测试",
+        "设计复核 复核者 复核一致性并给出修订意见",
+        "文档整合 整合者 汇总为交付说明"
+      ],
+      "boundary": [
+        "模板仅复用协作结构，应用不授予执行权限，不含私人会话、账户凭据与项目预算。",
+        "v1 只导入布局。v2 只保存协作结构，不创建工作流或授予权限：导入不授予执行权限， 不含私人会话、账户凭据与项目预算。"
+      ]
+    },
+    "import": {
+      "lines": [
+        "含有私人会话字段，结构里不允许出现，已拒绝导入。"
+      ],
+      "summary": [
+        "导入后预算归零：不携带任何轮次、额度或费用",
+        "不含私人会话与账户凭据",
+        "不自动授予执行权限：应用后仍需逐次预览与确认",
+        "含有私人会话字段，结构里不允许出现，已拒绝导入。"
+      ]
+    },
+    "compact": {
+      "canvas": "rgb(245, 247, 251)",
+      "barHeight": 44,
+      "drawer": true,
+      "inspectorScrolls": true,
+      "podWidth": 248,
+      "sideways": false
+    },
+    "unreported": {
+      "found": true,
+      "capsule": "状态未知"
+    },
+    "unreportedCockpit": {
+      "text": "状态未知"
+    },
+    "binding": {
+      "found": true,
+      "options": [
+        {
+          "text": "未关联",
+          "disabled": false,
+          "selected": false
+        },
+        {
+          "text": "资料取证 · Agent 节点 · node-1",
+          "disabled": false,
+          "selected": true
+        },
+        {
+          "text": "人工复核 · 人工节点 · node-human-1",
+          "disabled": false,
+          "selected": false
+        },
+        {
+          "text": "成果验收 · 审批节点 · node-approval-1",
+          "disabled": false,
+          "selected": false
+        }
+      ]
+    },
+    "bindingFrame": {
+      "moved": true,
+      "top": 700,
+      "left": 938,
+      "winY": 0
+    }
+  },
+  "screenshots": [
+    "01-wave4-submitted-review-dark-1280x800.png",
+    "02-wave4-energy-and-trace-dark-1280x800.png",
+    "02b-wave4-command-center-energy-dark-1280x800.png",
+    "03-wave4-constellation-executable-dark-1280x800.png",
+    "04-wave4-light-and-800x560-compact.png",
+    "05-wave4-unreported-node-dark-1280x800.png",
+    "06-wave4-node-kind-dark-1280x800.png"
+  ],
+  "console": []
+}

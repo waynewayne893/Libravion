@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T08:09:21.311Z",
+  "generatedAt": "2027-01-01T02:12:00.212Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -46,8 +46,8 @@
       "barHeight": 44,
       "capsule": true,
       "drawer": true,
-      "drawerText": "指挥中心\n收起\n指挥中心\n\n软件开发 · 4 个实例\n\n运行中\n1\n设计复核\n运",
-      "dockText": "空间 运行中 · 运行中 1 · 已完成 1 · 未连接 2\n运行控制\n刷新状态"
+      "drawerText": "指挥中心\n收起\n\n软件开发 · 4 个实例\n\n运行中\n1\n设计复核\n在途\nAnt",
+      "dockText": "运行控制\n定位下一个需处理节点"
     },
     "narrow": {
       "found": true,

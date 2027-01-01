@@ -382,7 +382,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       else if (mode === 'isolated-string') startResp.isolatedDynamicTools = 'true'
       else if (mode !== 'legacy-omit-isolated') startResp.isolatedDynamicTools = true
       respond(startResp)
-      if (mode === 'b1-stream' || mode === 'workflow-stream' || mode === 'resource-stream') emit({ method: 'thread/started', params: { thread: startResp.thread } })
+      if (mode === 'b1-stream' || mode === 'workflow-stream' || mode === 'review-stream' || mode === 'resource-stream') emit({ method: 'thread/started', params: { thread: startResp.thread } })
       break
     }
     case 'turn/interrupt':
@@ -422,7 +422,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.deepEqual(params.sandboxPolicy,{type:'readOnly',networkAccess:false})
       if (engineering) assert.equal(params.approvalsReviewer,'user')
       else assert.deepEqual(params.environments, [])
-      if (mode==='b1-stream' || mode==='workflow-stream' || mode==='resource-stream') {
+      if (mode==='b1-stream' || mode==='workflow-stream' || mode==='review-stream' || mode==='resource-stream') {
         assert.equal(params.summary, 'auto')
         assert.equal(params.serviceTierForTurn, 'default')
         if (mode === 'workflow-stream') {
@@ -430,6 +430,12 @@ for await (const line of createInterface({ input: process.stdin })) {
           assert.equal(params.input.length, 1)
           assert.match(params.input[0].text, /^【Libravion · 工作流任务 v1】/)
           assert.match(params.input[0].text, /完成任务 task/)
+          assert.doesNotMatch(params.input[0].text, /PRIVATE/)
+        } else if (mode === 'review-stream') {
+          assert.equal(started, 1)
+          assert.equal(params.input.length, 1)
+          assert.match(params.input[0].text, /^【Libravion · 工作流任务 v1】/)
+          assert.match(params.input[0].text, /17.*24/)
           assert.doesNotMatch(params.input[0].text, /PRIVATE/)
         } else if (mode === 'resource-stream') {
           assert.equal(started, 1)
@@ -456,8 +462,9 @@ for await (const line of createInterface({ input: process.stdin })) {
         send('thread/tokenUsage/updated', {})
         send('account/rateLimits/updated', {})
         send('item/started', { item: { type: 'agentMessage', id: 'a' } })
-        for (const delta of ['合成', '回复']) send('item/agentMessage/delta', { itemId: 'a', delta })
-        send('item/completed', { item: { type: 'agentMessage', id: 'a', text: '合成回复' } })
+        const parts = mode === 'review-stream' ? ['41', '。未获准转交'] : ['合成', '回复']
+        for (const delta of parts) send('item/agentMessage/delta', { itemId: 'a', delta })
+        send('item/completed', { item: { type: 'agentMessage', id: 'a', text: parts.join('') } })
         history.get(threadId).push({ ...saved, id: turnId })
         send('turn/completed', { turn: { id: turnId, status: 'completed' } })
         break

@@ -1,3 +1,33 @@
+# 原生多 Agent 开发线
+
+　　从 [#90 的 Build 686](https://github.com/waynewayne893/Libravion/pull/90) 接续至 `feat/native-multi-agent-core`。按[实施状态](docs/delivery/MULTI-AGENT-IMPLEMENTATION-STATUS.md)第一项未完成工作继续，先读[复用矩阵](docs/delivery/MULTI-AGENT-ROADMAP.md)与[MiniMax 契约](docs/delivery/MULTI-AGENT-FRONTEND-CONTRACT.md)。本线只使用独立工作树和合成工程。真实订阅验证需要专项许可，保留现有原生安全门禁。历史验收线独立，以下记录只供追溯。
+
+　　[Draft PR #91](https://github.com/waynewayne893/Libravion/pull/91) 只审阅相对 #90 的增量。工作台已有“双 Agent 交接与复核”，运行 `workflow` 过滤的 Rust 用例可复验隔离工程。真实联测入口默认忽略，不可批量启用。本轮专项检查在连接前停止，未发送。新版本授权须走原生交互，后续接手者不得继承一次性许可。空间已接入同一个工作流宿主。用 `apps/desktop/harness/universe-native-check.mjs` 复核跨视图链路，命令和覆盖范围见实施状态。流程完成后可将 Agent 成果的连续摘录存入项目资料。引用者仍须逐轮核对，来源失效时重新选材。审批前的「需要补查」可用 `--follow-up` 重跑。并行中断按节点对账，收到回执后仍需手动继续。工作流列表和运行页均可查看项目累计预算。旧客户端不执行新增的项目限制。分配建议只使用已有读数，按当前会话逐项核对。模型价格由本人确认，填入候选不会触发改派或发送。
+
+　　在协作空间的「星座」中输入新目标，审阅内置或已保存的协作草稿。v2 模板默认无指派、0 轮。原流程完成并经最终人工审批后可选择「提取已验收结构」。使用 `--template --follow-up` 复验。导入不授予任何项目权限。
+
+　　完成并审批后用「选择可复用方法」共享固定核对步骤。接收项目主动选择「查找脱敏方法」，逐项核对后才可在工作流中使用。来源项目在列表的「管理已共享方法」中撤回。不会复制原项目名称、原始成果或会话。
+
+　　Windows GNU 交叉检查覆盖主程序与测试目标。复验时保留 `--locked`，`tempfile` 在两端的测试使用相同锁定版本。Windows 实机、MSVC 和 WebView2 另验。
+
+　　若分配建议为空，先核对原生模型目录、项目剩余轮次和未决请求。已隔离的未知请求仍占并发。额度不完整或来源有冲突时不能认作可用。
+
+　　四线并行时本工作树为 [Track B](docs/delivery/parallel/TRACK-B.md)。先核对登记的输入、共享入口与未决事项。C 接管 Universe 视觉，D 接管原生账户，A 接管 Personal 交付。核心契约由 B 维护。新增跨界写入须先协调。
+
+　　离线验收代码为 `b06ee3b9a6062ad5951debf8a918f3931e93984f`，后续只更新本线交接文档。Mac 本机的 `results/track-b-b06ee3b9/INDEX.md` 提供复验命令、来源、截图和校验清单。原生、浏览器和 Windows 交叉构建分列。真实联测按最新指令暂停，两端均未发送。未完成事项见 [B 线登记](docs/delivery/parallel/TRACK-B.md#可验收状态)。
+
+　　若某会话可以查看但不能预览，请检查 `SessionChoice.target` 与原生目录。仅设置 `available` 无法恢复发送。缺少可核实的运行时、模型或目录信息时应由接入线恢复当前会话，不能用旧预览或演示目标补全。
+
+　　`workflow::tests::durability` 只在空临时库中运行。退出码 73 由父测试核验，代表合成子进程在未提交事务中主动退出。恢复时核对在途与未知数、预览清除、原请求标识和人工继续，不要重发。
+
+　　运行时、模型或推理选项与原生回执不符时，不得交接、验收或再发。核对后按原流程手动对账。新登记的范围摘要复用既有事件字段，不能作为权限凭据。
+
+　　性能复验用 `cargo test --release --locked --offline --bin Libravion workflow::tests::performance::synthetic_projection_is_stable_and_read_only -- --exact --nocapture --test-threads=1`，记录优化测试程序的哈希及同机多轮样本。预算、队列、图形界面和厂商时延分开看。
+
+　　看到“执行身份无法核对”时保留原请求，停止或核对后再处理，不补写执行记录。进度以 `execution.phase` 为准。可选摘录计数损坏不会遮盖原始验收结果。
+
+　　`--profile` 可附在上述双端脚本，记录管道读取和点击到界面变化的样本。真实 WKWebView 仅在合成库中用 `python3 -B apps/desktop/scripts/universe-macos-smoke.py --multi-agent`，先构建本工作树前端并指定独立 `CARGO_TARGET_DIR`。双启动不得出现厂商进程或新增任务派发。 超时先看 `Last observed step` 和合成库检查，核实前一个项目、节点或工作流选择是否已生效。该流程只验证隔离工程，厂商启动计数必须保持为零。
+
 # Personal Stable 01 接续
 
 ## 0.3.0 · Build 686 联合候选

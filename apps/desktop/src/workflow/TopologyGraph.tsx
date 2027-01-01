@@ -16,21 +16,10 @@ import { ReactFlow, Background, Controls, type Edge, type Node, type NodeProps, 
 import '@xyflow/react/dist/style.css'
 import type { NodeRun, NodeSpec, NodeState } from './contract'
 import { agentName, executor } from './model'
+import { statusPresentation } from './Parts'
 
 const NODE_WIDTH = 216
 const NODE_HEIGHT = 76
-
-const STATE_LABEL: Record<NodeState, string> = {
-  pending: '未开始',
-  blocked: '等待上游',
-  waiting: '等待中',
-  running: '运行中',
-  submitted: '待验收',
-  stopped: '已停止',
-  unknown: '状态未知',
-  failed: '失败',
-  done: '已完成',
-}
 
 export type TopologyNodeData = {
   index: number
@@ -38,6 +27,7 @@ export type TopologyNodeData = {
   executorLabel: string
   state: NodeState
   stateLabel: string
+  stateTone: string
   approval: boolean
   selected: boolean
   agentLabel: string | null
@@ -111,7 +101,7 @@ export function buildWorkflowTopology(
     const run = runById.get(spec.id)
     const state: NodeState = run?.state ?? 'pending'
     const approval = spec.kind === 'approval'
-    const label = state === 'waiting' && approval ? '待批准' : STATE_LABEL[state]
+    const [label, tone] = statusPresentation(state, approval, run?.execution?.phase, true)
     return {
       id: spec.id,
       type: 'libravionWorkflowNode',
@@ -123,6 +113,7 @@ export function buildWorkflowTopology(
         executorLabel: executor(spec),
         state,
         stateLabel: label,
+        stateTone: tone,
         approval,
         selected: spec.id === selectedId,
         agentLabel: spec.agent ? agentName(spec.agent) : null,
@@ -145,7 +136,7 @@ function WorkflowNodeCard({ data }: NodeProps<Node<TopologyNodeData>>) {
       </div>
       <div className="wf-topo-node-meta">
         <span>{data.executorLabel}</span>
-        <span className={`lr-status is-${data.state === 'done' ? 'ready' : data.state === 'failed' ? 'danger' : data.state === 'waiting' && data.approval ? 'governance' : data.state === 'running' ? 'running' : data.state === 'submitted' ? 'governance' : data.state === 'unknown' ? 'unknown' : 'neutral'}`}>
+        <span className={`lr-status is-${data.stateTone}`}>
           {data.stateLabel}
         </span>
       </div>

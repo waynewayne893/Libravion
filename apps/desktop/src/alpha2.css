@@ -926,6 +926,7 @@
 }
 
 .alpha2-stream {
+  overflow-anchor: none; /* the shared message is anchored by the window */
   flex: 1;
   min-height: 0;
   overflow-y: auto;
