@@ -18,7 +18,7 @@ pub(super) enum Version {
     Blocked,
 }
 
-pub(super) fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
+fn checked_file(path: &Path) -> Result<Option<(File, u64)>, String> {
     if path.parent().is_some_and(is_reparse) {
         return Err(CHANGED.into());
     }
@@ -39,7 +39,7 @@ pub(super) fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
         opts.share_mode(FILE_SHARE_READ)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
-    let mut file = opts.open(path).map_err(|_| CHANGED)?;
+    let file = opts.open(path).map_err(|_| CHANGED)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -53,9 +53,16 @@ pub(super) fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
     }
     #[cfg(windows)]
     crate::updates::single_file(&file).map_err(|_| CHANGED)?;
+    Ok(Some((file, meta.len())))
+}
+
+pub(super) fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    let Some((mut file, len)) = checked_file(path)? else {
+        return Ok(None);
+    };
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).map_err(|_| CHANGED)?;
-    if bytes.len() as u64 != meta.len() {
+    if bytes.len() as u64 != len {
         return Err(CHANGED.into());
     }
     Ok(Some(bytes))
@@ -65,10 +72,86 @@ fn stamp(bytes: &[u8]) -> Version {
     Version::Stored(Sha256::digest(bytes).into())
 }
 
+// Status and history paging need only the version. Check the same descriptor
+// through EOF every time, without retaining a second ledger-sized allocation.
+fn read_stamp(mut file: impl Read, mut remaining: u64) -> io::Result<Version> {
+    let mut digest = Sha256::new();
+    let mut buf = vec![0; remaining.clamp(1, 512 * 1024) as usize];
+    loop {
+        let n = match file.read(&mut buf) {
+            Ok(0) if remaining == 0 => return Ok(Version::Stored(digest.finalize().into())),
+            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        remaining = remaining
+            .checked_sub(n as u64)
+            .ok_or(io::ErrorKind::InvalidData)?;
+        digest.update(&buf[..n]);
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn bounded_reads_cover_the_exact_ledger_including_the_last_byte() {
+        struct Short<'a> {
+            tail: &'a [u8],
+            interrupt: bool,
+        }
+        impl Read for Short<'_> {
+            fn read(&mut self, dst: &mut [u8]) -> io::Result<usize> {
+                assert!(dst.len() <= 512 * 1024);
+                if std::mem::take(&mut self.interrupt) {
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+                let n = dst.len().min(997);
+                self.tail.read(&mut dst[..n])
+            }
+        }
+        for len in [0, 1, 65536, 524287, 524288, 524289, 1048589] {
+            let bytes: Vec<_> = (0..len).map(|i| (i % 251) as u8).collect();
+            let expected = stamp(&bytes);
+            let reader = Short {
+                tail: &bytes,
+                interrupt: true,
+            };
+            assert!(read_stamp(reader, len).unwrap() == expected);
+            assert!(read_stamp(bytes.as_slice(), len + 1).is_err());
+            if len != 0 {
+                assert!(read_stamp(bytes.as_slice(), len - 1).is_err());
+                let mut changed = bytes;
+                *changed.last_mut().unwrap() ^= 1;
+                assert!(read_stamp(changed.as_slice(), len).unwrap() != expected);
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_read_is_not_the_end_of_an_unchanged_file() {
+        struct Fault;
+        impl Read for Fault {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::PermissionDenied.into())
+            }
+        }
+        assert!(read_stamp(b"ledger".as_slice().chain(Fault), 6).is_err());
+    }
+}
+
 impl Version {
     fn matches(self, path: &Path) -> bool {
-        self != Self::Blocked
-            && read(path).is_ok_and(|b| b.as_deref().map_or(Self::Missing, stamp) == self)
+        if self == Self::Blocked {
+            return false;
+        }
+        match checked_file(path) {
+            Ok(None) => self == Self::Missing,
+            Ok(Some((file, len))) => read_stamp(file, len).is_ok_and(|v| v == self),
+            Err(_) => false,
+        }
     }
 
     fn current(self, path: &Path) -> bool {
