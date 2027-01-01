@@ -1,0 +1,56 @@
+import { conversationText } from '../conversationText.ts'
+import type { FileReference, HandoffMaterial, HandoffSelection } from './contract.ts'
+
+const maxBytes = 16 * 1024 * 1024
+const sha = /^[a-f0-9]{64}$/
+function clean(text: string, limit: number) {
+  return typeof text === 'string' && !!text.trim() && [...text].length <= limit && conversationText(text) === text &&
+    !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u200E\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/u.test(text)
+}
+function validFile(name: string, bytes: number) {
+  return clean(name, 120) && name === name.trim() && !name.startsWith('.') && !name.endsWith('.') &&
+    /^[\p{L}\p{N} ._()-]+$/u.test(name) && Number.isSafeInteger(bytes) && bytes >= 0 && bytes <= maxBytes
+}
+
+export function validMaterial(m: HandoffMaterial, source?: string) {
+  return !!m && Object.keys(m).every(k => ['files', 'diff', 'acceptance'].includes(k)) &&
+    clean(m.acceptance, 1000) && m.acceptance === m.acceptance.trim() &&
+    (m.diff === undefined || clean(m.diff, 4000) && /^(?:@@ |diff --git )/m.test(m.diff) &&
+      (source === undefined || source.includes(m.diff))) &&
+    Array.isArray(m.files) && m.files.length <= 4 && m.files.every(f => f &&
+      Object.keys(f).every(k => ['name','bytes','sha256','excerpt'].includes(k)) &&
+      validFile(f.name, f.bytes) && typeof f.sha256 === 'string' && sha.test(f.sha256) &&
+      (f.excerpt === undefined || clean(f.excerpt, 1000) && new TextEncoder().encode(f.excerpt).length <= f.bytes)) &&
+    new Set(m.files.map(f => f.name.toLowerCase())).size === m.files.length
+}
+
+export function validSelection(item: HandoffSelection) {
+  return !!item && Object.keys(item).length === 3 && typeof item.sourceId === 'string' &&
+    /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(item.sourceId) && Number.isSafeInteger(item.sourceAttempt) &&
+    item.sourceAttempt > 0 && item.sourceAttempt <= 4 && validMaterial(item.material)
+}
+
+// The user chooses a file in the system picker. Never retain a path, send
+// bytes to the host, or include full text in the serializable reference.
+export async function inspectFile(file: File) {
+  if (!validFile(file.name, file.size)) throw new Error('invalid file')
+  const bytes = await file.arrayBuffer()
+  if (bytes.byteLength !== file.size) throw new Error('file changed')
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  const sha256 = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('')
+  const reference: FileReference = { name: file.name, bytes: file.size, sha256 }
+  let preview = ''
+  if (file.size <= 128 * 1024) {
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      if (clean(text, 128 * 1024)) preview = text
+    } catch { /* Non-text files may be referenced, never excerpted. */ }
+  }
+  return { reference, preview }
+}
+
+export async function verifyFile(file: File, expected: FileReference) {
+  const { reference, preview } = await inspectFile(file)
+  return reference.name === expected.name && reference.bytes === expected.bytes &&
+    reference.sha256 === expected.sha256 && (expected.excerpt === undefined || preview.includes(expected.excerpt))
+}

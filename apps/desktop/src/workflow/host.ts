@@ -1,5 +1,6 @@
 import { isLegacyGrok } from '../productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
+import { validMaterial, validSelection } from './material.ts'
 import { conversationText } from '../conversationText.ts'
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
@@ -129,6 +130,16 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       check(int(node.publicationCount) && node.publicationCount > 0 &&
         flow.definition.nodes.find(n => n.id === node.id)?.kind === 'agent')
     }
+    if (node.handoff !== undefined) {
+      const h = node.handoff
+      const spec = flow.definition.nodes.find(n => n.id === node.id)
+      const source = flow.nodes.find(n => n.id === h?.sourceId)
+      check(validSelection(h) && spec?.kind === 'human' && spec.dependsOn.length === 1 &&
+        spec.dependsOn[0] === h.sourceId && flow.definition.nodes.find(n => n.id === h.sourceId)?.kind === 'agent' &&
+        (node.state === 'done' || node.state === 'stopped') && source && h.sourceAttempt === source.attempt &&
+        (['stopping','stopped'].includes(flow.state) || (source.state === 'done' && node.result.trim() &&
+          source.result.includes(node.result) && validMaterial(h.material, source.result))))
+    }
     if (node.decision !== undefined) {
       const d = node.decision
       const owner = flow.definition.nodes.find(n => n.id === node.id)?.kind
@@ -181,6 +192,7 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
     check(event && int(event.seq) && int(event.time) && text(event.label) && int(event.attempt) &&
       (event.nodeId === null || text(event.nodeId)) && agent(event.agent) && texts(event.evidence) &&
       (event.result === undefined || text(event.result)) &&
+      (event.handoff === undefined || validSelection(event.handoff)) &&
       (event.rejectionReason === undefined || event.state === 'failed' && event.nodeId && event.attempt > 0 &&
         typeof event.rejectionReason === 'string' && !!event.rejectionReason.trim() &&
         event.label === (event.requestId ? '人工驳回 Agent 成果' : '人工驳回') &&

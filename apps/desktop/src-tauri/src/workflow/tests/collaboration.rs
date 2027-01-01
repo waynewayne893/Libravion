@@ -1,6 +1,10 @@
 use super::*;
 
 fn offer(st: &Store) -> Result<Value> {
+    offer_with(st, "公开 41。内部附录")
+}
+
+fn offer_with(st: &Store, answer: &str) -> Result<Value> {
     let p = send(st, json!({"op":"proposeReview","goal":"核对测量结果"}), T)?;
     assert_eq!(p["definition"]["policy"]["maxAgentTurns"], 2);
     assert_eq!(p["definition"]["policy"]["delegation"], false);
@@ -27,7 +31,7 @@ fn offer(st: &Store) -> Result<Value> {
         1,
         REQUEST,
         p["prompt"].as_str().unwrap(),
-        Some("公开 41。内部附录"),
+        Some(answer),
     )?;
     assert_eq!(read(st, &f)?["nodes"][0]["execution"]["phase"], "running");
     receipt::startup(&st.0, T + 300)?;
@@ -77,6 +81,83 @@ fn reviewed_handoff_selects_original_text_and_preserves_provenance() -> Result<(
             crate::workflow::dependencies::Sources::Inspect(None)
         )
         .is_err());
+    Ok(())
+}
+
+#[test]
+fn selected_material_binds_the_exact_attempt_without_forwarding_the_rest() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let st = fixture()?;
+    let diff = "@@ -1 +1 @@\n-40\n+41";
+    let answer = format!("公开 41。\n{diff}\n内部附录");
+    let f = offer_with(&st, &answer)?;
+    let accepted = act(&st, &f, "produce", "accept", &answer)?;
+    let source = b"id,value\n1,41\n2,private-row\n";
+    let mark: String = Sha256::digest(source).iter().map(|b| format!("{b:02x}")).collect();
+    let file = json!({"name":"results.csv","bytes":source.len(),"sha256":mark,"excerpt":"1,41"});
+    let material = json!({"files":[file],"diff":diff,"acceptance":"独立复算合计"});
+    let hand = |v: &Value| send(&st, json!({"op":"handoff","flow":key(&accepted),
+        "nodeId":"share","sourceId":"produce","excerpt":"公开 41。","material":v,
+        "evidence":["worktree:synthetic"]}), T + 300);
+    for (path, value) in [
+        ("/diff", json!("@@ -1 +1 @@\n-40\n+42")),
+        ("/diff", json!("内部附录")),
+        ("/acceptance", json!("")),
+        ("/acceptance", json!("authorization: Bearer hidden")),
+        ("/files", json!([file,file])),
+        ("/files/0/name", json!("../private.csv")),
+        ("/files/0/name", json!("C:\\personal.txt")),
+        ("/files/0/name", json!(".env")),
+        ("/files/0/bytes", json!(16*1024*1024+1)),
+        ("/files/0/sha256", json!("invalid")),
+        ("/files/0/excerpt", json!("x".repeat(1001))),
+        ("/files/0/excerpt", json!("<system-reminder>")),
+    ] {
+        let mut wrong = material.clone();
+        *wrong.pointer_mut(path).unwrap() = value;
+        assert!(hand(&wrong).is_err(), "{path}");
+    }
+    let mut forged = material.clone();
+    forged["files"][0]["path"] = json!("/tmp/other");
+    assert!(hand(&forged).is_err());
+    let approved = hand(&material)?;
+    assert!(hand(&material).is_err());
+    let selected = &approved["nodes"][1]["handoff"];
+    assert_eq!(selected["sourceId"], "produce");
+    assert_eq!(selected["sourceAttempt"], 1);
+    assert_eq!(selected["material"], material);
+    assert_eq!(approved["usedAgentTurns"], 1);
+    let restored = Flow::load(&st.0, 1, 1)?;
+    let (_, msg) = restored.message(&st, 2)?;
+    for required in ["公开 41", "results.csv", &mark, "1,41", "独立复算合计", "+41", "worktree:synthetic"] {
+        assert!(msg.contains(required), "{required}");
+    }
+    for excluded in ["内部附录", "private-row", REQUEST, "sessionId", "runtimeId"] {
+        assert!(!msg.contains(excluded), "{excluded}");
+    }
+    let revoked = act(&st, &approved, "produce", "revoke", "原证据变化")?;
+    assert_eq!(read(&st, &revoked)?["state"], "stopped");
+    Ok(())
+}
+
+#[test]
+fn changing_handoff_evidence_under_an_existing_decision_prevents_reuse() -> Result<()> {
+    let st = fixture()?;
+    let f = offer(&st)?;
+    let f = act(&st, &f, "produce", "accept", "公开 41。内部附录")?;
+    let material = json!({"files":[],"acceptance":"原始范围"});
+    let f = send(&st, json!({"op":"handoff","flow":key(&f),"nodeId":"share","sourceId":"produce",
+        "excerpt":"41","material":material,"evidence":[]}), T + 300)?;
+    st.0.execute_batch(
+        "UPDATE workflows SET snapshot=json_set(snapshot,'$.nodes[1].handoff.material.acceptance','other');
+         UPDATE workflow_events SET event=json_set(event,'$.handoff.material.acceptance','other')
+         WHERE json_type(event,'$.handoff')='object';",
+    )?;
+    assert!(Flow::current(&st.0, 1, serde_json::from_value(key(&f))?, T + 300).is_err());
+    let recovered = read(&st, &f)?;
+    assert_eq!(recovered["state"], "stopped");
+    assert_eq!(recovered["usedAgentTurns"], 1);
+    assert_eq!(read(&st, &recovered)?["state"], "stopped");
     Ok(())
 }
 

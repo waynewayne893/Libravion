@@ -9,6 +9,7 @@ mod energy;
 mod engine;
 mod execution;
 mod follow_up;
+mod handoff;
 pub(crate) mod interlock;
 mod ledger;
 pub(crate) mod methods;
@@ -111,14 +112,14 @@ fn execute(
             f.save(&tx, now)?;
             f.view(&tx)?
         }
-        Handoff { flow, node_id, source_id, excerpt, evidence } => {
+        Handoff { flow, node_id, source_id, excerpt, evidence, material } => {
             interlock::open(&tx)?;
             let mut f = Flow::current(&tx, project, flow, now)?;
             f.expire(now);
             if f.changes.is_empty() {
                 let i = f.index(&node_id)?;
                 f.verify_inputs(store, i, dependencies::Sources::Inspect(host))?;
-                f.handoff(i, &source_id, excerpt, evidence)?;
+                f.handoff(i, &source_id, excerpt, evidence, material)?;
                 f.advance(&tx)?;
             }
             f.save(&tx, now)?;

@@ -106,11 +106,15 @@ impl Flow {
             if n.state != State::Done {
                 return Err(CHANGED.into());
             }
-            inputs.push(
-                json!({"来源节点":id,"来源类型":self.data.definition.nodes[j].kind,
+            let mut input = json!({"来源节点":id,"来源类型":self.data.definition.nodes[j].kind,
                 "来源Agent":self.data.definition.nodes[j].agent,"结果":n.result,
-                "证据":n.evidence,"轮次":n.attempt}),
-            );
+                "证据":n.evidence,"轮次":n.attempt});
+            if let Some(selection) = &n.handoff {
+                selection.validate(self, j)?;
+                input["人工选定交接"] = json!(selection);
+                input["文件范围"] = json!("仅含用户选择的文件标识与可选摘录，来源和内容须独立核验。没有授予文件访问权限。");
+            }
+            inputs.push(input);
         }
         let mut body = json!({"工作流":self.id,"总目标":self.data.definition.goal,"任务":spec.id,"目标":spec.goal,"验收条件":spec.acceptance,
             "人工上下文":spec.context,"引用":spec.links,"前置任务":inputs});

@@ -22,6 +22,7 @@ impl Node {
             detail: detail.to_owned(),
             attempt: 0,
             result: String::new(),
+            handoff: None,
             evidence: vec![],
             session_id: None,
             request_id: None,
@@ -69,6 +70,7 @@ impl Flow {
         self.changes.push(Event {
             accepted: None,
             rejection_reason: None,
+            handoff: node.and_then(|n| n.handoff.clone()),
             decision_scope: None,
             seq: 0,
             time: 0,
@@ -336,6 +338,7 @@ impl Flow {
                 // Never reuse the request ID or a prior acceptance. Old
                 // attempt identities remain attached to their events.
                 node.state = State::Pending;
+                node.handoff = None;
                 node.result.clear();
                 node.evidence.clear();
                 node.session_id = None;

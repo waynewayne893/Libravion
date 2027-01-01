@@ -65,6 +65,9 @@ export type Policy = {
 }
 export type Definition = { name: string; goal: string; nodes: NodeSpec[]; policy: Policy }
 export type Action = 'complete' | 'accept' | 'approve' | 'revoke' | 'reject' | 'retry' | 'rework' | 'assign' | 'correct' | 'dispatch' | 'reconcile' | 'stop'
+export type FileReference = { name: string; bytes: number; sha256: string; excerpt?: string }
+export type HandoffMaterial = { files: FileReference[]; diff?: string; acceptance: string }
+export type HandoffSelection = { sourceId: string; sourceAttempt: number; material: HandoffMaterial }
 export type Decision = { kind: 'pending' | 'accepted' | 'approved' } |
   { kind: 'rejected' | 'revoked'; reason: string }
 export type Execution = Destination & {
@@ -77,6 +80,7 @@ export type Execution = Destination & {
 }
 export type NodeRun = {
   decision?: Decision
+  handoff?: HandoffSelection
   followUp?: { sourceId: string; auditors: Agent[] }
   publicationCount?: number
   execution?: Execution
@@ -96,6 +100,7 @@ export type NodeRun = {
 }
 export type WorkflowEvent = {
   rejectionReason?: string
+  handoff?: HandoffSelection
   seq: number; time: number; nodeId: string | null; label: string; state: NodeState | RunState
   attempt: number; agent: Agent | null; evidence: string[]; requestId?: string | null; sessionId?: string | null; result?: string
 }
@@ -149,7 +154,7 @@ export type Command =
   | { op: 'proposeTemplate'; template: import('./collaboration').CollaborationTemplate; goal: string }
   | { op: 'followUp'; flow: Ref; nodeId: string; sourceId: string; mode: 'human' | 'auditor'; question: string; excerpt: string }
   | { op: 'publish'; flow: Ref; nodeId: string; excerpt: string }
-  | { op: 'handoff'; flow: Ref; nodeId: string; sourceId: string; excerpt: string; evidence: string[] }
+  | { op: 'handoff'; flow: Ref; nodeId: string; sourceId: string; excerpt: string; evidence: string[]; material?: HandoffMaterial }
   | { op: 'save'; prior: Ref | null; definition: Definition; requirements?: Array<Requirement & { nodeId: string }> }
   | { op: 'control'; flow: Ref; action: 'start' | 'pause' | 'resume' | 'stop' | 'delete' }
   | { op: 'node'; flow: Ref; nodeId: string; action: Exclude<Action,'dispatch'>; text: string; evidence: string[]; agent: Agent | null }

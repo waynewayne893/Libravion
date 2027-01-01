@@ -17,8 +17,12 @@ impl Flow {
     pub(super) fn decision_scope(&self, i: usize) -> Result<String> {
         let d = &self.data.definition;
         let n = &self.data.nodes[i];
-        super::hash(("human-decision/v1", self.project, self.id, &d.goal, &d.nodes[i],
-                     n.attempt, &n.result, &n.evidence))
+        let scope = super::hash(("human-decision/v1", self.project, self.id, &d.goal, &d.nodes[i],
+                                 n.attempt, &n.result, &n.evidence))?;
+        match &n.handoff {
+            Some(selection) => super::hash(("handoff/v1", scope, selection)),
+            None => Ok(scope),
+        }
     }
 
     pub(super) fn parents_ready(&self, i: usize) -> bool {
@@ -55,6 +59,9 @@ impl Flow {
             {
                 return Err(INVALID.into());
             }
+            if let Some(selection) = &n.handoff {
+                selection.validate(self, i)?;
+            }
             if !matches!(n.state, State::Submitted | State::Done) {
                 continue;
             }
@@ -76,6 +83,7 @@ impl Flow {
                 || e.session_id != n.session_id
                 || e.request_id != n.request_id
                 || e.result != n.result
+                || e.handoff != n.handoff
                 || e.evidence != n.evidence
                 || (spec.kind == Kind::Agent) != n.request_id.is_some()
                 || (spec.kind == Kind::Approval && e.label != "人工批准")
@@ -151,7 +159,8 @@ impl Flow {
 
     // Record only the exact selection. An ordinary human summary remains
     // available via Complete and never receives the source-excerpt label.
-    pub(super) fn handoff(&mut self, i: usize, source: &str, excerpt: String, evidence: Vec<String>) -> Result<()> {
+    pub(super) fn handoff(&mut self, i: usize, source: &str, excerpt: String, evidence: Vec<String>,
+        material: Option<super::handoff::Material>) -> Result<()> {
         let spec = &self.data.definition.nodes[i];
         let j = self.index(source)?;
         let parent = &self.data.nodes[j];
@@ -162,6 +171,10 @@ impl Flow {
             return Err("请选择唯一上游已验收成果中的连续原文。".into());
         }
         let label = format!("人工确认交接摘录 · {source} · 第 {} 次", parent.attempt);
+        if let Some(material) = material {
+            let selection = super::handoff::Selection::new(parent, material)?;
+            self.data.nodes[i].handoff = Some(selection);
+        }
         self.act(i, Action::Complete, excerpt, evidence, None)?;
         self.data.nodes[i].detail = label.clone();
         self.changes.last_mut().ok_or(INVALID)?.label = label;

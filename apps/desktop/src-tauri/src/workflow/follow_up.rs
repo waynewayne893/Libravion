@@ -169,7 +169,7 @@ impl Flow {
             },
         );
         self.advance(db)?;
-        self.handoff(scope, source, excerpt, vec![])?;
+        self.handoff(scope, source, excerpt, vec![], None)?;
         Ok(())
     }
 }

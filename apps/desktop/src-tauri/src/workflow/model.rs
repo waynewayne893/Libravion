@@ -153,6 +153,8 @@ pub(super) struct Node {
     pub detail: String,
     pub attempt: u8,
     pub result: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<super::handoff::Selection>,
     pub evidence: Vec<String>,
     pub session_id: Option<String>,
     pub request_id: Option<String>,
@@ -176,6 +178,8 @@ pub(super) struct Event {
     pub accepted: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rejection_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<super::handoff::Selection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_scope: Option<String>,
     pub seq: i64,
@@ -304,6 +308,7 @@ pub(crate) enum Command {
         source_id: String,
         excerpt: String,
         evidence: Vec<String>,
+        material: Option<super::handoff::Material>,
     },
     Save {
         prior: Option<Ref>,

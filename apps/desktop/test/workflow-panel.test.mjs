@@ -180,6 +180,44 @@ test('a human picks only the approved excerpt and explicit references', async t 
   assert.doesNotMatch(JSON.stringify(ui.calls), /私人附录/)
 })
 
+test('material selection forwards only approved lines and clears the additions on switching to manual', async t => {
+  const plan = single().definition
+  const task = plan.nodes[0]
+  const human = { ...task, kind:'human', agent:null, id:'share', dependsOn:[task.id], title:'摘录' }
+  const flow = fixture({ ...plan, nodes:[task, human] }, { state:'active' })
+  const diff = '@@ -1 +1 @@\n-40\n+41'
+  Object.assign(flow.nodes[0], { state:'done', attempt:1, result:'公开结论\n' + diff + '\n私人附录', sessionId:'1', requestId:'first' })
+  Object.assign(flow.nodes[1], { state:'waiting', allowed:['complete'] })
+  const ui = await mount(t, req => req.op === 'list' ? [flow] : flow)
+  await ui.open()
+  await ui.input('交接摘录','公开结论')
+  await ui.input('附加交接材料', true)
+  assert.ok(ui.button('确认交接摘录').props.disabled)
+  await ui.input('交接验收要求','检查边界')
+  await ui.input('Diff 原文（可选）',diff.replace('41','42'))
+  assert.ok(ui.button('确认交接摘录').props.disabled)
+  await ui.input('Diff 原文（可选）',diff)
+  const picker = ui.all('input').find(n => n.props.type === 'file')
+  const file = new File(['公开行\n未选行'], 'results.txt')
+  await act(async () => {
+    await picker.props.onChange({ currentTarget:{files:[file], value:''} })
+  })
+  await ui.input('文件摘录（可选，须为原文）','公开行')
+  await ui.click('加入文件引用与摘录')
+  await ui.click('确认交接摘录')
+  const req = ui.calls.at(-1).request
+  assert.equal(req.material.files[0].excerpt, '公开行')
+  assert.equal(req.material.files[0].name, 'results.txt')
+  assert.equal(req.material.diff, diff)
+  assert.doesNotMatch(JSON.stringify(req), /私人附录|未选行|sessionId|requestId/)
+  const original = ui.all('input').find(n => n.props.type === 'checkbox' && !n.props['aria-label'] && n.props.checked)
+  await ui.input(original, false)
+  await ui.input('交付结果','人工整理')
+  await ui.click('提交交付结果')
+  assert.equal(ui.calls.at(-1).request.op, 'node')
+  assert.equal(ui.calls.at(-1).request.material, undefined)
+})
+
 test('workflow planning accepts only scoped advice and allows human edits before saving', async t => {
   const roles = ['planner','executor','auditor','coordinator']
   const make = (id, kind, dependsOn) => ({

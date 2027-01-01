@@ -1,0 +1,124 @@
+import { useState } from 'react'
+import type { FileReference, HandoffMaterial, HandoffSelection } from './contract'
+import { inspectFile, verifyFile } from './material'
+import { TextField } from './Parts'
+import { lengthOf } from './model'
+
+function FileLabel({ file }: { file: FileReference }) {
+  return <div className="wf-stack">
+    <small>{file.name} · {file.bytes} 字节</small>
+    <code className="wf-text">SHA-256 {file.sha256}</code>
+    {file.excerpt && <pre className="wf-text">{file.excerpt}</pre>}
+  </div>
+}
+
+function Verify({ file }: { file: FileReference }) {
+  const [status, setStatus] = useState('文件引用，尚未在本次查看时核对')
+  const [busy, setBusy] = useState(false)
+  async function check(input: HTMLInputElement) {
+    const candidate = input.files?.[0]
+    input.value = ''
+    if (!candidate || busy) return
+    setBusy(true)
+    setStatus('正在本机核对…')
+    try {
+      setStatus(await verifyFile(candidate, file) ? '本次选择与文件标识及所附摘录一致' : '不一致，请检查原始文件')
+    } catch {
+      setStatus('无法核对，请确认文件可读且不超过 16 MiB。')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="wf-stack">
+    <FileLabel file={file} />
+    <label>选择本地文件复核
+      <input type="file" disabled={busy} aria-label={'复核 ' + file.name} onChange={e => check(e.currentTarget)} />
+    </label>
+    <small role="status">{status}</small>
+  </div>
+}
+
+export function MaterialDetails({ selection }: { selection: HandoffSelection }) {
+  const { files, diff, acceptance } = selection.material
+  return <details>
+    <summary>交接材料 · 来源 {selection.sourceId} · 第 {selection.sourceAttempt} 次</summary>
+    <p className="wf-text">验收要求 · {acceptance}</p>
+    {diff && <pre className="wf-text">{diff}</pre>}
+    {files.map(file => <Verify key={JSON.stringify(file)} file={file} />)}
+  </details>
+}
+
+function ChooseFile({ add }: { add: (f: FileReference) => void }) {
+  const [file, setFile] = useState<Awaited<ReturnType<typeof inspectFile>>>()
+  const [busy, setBusy] = useState(false)
+  const [excerpt, setExcerpt] = useState('')
+  const [error, setError] = useState(false)
+  async function open(input: HTMLInputElement) {
+    const selected = input.files?.[0]
+    input.value = ''
+    if (!selected || busy) return
+    setBusy(true)
+    setFile(undefined)
+    setError(false)
+    setExcerpt('')
+    try {
+      setFile(await inspectFile(selected))
+    } catch {
+      setError(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="wf-stack">
+    <label>本机查看文件（最多 16 MiB）
+      <input type="file" aria-label="本机查看文件" disabled={busy} onChange={e => open(e.currentTarget)} />
+    </label>
+    {busy && <small role="status">正在本机计算校验值…</small>}
+    {error && <small role="alert">无法读取。请核对文件大小和名称，使用字母、数字、汉字、空格或 . _ - ( )。</small>}
+    {file && <>
+      <FileLabel file={file.reference} />
+      {file.preview ? <>
+        <textarea readOnly rows={4} aria-label="文件原文，仅本机查看" value={file.preview} onSelect={e => {
+          const el = e.currentTarget
+          const part = el.value.slice(el.selectionStart, el.selectionEnd)
+          setExcerpt(part.trim() ? part : '')
+        }} />
+        <TextField label="文件摘录（可选，须为原文）" rows={2} value={excerpt} onChange={setExcerpt} limit={1000} />
+      </> : <small>仅 128 KiB 以内的可显示 UTF-8 文本支持摘录。</small>}
+      <button tabIndex={0} type="button" disabled={!!excerpt && (!excerpt.trim() ||
+        !file.preview.includes(excerpt) || lengthOf(excerpt) > 1000)}
+        onClick={() => {
+          add({ ...file.reference, ...(excerpt ? { excerpt } : {}) })
+          setFile(undefined)
+          setExcerpt('')
+        }}>加入文件引用{excerpt ? '与摘录' : ''}</button>
+    </>}
+  </div>
+}
+
+export function SelectMaterial({ source, value, change, disabled }: {
+  source: string; value: HandoffMaterial | undefined; change: (m?: HandoffMaterial) => void; disabled: boolean
+}) {
+  return <fieldset className="wf-stack" disabled={disabled}>
+    <label className="wf-check">
+      <input type="checkbox" aria-label="附加交接材料" checked={!!value}
+        onChange={e => change(e.target.checked ? { files: [], acceptance: '' } : undefined)} />
+      附加交接材料
+    </label>
+    {value && <>
+      <small>上面的摘录作为结论。加入的文件名、大小、校验值和选定原文将随结果保存并出现在下游发送预览中。请移除私人内容。</small>
+      <TextField label="交接验收要求" value={value.acceptance}
+        onChange={acceptance => change({ ...value, acceptance })} rows={2} limit={1000} />
+      <TextField label="Diff 原文（可选）" rows={3} value={value.diff ?? ''} limit={4000}
+        hint="从已验收回复中选取含 @@ 或 diff --git 行的连续原文。"
+        onChange={diff => change({ files:value.files, acceptance:value.acceptance, ...(diff ? { diff } : {}) })} />
+      {value.diff && !source.includes(value.diff) && <small role="alert">差异与上游原文不符。</small>}
+      {value.files.map((file, index) => <div key={index} className="wf-stack">
+        <FileLabel file={file} />
+        <button tabIndex={0} type="button" onClick={() => change({ ...value, files:value.files.filter((_, i) => i !== index) })}>
+          移除 {file.name}</button>
+      </div>)}
+      {value.files.length < 4 && <ChooseFile add={file => change({ ...value, files:[...value.files, file] })} />}
+    </>}
+  </fieldset>
+}

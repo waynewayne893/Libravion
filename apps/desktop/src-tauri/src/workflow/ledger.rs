@@ -353,6 +353,9 @@ pub(super) fn events(db: &Connection, id: i64, before: Option<i64>) -> Result<Va
         if seq != event.seq {
             return Err(INVALID.into());
         }
+        if let Some(selection) = &event.handoff {
+            selection.validate_record()?;
+        }
         text(&event.label, 512, false)?;
         text(&event.result, 4000, true)?;
         if let Some(reason) = &event.rejection_reason {

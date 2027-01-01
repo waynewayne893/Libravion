@@ -226,6 +226,7 @@ impl Flow {
             self.record(Some(i), "人工退回整改，原结果已留档");
             let n = &mut self.data.nodes[i];
             n.state = State::Pending;
+            n.handoff = None;
             n.session_id = None;
             n.request_id = None;
             n.evidence.clear();
