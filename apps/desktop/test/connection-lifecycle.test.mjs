@@ -86,6 +86,20 @@ test('Codex auto-connect is attempted only when configured, admitted, idle and d
   assert.match(codexAutoConnectBlock(baseConnectInput({ phase: 'exited_abnormal' })), /当前连接阶段/)
 })
 
+test('a Windows program awaiting native confirmation cannot start or reconnect silently', () => {
+  const state = stateAfterAbnormalExit()
+  for (const requiresRuntimeConfirmation of [true, null, 'false', 0]) {
+    const pending = { ...adapter, requiresRuntimeConfirmation }
+    assert.match(codexAutoConnectBlock(baseConnectInput({ adapter: pending })), /核对.*程序/)
+    assert.match(codexAutoReconnectBlock(reconnectInput(state, { adapter: pending })), /核对.*程序/)
+  }
+  const ready = { ...adapter, requiresRuntimeConfirmation: false }
+  assert.equal(codexAutoConnectBlock(baseConnectInput({ adapter: ready })), null)
+  assert.equal(codexAutoReconnectBlock(reconnectInput(state, { adapter: ready })), null)
+  assert.notEqual(codexAutoConnectBlock(baseConnectInput({ adapter: ready, stopBlocked: true })), null)
+  assert.notEqual(codexAutoReconnectBlock(reconnectInput(state, { adapter: ready, unresolved: true })), null)
+})
+
 test('Codex auto-reconnect is allowed once after confirmed abnormal exit with no pending turn', () => {
   const state = stateAfterAbnormalExit()
   assert.equal(state.phase, 'exited_abnormal')

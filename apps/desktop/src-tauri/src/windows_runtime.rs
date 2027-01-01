@@ -7,7 +7,7 @@
 //! update trust chain.
 //!
 //! The Windows desktop_environment command returns this snapshot. Only the
-//! provider driver may refresh an idle registry before an explicit connect.
+//! account and connection workers can request a native program confirmation.
 
 #![allow(dead_code)]
 
@@ -139,16 +139,16 @@ pub(crate) fn discover_codex(roots: &IsolatedRoots) -> Option<PathBuf> {
     if candidates.len() == 1 { candidates.pop() } else { None }
 }
 
-/// Called before discovery/explicit connect only. The Registry retains its
-/// epoch, in-flight work and the active account across inventory refreshes.
-pub(crate) fn refresh_idle(registry: &mut crate::native::Registry) -> Result<Option<fs::File>, String> {
-    if registry.connection.is_some() || crate::provider_stats::no_provider_mode() {
-        return Ok(None);
-    }
-    let roots = IsolatedRoots::from_env()?;
-    let checked = discover_codex(&roots);
-    let launcher = crate::native::Registry::discover().codex;
-    if checked != launcher || (registry.codex.is_some() && registry.codex != checked) {
+/// Keep the Registry epoch, running connections and account while refreshing
+/// inventory. A login may also need a temporary launch after maintain() has
+/// noticed that an old process exited, so it always checks the program.
+fn inspect_codex(
+    registry: &mut crate::native::Registry,
+) -> Result<Option<(fs::File, &'static windows_image::Program)>, String> {
+    let checked = discover_codex(&IsolatedRoots::from_env()?);
+    if checked != crate::native::Registry::discover().codex
+        || (registry.codex.is_some() && registry.codex != checked)
+    {
         return Err("Codex 安装位置已变化或存在多个候选版本。请核对安装并重新打开应用。".into());
     }
     let image = checked.as_deref().map(check_image).transpose()?;
@@ -156,26 +156,184 @@ pub(crate) fn refresh_idle(registry: &mut crate::native::Registry) -> Result<Opt
     Ok(image)
 }
 
-// Keep the read handle, with write/delete sharing disabled, through spawn.
-// Inventory is still display-only. No extra process is run to check a file.
-fn check_image(path: &Path) -> Result<fs::File, String> {
+fn check_profile(root: &Path) -> Result<(), String> {
+    use std::path::{Component, Prefix};
+    if !root.is_absolute()
+        || !matches!(root.components().next(), Some(Component::Prefix(d)) if matches!(d.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+        || root.components().any(|c| matches!(c, Component::ParentDir))
+        || root.ancestors().any(is_reparse)
+        || !root.is_dir()
+    {
+        return Err("请在本机应用数据目录中核对 Codex 程序。".into());
+    }
+    Ok(())
+}
+
+/// Only inventory reads this hint. Neither a renderer response nor a
+/// successful inventory can authorize an executable.
+pub(crate) fn refresh_idle(
+    registry: &mut crate::native::Registry,
+    root: &Path,
+) -> Result<bool, String> {
+    if registry.connection.is_some() || crate::provider_stats::no_provider_mode() {
+        return Ok(false);
+    }
+    let Some((_file, program)) = inspect_codex(registry)? else {
+        return Ok(false);
+    };
+    check_profile(root)?;
+    program.needs_confirmation(root)
+}
+
+fn open_image(path: &Path) -> Result<fs::File, String> {
     use std::os::windows::fs::OpenOptionsExt;
-    use std::sync::OnceLock;
-    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
-    static OBSERVED: OnceLock<windows_image::ImageBinding> = OnceLock::new();
-    let mut image = fs::OpenOptions::new()
-        .read(true).share_mode(FILE_SHARE_READ).open(path)
+    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ};
+    let image = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
         .map_err(|_| "无法核对 Codex 程序。请等待安装或更新结束后再试。")?;
+    crate::updates::single_file(&image).map_err(|_| "请核对 Codex 安装，不能运行链接或目录。")?;
+    Ok(image)
+}
+
+fn check_image(path: &Path) -> Result<(fs::File, &'static windows_image::Program), String> {
+    use std::sync::OnceLock;
+    static OBSERVED: OnceLock<windows_image::ImageBinding> = OnceLock::new();
+    let mut image = open_image(path)?;
     let arch = windows_image::machine(&mut image)
         .ok_or("未识别到完整的 Windows 64 位 Codex 程序。请核对官方安装。")?;
     if arch != std::env::consts::ARCH {
         return Err("Codex 与当前 Windows 版本架构不匹配。请核对官方安装包。".into());
     }
-    if !OBSERVED.get_or_init(Default::default).unchanged(path, &mut image)
-        .map_err(|_| "无法读取 Codex 程序，连接已暂停。")? {
-        return Err("Codex 程序已变化。请核对官方安装并重新打开 Libravion。".into());
+    let program = OBSERVED
+        .get_or_init(Default::default)
+        .observe(path, &mut image)
+        .map_err(|_| "无法读取 Codex 程序，连接已暂停。")?
+        .ok_or("Codex 程序已变化。请核对官方安装并重新打开 Libravion。")?;
+    Ok((image, program))
+}
+
+// Display-only resource metadata. The program digest, never its declared
+// version, binds the choice. https://learn.microsoft.com/windows/win32/api/winver/nf-winver-verqueryvaluew
+fn declared_version(path: &Path) -> Option<String> {
+    use std::{mem::size_of, os::windows::ffi::OsStrExt, ptr};
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FFI_SIGNATURE,
+        VS_FIXEDFILEINFO,
+    };
+    let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut ignored = 0;
+    // SAFETY: name is NUL-terminated and the output DWORD is initialized.
+    let size = unsafe { GetFileVersionInfoSizeW(name.as_ptr(), &mut ignored) };
+    if !(1..=1024 * 1024).contains(&size) {
+        return None;
     }
-    Ok(image)
+    let mut data = vec![0u8; size as usize];
+    let (mut info, mut bytes) = (ptr::null_mut(), 0);
+    // SAFETY: use the reported byte count and query the root block while
+    // the version buffer is live. Validate its range before reading.
+    if unsafe {
+        GetFileVersionInfoW(name.as_ptr(), 0, size, data.as_mut_ptr().cast()) == 0
+            || VerQueryValueW(
+                data.as_ptr().cast(),
+                windows_sys::core::w!("\\"),
+                &mut info,
+                &mut bytes,
+            ) == 0
+    } || bytes as usize != size_of::<VS_FIXEDFILEINFO>()
+    {
+        return None;
+    }
+    let start = info.addr().checked_sub(data.as_ptr().addr())?;
+    let block = data.get(start..start.checked_add(bytes as usize)?)?;
+    // SAFETY: a complete VS_FIXEDFILEINFO is a sequence of DWORDs. No
+    // alignment or provenance assumption is made about the OS output pointer.
+    let version = unsafe { ptr::read_unaligned(block.as_ptr().cast::<VS_FIXEDFILEINFO>()) };
+    let (ms, ls) = (version.dwFileVersionMS, version.dwFileVersionLS);
+    (version.dwSignature == VS_FFI_SIGNATURE as u32 && (ms, ls) != (0, 0))
+        .then(|| format!("{}.{}.{}.{}", ms >> 16, ms & 0xffff, ls >> 16, ls & 0xffff))
+}
+
+fn ask_owner(app: &tauri::AppHandle, path: &Path, prompt: &str) -> bool {
+    use tauri::Manager;
+    use windows::{
+        core::{w, PCWSTR},
+        Win32::{
+            Foundation::HWND,
+            UI::WindowsAndMessaging::{
+                MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO,
+            },
+        },
+    };
+    let Some(owner) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()) else {
+        return false;
+    };
+    let version = declared_version(path).unwrap_or_else(|| "未提供或无法读取".to_owned());
+    let prompt = format!("文件声明版本（未经验证） {version}\n{prompt}");
+    let wide: Vec<u16> = prompt.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: the native main window owns this synchronous prompt. Both
+    // UTF-16 strings live through the call. Default No, errors never approve.
+    unsafe {
+        MessageBoxW(
+            Some(HWND(owner.0)),
+            PCWSTR(wide.as_ptr()),
+            w!("Libravion · 核对本机 Codex"),
+            MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING,
+        ) == IDYES
+    }
+}
+
+pub(crate) const PROGRAM_CANCELLED: &str = windows_image::CANCELLED;
+
+// Both callers hold the update admission and the registry guard. No database
+// lock is held across the modal. Hold the non-write/non-delete image handle
+// through the actual launch, including a temporary login-only server.
+pub(crate) fn confirm_codex(
+    app: &tauri::AppHandle,
+    registry: &mut crate::native::Registry,
+    cancelled: impl Fn() -> bool,
+) -> Result<fs::File, String> {
+    use tauri::Manager;
+    let core = app.state::<crate::Core>();
+    let check = || -> Result<(), String> {
+        if cancelled() {
+            return Err(PROGRAM_CANCELLED.into());
+        }
+        if crate::provider_stats::no_provider_mode()
+            || core.control.requested().unwrap_or(true)
+            || app.get_webview_window("main").is_none()
+        {
+            return Err("当前无法启动 Codex，请等待未决操作结束。".into());
+        }
+        check_profile(&core.data_root)?;
+        core.guard()?;
+        drop(core.db()?);
+        Ok(())
+    };
+    check()?;
+    let (file, program) = inspect_codex(registry)?.ok_or("未找到 Codex，请先核对官方安装。")?;
+    let path = registry
+        .codex
+        .as_deref()
+        .ok_or("请先确认 Codex 的安装位置。")?;
+    program.authorize(
+        &core.data_root,
+        |prompt| ask_owner(app, path, prompt),
+        || {
+            check()?;
+            if discover_codex(&IsolatedRoots::from_env()?).as_deref() != Some(path)
+                || crate::native::Registry::discover().codex.as_deref() != Some(path)
+                || crate::updates::single_file(&file)?
+                    != crate::updates::single_file(&open_image(path)?)?
+            {
+                return Err("核对期间 Codex 程序已变化。请重新打开应用。".into());
+            }
+            Ok(())
+        },
+    )?;
+    Ok(file)
 }
 
 fn dsh_probe(roots: &IsolatedRoots) -> DshInstallProbe {
@@ -438,6 +596,42 @@ mod tests {
         write(&file, "partial");
         assert!(check_image(&file).is_err());
         assert_eq!(snapshot(&roots)["codex"]["startsProcess"], false);
+    }
+
+    #[test]
+    fn version_resource_distinguishes_a_windows_file_from_an_unfinished_install() {
+        let base = isolated_base("版本信息");
+        let path = seed_codex(&IsolatedRoots::isolated(base.path()));
+        assert!(declared_version(&path).is_none());
+        let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+        let version = declared_version(&system.join("System32/kernel32.dll")).unwrap();
+        assert_eq!(version.split('.').filter(|v| v.parse::<u16>().is_ok()).count(), 4);
+    }
+
+    #[test]
+    fn selected_program_uses_the_same_handle_until_launch_and_detects_a_later_update() {
+        use std::io::Write;
+        let base = isolated_base("程序核对");
+        let roots = IsolatedRoots::isolated(base.path());
+        fs::create_dir_all(&roots.data_root).unwrap();
+        check_profile(&roots.data_root).unwrap();
+        assert!(check_profile(Path::new("relative")).is_err());
+        // A copy of this test host supplies a real PE, never executed as a provider.
+        let path = seed_codex(&roots);
+        fs::copy(std::env::current_exe().unwrap(), &path).unwrap();
+        let (guard, program) = check_image(&path).unwrap();
+        assert!(program.needs_confirmation(&roots.data_root).unwrap());
+        assert!(fs::OpenOptions::new().write(true).open(&path).is_err());
+        assert_eq!(crate::updates::single_file(&guard).unwrap(),
+                   crate::updates::single_file(&open_image(&path).unwrap()).unwrap());
+        assert_eq!(fs::read_dir(&roots.data_root).unwrap().count(), 0);
+        program.authorize(&roots.data_root, |_| true, || Ok(())).unwrap();
+        drop(guard);
+        let (again, program) = check_image(&path).unwrap();
+        assert!(!program.needs_confirmation(&roots.data_root).unwrap());
+        drop(again);
+        fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"update").unwrap();
+        assert!(check_image(&path).is_err());
     }
 
     #[test]

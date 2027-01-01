@@ -5,7 +5,19 @@ import type { ConnectionPhase, RuntimeActivityState } from './runtime.ts'
 import type { HarnessCapabilityState } from './harness.ts'
 import { isLiveChatAdmitted } from './harness.ts'
 
-export type AdapterSummary = { executable: string | null; warning: string | null; blocked: boolean }
+export type AdapterSummary = {
+  executable: string | null
+  warning: string | null
+  blocked: boolean
+  requiresRuntimeConfirmation?: boolean
+}
+
+// Older adapters omit this field. Only the native host can confirm a new
+// Windows executable, and it checks again on every launch, including login.
+function pendingConfirmation(adapter: AdapterSummary) {
+  return adapter.requiresRuntimeConfirmation !== undefined && adapter.requiresRuntimeConfirmation !== false
+}
+const confirmProgram = '请点「连接」核对 Codex 程序的位置和指纹。'
 
 export type CodexAutoConnectInput = {
   dataLoaded: boolean
@@ -24,6 +36,7 @@ export function codexAutoConnectBlock(input: CodexAutoConnectInput): string | nu
   if (!isLiveChatAdmitted(input.capabilityState)) return '当前客户端的对话能力未准入，请核对官方版本和连接权限。'
   if (input.adapter.blocked) return input.adapter.warning || '运行环境预检未通过'
   if (!input.adapter.executable) return '未找到 Codex 原生程序'
+  if (pendingConfirmation(input.adapter)) return confirmProgram
   if (input.stopBlocked) return '停止状态未知（Stop Unknown），禁止建立新连接'
   if (input.hasModels) return 'Codex 已有连接'
   if (input.busy) return '正在处理其他操作'
@@ -52,6 +65,7 @@ export function codexAutoReconnectBlock(input: CodexAutoReconnectInput): string 
   if (input.busy) return '有操作进行中'
   if (!isLiveChatAdmitted(input.capabilityState)) return '当前客户端的对话能力未准入。'
   if (!input.adapter || input.adapter.blocked || !input.adapter.executable) return '运行环境不可用'
+  if (pendingConfirmation(input.adapter)) return confirmProgram
   if (a.phase !== 'exited_abnormal') return '当前阶段不是异常断线'
   if (a.process.state !== 'exited' || a.process.treeConfirmed !== true) return '旧进程退出尚未确认'
   const reason = a.process.closeReason ?? ''

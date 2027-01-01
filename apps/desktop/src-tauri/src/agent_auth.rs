@@ -1335,12 +1335,22 @@ pub(crate) async fn dispatch(
         crate::provider_stats::note_auth_flow_start();
         let registry = core.registry.clone();
         let cwd = core.cwd.clone();
+        #[cfg(windows)]
+        let app = tauri::Manager::app_handle(&window).clone();
         let worker = host.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let _guard = guard;
             let outcome = match registry.try_lock() {
-                Ok(mut registry) => registry.login_chatgpt(
-                    &cwd, || worker.codex_cancelled(ticket), Instant::now() + LOGIN_TIMEOUT),
+                Ok(mut registry) => (|| {
+                    let cancelled = || worker.codex_cancelled(ticket);
+                    // Browser login may launch its own temporary App Server.
+                    #[cfg(windows)]
+                    let _image = crate::windows_runtime::confirm_codex(&app, &mut registry, cancelled)
+                        .map_err(|reason| if reason == crate::windows_runtime::PROGRAM_CANCELLED {
+                            "cancelled"
+                        } else { "runtimeBlocked" })?;
+                    registry.login_chatgpt(&cwd, cancelled, Instant::now() + LOGIN_TIMEOUT)
+                })(),
                 Err(_) => Err("runtimeBusy"),
             };
             worker.finish_codex(ticket, outcome);
