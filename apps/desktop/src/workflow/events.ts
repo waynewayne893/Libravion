@@ -1,5 +1,8 @@
 import type { EventPage, Ref } from './contract.ts'
 
+export const runStates = Object.freeze(['draft', 'active', 'paused', 'stopping', 'stopped', 'done', 'failed', 'unknown'])
+export const nodeStates = Object.freeze(['pending', 'running', 'submitted', 'waiting', 'done', 'failed', 'blocked', 'unknown', 'stopped'])
+
 // Sequence numbers are assigned by the ledger. A single save can have
 // many events at the same millisecond, including changes to several nodes.
 export function consecutive(events: readonly { seq: number }[]) {

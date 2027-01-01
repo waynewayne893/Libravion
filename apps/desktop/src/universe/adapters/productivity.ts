@@ -2,6 +2,7 @@
 // cannot create tasks, unlock actions or provide a missing observation.
 import type { Flow, WorkflowPanelProps } from '../../workflow/contract.ts'
 import { nodeChoice, observeTask, projectState } from '../../workflow/observation.ts'
+import { projectTimeline } from './replay.ts'
 import type { Space } from '../model.ts'
 import { projectFlow, type WorkflowNodeProjection } from './workflowProjection.ts'
 
@@ -57,5 +58,6 @@ export function projectProductivity(flow: Flow | null, space: Space, panel?: Pan
     choices: flow?.definition.nodes.map(nodeChoice) ?? [],
     projectBudget: flow?.budgetUnavailable ? undefined : flow?.projectBudget,
     progress: flow && projectState(flow),
+    timeline: flow && projectTimeline(flow,space,base.nodes),
   }
 }

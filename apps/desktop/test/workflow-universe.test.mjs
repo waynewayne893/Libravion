@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
 import { inspect, prepareCanvasRejection } from '../src/universe/workflowScope.ts'
+import { frameAt, replayCursor, withEarlierEvents } from '../src/universe/adapters/replay.ts'
 import { projectProductivity } from '../src/universe/adapters/productivity.ts'
 import { currentIntent, reviewIntent } from '../src/workflow/reviewIntent.ts'
 import { act, buttonByText, closeComponentServer, loadDesktopModule, React, TestRenderer, textOf } from './componentHarness.mjs'
@@ -31,6 +32,95 @@ function sample() {
     })) } }
   return { flow, space, panel, spec, task }
 }
+
+function ledgerEvent(seq, patch={}) {
+  return { seq, nodeId:'t', time:now, label:'事件 ' + seq, state:'waiting', attempt:1, agent:'codex',
+    requestId:'private-turn', sessionId:'private-session', result:'private-body', evidence:['private-link'],
+    handoff:{excerpt:'private-excerpt'}, rejectionReason:'private-reason', ...patch }
+}
+
+test('the original ledger orders both planets across the eight-item detail cap and equal timestamps', () => {
+  const {flow,space,panel,spec,task}=sample()
+  space.planets.push({id:'q',name:'第二项',agent:'antigravity',nodeId:'u'},{id:'free',agent:'codex'})
+  flow.definition.nodes.push({...spec,id:'u',agent:'antigravity'})
+  flow.nodes.push({...task,id:'u'})
+  flow.events = Array.from({length:10},(_,i)=>ledgerEvent(i+1))
+  flow.events[8] = ledgerEvent(9,{nodeId:'u',agent:'antigravity',state:'submitted'})
+  flow.events[9] = ledgerEvent(10,{state:'done',label:'已核对<analysis>private-analysis</analysis>'})
+  const view = projectProductivity(flow,space,panel,now)
+  const t = view.timeline
+  assert.ok(t)
+  assert.deepEqual(t.events.map(e=>e.seq),[1,2,3,4,5,6,7,8,9,10])
+  assert.deepEqual(t.events.slice(-2).map(e=>[e.eventId,e.planetId,e.at]),[['event-9','q',now],['event-10','p',now]])
+  assert.equal(t.earlierBefore,null)
+  assert.equal(t.events[9].label,'已核对')
+  assert.doesNotMatch(JSON.stringify(t),/private|requestId|sessionId|evidence|result|handoff|rejectionReason|allowed|controls|budget|candidates/)
+  const at = seq => frameAt(t,replayCursor(t,seq))
+  assert.deepEqual(at(8).planets,{p:'awaiting',q:'unknown',free:'unlinked'})
+  assert.deepEqual(at(9).planets,{p:'awaiting',q:'awaiting',free:'unlinked'})
+  assert.deepEqual(at(10).planets,{p:'done',q:'awaiting',free:'unlinked'})
+  assert.deepEqual(Object.keys(at(10)).sort(),['event','planets'])
+  assert.equal(at(0),null)
+  assert.equal(at(11),null)
+})
+
+test('replay keeps human and flow steps without painting a previous owner, ambiguous link or local reservation as live', () => {
+  const {flow,space,panel}=sample()
+  flow.events = [ledgerEvent(1,{nodeId:null,agent:null,state:'active',attempt:0,time:0}),
+    ledgerEvent(2,{agent:'antigravity',state:'done'}),ledgerEvent(3,{agent:null,nodeId:'gate',state:'done'}),
+    ledgerEvent(4,{state:'running'}),ledgerEvent(5,{state:'failed'})]
+  const project = () => projectProductivity(flow,space,panel,now).timeline
+  const t = project()
+  assert.deepEqual(t.events.map(e=>e.planetId),[null,null,null,'p','p'])
+  assert.equal(t.events[0].at,0)
+  assert.equal(t.events[1].agent,'antigravity')
+  assert.equal(t.events[2].nodeId,'gate')
+  assert.equal(frameAt(t,replayCursor(t,2)).planets.p,'unknown')
+  const reservation = frameAt(t,replayCursor(t,4))
+  assert.equal(reservation.event.state,'running')
+  assert.equal(reservation.planets.p,'unknown')
+  assert.equal(frameAt(t,replayCursor(t,5)).planets.p,'failed')
+  space.planets.push({...space.planets[0],id:'duplicate'})
+  assert.ok(project().events.every(e=>e.planetId===null))
+  assert.equal(frameAt(project(),replayCursor(t,5)),null)
+})
+
+test('replay prepends only the requested sequence to the same observation and never renumbers the selected event', () => {
+  const {flow,space,panel}=sample()
+  flow.events=[ledgerEvent(4),ledgerEvent(5)]
+  const project = () => projectProductivity(flow,space,panel,now).timeline
+  const t=project(), before=replayCursor(t,4), selected=replayCursor(t,5)
+  assert.equal(t.earlierBefore,4)
+  const page={projectId:7,flow:{id:4,revision:9},before:4,events:[1,2,3].map(s=>ledgerEvent(s))}
+  for (const change of [{projectId:2},{flow:{id:8,revision:9}},{flow:{id:4,revision:8}},{before:5},
+    {events:[ledgerEvent(3)]},{events:[ledgerEvent(1),ledgerEvent(1),ledgerEvent(3)]},
+    {events:[ledgerEvent(1),ledgerEvent(2),ledgerEvent(3,{time:now+1})]}]) {
+    assert.equal(withEarlierEvents(t,before,{...page,...change}),null)
+  }
+  const older=withEarlierEvents(t,before,page)
+  assert.equal(older.earlierBefore,null)
+  assert.deepEqual(older.events.map(e=>e.seq),[1,2,3,4,5])
+  assert.deepEqual(t.events.map(e=>e.seq),[4,5])
+  assert.equal(withEarlierEvents(older,before,page),null)
+  assert.equal(withEarlierEvents(t,selected,page),null)
+  assert.deepEqual(frameAt(older,selected),frameAt(t,selected))
+  assert.doesNotMatch(JSON.stringify(older),/private/)
+  for (const change of [{projectId:8},{flow:{id:9,revision:9}},{flow:{id:4,revision:10}},{spaceId:'elsewhere'}]) {
+    assert.equal(frameAt(t,{...selected,...change}),null)
+  }
+  flow.revision++
+  assert.equal(withEarlierEvents(project(),before,page),null)
+  assert.equal(frameAt(project(),selected),null)
+  flow.events=[ledgerEvent(4),ledgerEvent(6)]
+  assert.equal(project(),null)
+  flow.events=[ledgerEvent(4),ledgerEvent(4)]
+  assert.equal(project(),null)
+  flow.events=[ledgerEvent(4)]
+  for (const bad of [{archived:true},{projectId:3},{workflow:{projectId:7,flowId:12}}]) {
+    assert.equal(projectProductivity(flow,{...space,...bad},panel,now).timeline,null)
+  }
+  assert.equal(projectProductivity(flow,space,{...panel,projectId:3},now).timeline,null)
+})
 
 test('a live pod shows scoped quota evidence and preserves the host candidate order without leaking choices or inputs', () => {
   const { flow, space, panel, spec } = sample()

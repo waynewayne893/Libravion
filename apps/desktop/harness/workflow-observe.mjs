@@ -12,6 +12,7 @@ const { verifyFiles } = await loadDesktopModule('/src/workflow/material.ts')
 globalThis.window = globalThis
 const host = await loadDesktopModule('/src/workflow/host.ts')
 const { projectProductivity } = await loadDesktopModule('/src/universe/adapters/productivity.ts')
+const { frameAt, replayCursor } = await loadDesktopModule('/src/universe/adapters/replay.ts')
 const { prepareCanvasRejection } = await loadDesktopModule('/src/universe/workflowScope.ts')
 const { workflowLayout } = await loadDesktopModule('/src/universe/workflowLayout.ts')
 const { emptyCounters } = await loadDesktopModule('/src/universe/model.ts')
@@ -113,6 +114,25 @@ async function observe(flow) {
   const previous = space
   space = workflowLayout(flow,emptyCounters(),flow.updatedAt)
   const view = projectProductivity(flow,space)
+  const {timeline} = view
+  assert.ok(timeline)
+  assert.deepEqual(timeline.flow,{id:flow.id,revision:flow.revision})
+  assert.deepEqual(timeline.events.map(e=>e.seq),flow.events.map(e=>e.seq))
+  assert.doesNotMatch(JSON.stringify(timeline),/_LOCAL|requestId|sessionId|sha256|result|evidence|handoff":|citations":|allowed|controls/)
+  for (const [i,event] of timeline.events.entries()) {
+    const original = flow.events[i]
+    assert.deepEqual([event.at,event.nodeId,event.agent,event.attempt,event.state],
+      [original.time,original.nodeId,original.agent,original.attempt,original.state])
+    const frame = frameAt(timeline,replayCursor(timeline,event.seq))
+    assert.deepEqual(frame.event,event)
+    if (!original.agent) assert.equal(event.planetId,null)
+    if (event.planetId) {
+      const planet=space.planets.find(p=>p.id===event.planetId)
+      assert.equal(planet.nodeId,event.nodeId)
+      assert.equal(planet.agent,event.agent)
+      if (event.state==='running') assert.equal(frame.planets[planet.id],'unknown')
+    }
+  }
   assert.equal(view.progress.revision,flow.revision)
   assert.equal(view.progress.completed,flow.nodes.filter(n => n.state === 'done').length)
   assert.equal(view.progress.usedAgentTurns,flow.usedAgentTurns)
@@ -125,6 +145,7 @@ async function observe(flow) {
     assert.equal(space.planets.length,0)
     assert.equal(view.progress.usedAgentTurns,0)
     assert.equal(projectProductivity(flow,previous).progress,null)
+    assert.equal(projectProductivity(flow,previous).timeline,null)
     seen.add('reused')
     return
   }

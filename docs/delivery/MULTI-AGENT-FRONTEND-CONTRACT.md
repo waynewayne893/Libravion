@@ -54,6 +54,14 @@
 
 　　版本变化后丢弃已读的旧页和未完成的响应。缺页、游标无效或核对失败时停止翻页，从当前流程刷新。该操作不保存、不派发、不更改待确认预览。原始事件可能含已选材料，仅供受控的任务面板使用，不保存到空间。
 
+### Universe 按原序号回放
+
+　　`projectProductivity(...).timeline` 为只读投影。`events` 保留原始 `seq`、`eventId`、`at`、`label`、`state`、`nodeId`、`attempt` 和当时的 `agent`。未匹配、已改派、人工或流程事件的 `planetId` 为空，仍保留其序号。时间 0 表示未报告。非连续记录或失效的范围返回空投影。不能把详情中的最近 8 条当成完整历史。
+
+　　C 从 `universe/adapters/replay.ts` 使用 `replayCursor(timeline, seq)` 固定所选序号。用 `frameAt(当前时间线, 游标)` 取 `{event, planets}`。空间、绑定、项目、版本或序号不再匹配时返回 `null`，应退出回放。留在历史视图时禁用所有写入，不叠加当下的额度、批准、工具或会话状态。请求登记事件的 `running` 只表示已占用，缺少独立的运行证据时星球维持 `unknown`。
+
+　　`earlierBefore` 有值时先为该序号取游标，再用上节的 `earlierEvents` 读取。响应返回后把此时的最新投影、原游标、响应交给 `withEarlierEvents`，仅接纳非空返回值。旧页附加到前端时已选序号不变。不可存入空间或由此生成派发凭据。
+
 ### 人工选定交接
 
 　　`node` 的 `action: "complete"` 允许人工节点在独立结论 `text` 外增加可选 `citations: [{sourceId,sourceAttempt,excerpt}]`。每个来源限一段连续原文，仅限当前已验收的直接 Agent 依赖。上限 5 个来源，每段 1,000 字，合计 4,000 字。保留原换行。手动提交与 `handoff.material` 为不同操作。发送预览只在直接输入中附加「人工选定引文」，不递归转交证据、文件或会话。该项同存于节点与完成事件，退回后须重新选择。`projectProductivity` 的 `citationSources` 只给来源与尝试。未声明则沿用原有交付。

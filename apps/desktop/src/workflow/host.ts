@@ -4,7 +4,7 @@ import { prepareLayout, type LayoutReview, type ProposedLayout } from './layout.
 import { validPublication } from './publication.ts'
 import { citationsMatch, validCitations, validMaterial, validSelection } from './material.ts'
 import { conversationText } from '../conversationText.ts'
-import { matchesPage } from './events.ts'
+import { matchesPage, nodeStates, runStates } from './events.ts'
 import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodParameter, MethodOrigin, MethodPattern } from './contract.ts'
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
@@ -19,11 +19,9 @@ const int = (n: number) => Number.isSafeInteger(n) && n >= 0
 const text = (value: unknown) => typeof value === 'string'
 const texts = (value: unknown) => Array.isArray(value) && value.every(text)
 const agent = (value: Agent | null) => value === null || agents.includes(value) || isLegacyGrok(value)
-const runStates = ['draft', 'active', 'paused', 'stopping', 'stopped', 'done', 'failed', 'unknown']
 const known = (values: string[], choices: string[]) => texts(values) && new Set(values).size === values.length &&
   values.every(value => choices.includes(value))
 const actions = ['complete', 'accept', 'approve', 'revoke', 'reject', 'retry', 'rework', 'assign', 'correct', 'dispatch', 'reconcile', 'stop']
-const nodeStates = ['pending', 'running', 'submitted', 'waiting', 'done', 'failed', 'blocked', 'unknown', 'stopped']
 
 function check(condition: unknown): asserts condition {
   if (!condition) throw new Error('Invalid workflow response')
