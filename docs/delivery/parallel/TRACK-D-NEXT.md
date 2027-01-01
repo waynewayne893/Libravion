@@ -18,7 +18,7 @@
 
 　　已在 Mac ARM64 独立工作树以原始 SHA 复现同一行的 `unknown variant poll`。验证命令为 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --bin Libravion native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only -- --exact --test-threads=1`。[Mac 原作业](https://github.com/waynewayne893/Libravion/actions/runs/53081222962/job/164371175587) 1103 通过、1 失败、15 忽略，也是同一个 Poll。A 已于 7b67c33 按上述补丁处理。D 从 #97 继承到 0a26cc10eb22fd326cda06488ca615c9a0bd08f2，合并时仅协调 previewHost.ts 的相同行，保留 A 的单次观测互斥和 D 的分页保护。A 的共享接线和更新器代码原样保留。原接入工作流只接受 #90 的目标分支与指定来源，#97 作为目标的后续分支需由集成人接入。
 
-　　另请 A 在 .github/workflows/native-local-onboarding.yml 的 pull_request.branches 增加 integration/preflight-030-four-track 并允许同仓库的 feat/native-runtime-readiness-030 仅指向该目标。保持原两条来源的目标约束、只读权限和测试命令。两项均由集成人接线，不修改更新器或工作流协议。
+　　获 Human 单独授权，D 仅调整 .github/workflows/native-local-onboarding.yml 的两处分支筛选，允许同仓库 #98 的 feat/native-runtime-readiness-030 指向 integration/preflight-030-four-track。保持原两条来源的目标约束、只读权限和测试命令。#97 后续 Mac 作业 164379407503 在合成浏览器测试等待 Chrome 就绪时失败；A 已在 1eae8b2 修复。D 原样继承对应测试与记录。
 
 ## 本轮 Mac Personal 授权脱敏实证
 
