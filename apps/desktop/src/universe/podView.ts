@@ -1130,6 +1130,41 @@ export function ringState(status: PodStatus): RingState {
 }
 
 /**
+ * The state of the instances of a space, in one line.
+ *
+ * The words are the host's: a space the host did not report says so
+ * instead of showing an empty count.
+ */
+export function galaxyStatusLine(
+  statuses: Readonly<Record<string, PlanetStatus>> | null | undefined,
+): string {
+  if (!statuses) return '运行状态：宿主未报告'
+  const counts = new Map<string, number>()
+  for (const status of Object.values(statuses)) counts.set(status, (counts.get(status) ?? 0) + 1)
+  const order = [
+    'submitted',
+    'running',
+    'awaiting',
+    'failed',
+    'done',
+    'unknown',
+    'waiting',
+    'stopped',
+    'stopping',
+    'pending',
+    'blocked',
+    'unlinked',
+  ]
+  const parts: string[] = []
+  for (const status of order) {
+    const count = counts.get(status)
+    if (!count) continue
+    parts.push(count + ' ' + (POD_STATUS_LABELS[status as PodStatus] ?? status))
+  }
+  return parts.length ? parts.join(' · ') : '运行状态：宿主未报告'
+}
+
+/**
  * The main ticks of a role on the tick ring, in degrees.
  *
  * The planner marks one point, the coordinator three, the reviewer four,

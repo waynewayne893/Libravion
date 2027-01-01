@@ -154,7 +154,7 @@
   top: calc(100% + 6px);
   left: 0;
   z-index: 40;
-  width: 320px;
+  width: min(440px, calc(100vw - 32px));
   max-height: 60vh;
   overflow: auto;
   display: flex;
@@ -343,6 +343,8 @@
 }
 
 .uni-space-name {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -372,6 +374,7 @@
 }
 
 .uni-space-actions {
+  flex: none;
   display: flex;
   gap: 2px;
 }
@@ -630,6 +633,9 @@
   --uni-red: #ff6b6b;
   --uni-unknown: #8a93a6;
   --uni-done: #69db7c;
+  --uni-grid: rgba(116, 140, 255, 0.075);
+  --uni-equator: rgba(116, 140, 255, 0.14);
+  --uni-star-dot: rgba(214, 222, 255, 0.9);
   --uni-star-codex: #66d9e8;
   --uni-star-antigravity: #e9ecef;
   --uni-star-deepseek: #38d9a9;
@@ -651,11 +657,106 @@
   --uni-red: #c92a2a;
   --uni-unknown: #868e96;
   --uni-done: #2b8a3e;
+  --uni-grid: rgba(59, 91, 219, 0.085);
+  --uni-equator: rgba(59, 91, 219, 0.18);
   --uni-star-codex: #0b7285;
   --uni-star-antigravity: #343a40;
   --uni-star-deepseek: #087f5b;
   --uni-star-minimax: #a61e4d;
   --uni-star-grok: #5c940d;
+}
+
+/* The galaxy switcher: every space is a small sky of its own. */
+.uni-space-map {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 52px;
+  margin-right: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  overflow: hidden;
+}
+
+.uni-space-state {
+  color: var(--lr-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.uni-minimap-light {
+  stroke-width: 1.6;
+}
+
+.uni-minimap-light.is-running {
+  stroke: var(--lr-status-running-fg);
+}
+
+.uni-minimap-light.is-submitted {
+  stroke: var(--uni-gold);
+}
+
+.uni-minimap-light.is-awaiting {
+  stroke: var(--uni-cobalt);
+}
+
+.uni-minimap-light.is-failed {
+  stroke: var(--uni-red);
+}
+
+.uni-minimap-light.is-done {
+  stroke: var(--lr-status-success-fg);
+}
+
+.uni-minimap-light.is-unknown {
+  stroke: var(--uni-unknown);
+}
+
+/* The deep space ---------------------------------------------------- */
+
+/* The graticule of the sky, one static equator, a field of very small
+   stars that follows the drag at a quarter of its speed, and a halo so
+   faint in the corners that it is only a deep blue. The paper theme keeps
+   the ink lines only. */
+.uni-canvas {
+  background-image:
+    radial-gradient(130% 100% at 0% 0%, rgba(30, 58, 138, 0.08), transparent 62%),
+    radial-gradient(130% 100% at 100% 100%, rgba(30, 58, 138, 0.08), transparent 62%);
+}
+
+:root[data-theme='light'] .uni-canvas {
+  background-image: none;
+}
+
+.uni-deep-space {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The field of stars. Its place is written, its size is painted: the
+   room around it never moves, so nothing ever leaves the window. */
+.uni-stars {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+}
+
+:root[data-theme='light'] .uni-stars {
+  display: none;
+}
+
+.uni-equator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 /* The marker itself. There is no card: the core stands at the left of the
@@ -1171,6 +1272,51 @@
 
 .uni-canvas[data-zoom='far'] .uni-star-core {
   transform: scale(1.8);
+}
+
+/* The far view keeps the rings and drops the ticks: a board read from
+   far away has stars and states, not a scale. */
+.uni-canvas[data-zoom='far'] .uni-star-ticks,
+.uni-canvas[data-zoom='far'] .uni-star-role-ticks {
+  display: none;
+}
+
+.uni-canvas[data-zoom='far'] .uni-star-ring {
+  stroke-width: 2.5;
+}
+
+/* The flag of the far view: only a result that waits and a failure keep
+   it. */
+.uni-star-flag {
+  position: absolute;
+  left: 68px;
+  top: 24px;
+  display: none;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border-left: 2.5px solid currentColor;
+  background: var(--uni-plate);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.uni-canvas[data-zoom='far'] .uni-star-flag {
+  display: block;
+}
+
+.uni-planet[data-status='submitted'] .uni-star-flag {
+  color: var(--uni-gold-text);
+}
+
+.uni-planet[data-status='failed'] .uni-star-flag {
+  color: var(--uni-red);
+}
+
+/* The head of a relation stands in the middle of its arc. */
+.uni-route-head {
+  pointer-events: none;
 }
 
 /* A route ----------------------------------------------------------- */
@@ -2069,6 +2215,17 @@
 .uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-delivery,
 .uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-parallel,
 .uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-branch {
+  animation: none;
+}
+
+/* The far view is a still picture: the light of a live relation does not
+   travel there either. */
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-dependency,
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-delegation,
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-handoff,
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-delivery,
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-parallel,
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-branch {
   animation: none;
 }
 

@@ -60,13 +60,21 @@ function contentBounds(
 
 // Semantic zoom: the canvas tells the stylesheet how close it is read, so the
 // detail can come and go without a re-render of every instance.
-function ZoomLevel({ target }: { target: RefObject<HTMLDivElement | null> }) {
+function ZoomLevel({
+  target,
+  onBand,
+}: {
+  target: RefObject<HTMLDivElement | null>
+  onBand?: (band: 'far' | 'mid' | 'near') => void
+}) {
   const { zoom } = useViewport()
   useEffect(() => {
     const node = target.current
     if (!node) return
-    node.dataset.zoom = zoom < 0.55 ? 'far' : zoom < 1 ? 'mid' : 'near'
-  }, [zoom, target])
+    const band = zoom < 0.6 ? 'far' : zoom < 1 ? 'mid' : 'near'
+    node.dataset.zoom = band
+    if (onBand) onBand(band)
+  }, [zoom, target, onBand])
   return null
 }
 
@@ -148,6 +156,9 @@ function CanvasInner({
   onView,
 }: SpaceCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<UniverseFlowNode>([])
+  // How close the board is read. The arcs of the relations are cut
+  // further when the cores stand big.
+  const [band, setBand] = useState<'far' | 'mid' | 'near'>('mid')
   const [edges, setEdges, onEdgesChange] = useEdgesState<UniverseFlowEdge>([])
   // What the selection keeps lit. The set is a view calculation: it never
   // reaches the space or the local store.
@@ -310,7 +321,8 @@ function CanvasInner({
           const sameData =
             existing.data?.route === route &&
             existing.data?.status === status &&
-            existing.data?.dimmed === dimmed
+            existing.data?.dimmed === dimmed &&
+            existing.data?.band === band
           const sameHandles =
             existing.sourceHandle === sourceHandle && existing.targetHandle === targetHandle
           const sameRuntime = existing.data?.runtime === runtime
@@ -320,7 +332,7 @@ function CanvasInner({
             sourceHandle,
             targetHandle,
             selected,
-            data: sameData && sameRuntime ? existing.data : routeEdgeData(route, status, label, dimmed, runtime),
+            data: sameData && sameRuntime ? existing.data : routeEdgeData(route, status, label, dimmed, runtime, band),
           }
         }
         return {
@@ -331,11 +343,11 @@ function CanvasInner({
           sourceHandle,
           targetHandle,
           selected,
-          data: routeEdgeData(route, status, label, dimmed, runtime),
+          data: routeEdgeData(route, status, label, dimmed, runtime, band),
         }
       })
     })
-  }, [space.routes, routeStatuses, selectedRouteId, dimming, related])
+  }, [space.routes, routeStatuses, selectedRouteId, dimming, related, band])
 
   const handleNodesChange = useCallback(
     (changes: NodeChangeset<UniverseFlowNode>) => {
@@ -634,8 +646,9 @@ function CanvasInner({
       aria-label="协作空间画布"
       onContextMenu={handleContextMenu}
     >
-      <ZoomLevel target={canvasRef} />
+      <ZoomLevel target={canvasRef} onBand={setBand} />
       <UniverseRouteMarkers />
+      <DeepSpace />
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -656,7 +669,7 @@ function CanvasInner({
         onMoveEnd={handleMoveEnd}
         defaultViewport={space.viewport}
         minZoom={0.25}
-        maxZoom={2.2}
+        maxZoom={1.6}
         nodesDraggable={editable}
         nodesConnectable={editable}
         elementsSelectable
@@ -666,7 +679,7 @@ function CanvasInner({
         nodeDragThreshold={2}
         proOptions={{ hideAttribution: true }}
       >
-        <Background gap={32} size={1} color="var(--uni-dot)" />
+        <Background variant="lines" gap={160} size={1} color="var(--uni-grid)" />
         <Controls showInteractive={false} />
       </ReactFlow>
       {ghost && <GhostPreview drawing={ghost} />}
@@ -707,6 +720,70 @@ function CanvasInner({
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+// The micro stars of the deep space. They stand still in the sky and
+// follow the drag at a quarter of its speed, so the board has a depth.
+const STARS: readonly (readonly [number, number, number])[] = [
+  [0.06, 0.14, 0.22], [0.15, 0.42, 0.14], [0.21, 0.78, 0.2], [0.28, 0.22, 0.12], [0.34, 0.61, 0.24],
+  [0.41, 0.11, 0.18], [0.46, 0.85, 0.16], [0.53, 0.34, 0.25], [0.59, 0.71, 0.14], [0.64, 0.19, 0.22],
+  [0.71, 0.48, 0.15], [0.76, 0.88, 0.2], [0.83, 0.27, 0.24], [0.89, 0.63, 0.13], [0.94, 0.15, 0.19],
+  [0.11, 0.66, 0.15], [0.24, 0.08, 0.18], [0.38, 0.47, 0.12], [0.51, 0.92, 0.21], [0.67, 0.07, 0.16],
+  [0.79, 0.74, 0.18], [0.91, 0.41, 0.22], [0.04, 0.89, 0.16], [0.44, 0.29, 0.13], [0.62, 0.56, 0.19],
+]
+
+function DeepSpace() {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const stars = useRef<HTMLDivElement | null>(null)
+  const painted = useRef({ w: 0, h: 0 })
+  const { x, y } = useViewport()
+  // The field of stars follows the drag at a quarter of its speed. The
+  // place of the field is written outside of React, so a drag never
+  // repaints the board.
+  useEffect(() => {
+    const el = stars.current
+    if (!el) return
+    el.style.backgroundPosition = x * 0.25 + 'px ' + y * 0.25 + 'px'
+  }, [x, y])
+  // Every star is one pixel, wherever the canvas is.
+  useEffect(() => {
+    const el = stars.current
+    if (!el) return
+    const paint = () => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      if (!w || !h) return
+      if (w === painted.current.w && h === painted.current.h) return
+      painted.current = { w, h }
+      const dots = STARS.map(([fx, fy, opacity]) =>
+        '<rect x="' + (fx * w - 0.5).toFixed(2) + '" y="' + (fy * h - 0.5).toFixed(2) +
+        '" width="1" height="1" fill="#D6DEFF" opacity="' + opacity + '"/>').join('')
+      el.style.backgroundImage =
+        'url("data:image/svg+xml,' +
+        encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + dots + '</svg>') +
+        '")'
+      el.style.backgroundSize = w + 'px ' + h + 'px'
+    }
+    paint()
+    const observer = new ResizeObserver(paint)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <div className="uni-deep-space" ref={ref} aria-hidden="true">
+      <div className="uni-stars" ref={stars} />
+      <svg className="uni-equator" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <path
+          d="M 0 62 Q 52 28 100 44"
+          fill="none"
+          stroke="var(--uni-equator)"
+          strokeWidth="1"
+          strokeDasharray="4 6"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
     </div>
   )
 }

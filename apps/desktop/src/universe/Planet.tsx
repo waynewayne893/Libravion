@@ -334,6 +334,13 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
         <Handle type="target" position={Position.Left} id="left-target" className="uni-handle uni-handle-target" />
         <Handle type="source" position={Position.Left} id="left-source" className="uni-handle" />
       </span>
+      {/* The far view keeps one flag: a result that waits, or a
+          failure. */}
+      {((status as PodStatus) === 'submitted' || status === 'failed') && (
+        <span className="uni-star-flag" data-status={status}>
+          {word}
+        </span>
+      )}
       {/* The number of the instance in the catalogue of its agent. */}
       <span className="uni-star-cat">
         {catalog}

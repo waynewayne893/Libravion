@@ -1007,6 +1007,7 @@ export function UniverseView({
           runtime={runtime}
           projectId={projectId}
           projectName={projectName}
+          statuses={statuses}
           searchRef={searchRef}
           open={spaceMenuOpen}
           onToggle={() => setSpaceMenuOpen((value) => !value)}
