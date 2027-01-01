@@ -51,6 +51,7 @@ const PREVIEW_SCHEMA: u32 = 1;
 const UNKNOWN: &str = "UNKNOWN · 未取得原连接可核验终态，禁止自动重发";
 const WRITE: &str = "本地 Preview 记录写入失败";
 const EXIT_UNKNOWN: &str = "无法确认 ACP 进程已退出，保留所有权并暂停重连与更新。";
+pub(crate) const PREVIEW_CHECK_PENDING: &str = "正在核对本机 Agent 状态，请稍后重试。";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PreviewAgent {
@@ -1633,9 +1634,23 @@ impl Host {
     /// request, a connecting slot or an unreconciled pending/UNKNOWN turn all
     /// stop an update from silently interrupting the Agent.
     pub fn active_tasks(&self) -> Vec<String> {
+        self.probe_tasks(false)
+    }
+
+    pub(crate) fn update_tasks(&self) -> Vec<String> {
+        self.probe_tasks(true)
+    }
+
+    // Inspect connection ownership and pending work under one snapshot.
+    // Contention must block installation but proves nothing about a process.
+    fn probe_tasks(&self, _for_update: bool) -> Vec<String> {
         let mut tasks = Vec::new();
         match self.inner.try_lock() {
             Ok(inner) => {
+                #[cfg(target_os = "macos")]
+                if _for_update && Self::holds_mac_process(&inner) {
+                    tasks.push("请先断开本机 Agent 并核对进程退出。".into());
+                }
                 if inner.store_error.is_some() || !self.book_current() {
                     tasks.push(
                         "Native Preview 持久记录无法核验，需先只读核对；不会自动重发".into(),
@@ -1667,11 +1682,13 @@ impl Host {
                     tasks.push(format!("{label} 有未确认完成的任务"));
                 }
             }
-            Err(_) => tasks.push("Preview 正在处理请求".into()),
+            Err(std::sync::TryLockError::WouldBlock) => tasks.push(PREVIEW_CHECK_PENDING.into()),
+            Err(std::sync::TryLockError::Poisoned(_)) => tasks.push("本机 Agent 状态未知，更新已暂停。".into()),
         }
         match self.active.try_lock() {
             Ok(slot) if slot.is_some() => tasks.push("Preview Agent 任务正在运行".into()),
-            Err(_) => tasks.push("Preview 任务状态正在检查".into()),
+            Err(std::sync::TryLockError::WouldBlock) => tasks.push(PREVIEW_CHECK_PENDING.into()),
+            Err(std::sync::TryLockError::Poisoned(_)) => tasks.push("Preview 任务状态未知，更新已暂停。".into()),
             _ => {}
         }
         tasks

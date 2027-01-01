@@ -16,7 +16,7 @@
 +    let unchanged = h.handle(Request::Poll { known: [tag.to_owned()].into(), recent: true }, |_| {}).unwrap();
 ```
 
-　　已在 Mac ARM64 独立工作树以原始 SHA 复现同一行的 `unknown variant poll`。验证命令为 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --bin Libravion native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only -- --exact --test-threads=1`。D 不改共享测试或 CI 选择器。原接入工作流只接受 #90 的目标分支与指定来源，#97 作为目标的后续分支需由集成人接入。
+　　已在 Mac ARM64 独立工作树以原始 SHA 复现同一行的 `unknown variant poll`。验证命令为 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --bin Libravion native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only -- --exact --test-threads=1`。[Mac 原作业](https://github.com/waynewayne893/Libravion/actions/runs/53081222962/job/164371175587) 1103 通过、1 失败、15 忽略，也是同一个 Poll。A 已于 7b67c33 按上述补丁处理。D 从 #97 继承到 0a26cc10eb22fd326cda06488ca615c9a0bd08f2，合并时仅协调 previewHost.ts 的相同行，保留 A 的单次观测互斥和 D 的分页保护。A 的共享接线和更新器代码原样保留。原接入工作流只接受 #90 的目标分支与指定来源，#97 作为目标的后续分支需由集成人接入。
 
 　　另请 A 在 .github/workflows/native-local-onboarding.yml 的 pull_request.branches 增加 integration/preflight-030-four-track 并允许同仓库的 feat/native-runtime-readiness-030 仅指向该目标。保持原两条来源的目标约束、只读权限和测试命令。两项均由集成人接线，不修改更新器或工作流协议。
 
@@ -31,6 +31,8 @@
 
 　　其余三家仅沿用 #92 历史记录。Antigravity 的旧授权不适用于 1.6.6，需本人在支持新引导的应用重新确认。MiniMax Code 和 Grok Build 先前仅握手且要求登录。DeepSeek 曾恢复无消息隔离会话。以上均无本轮真实可发证据。
 
+　　经新增单独许可，在 eda81de9321244eafb816066a70cc2eddc07faf8 上用 CODEX_ONLY_NO_TURNS 独占复核一次，程序绑定和握手通过，ChatGPT 已登录，模型 9 个，额度与账户匹配且允许普通用量，进程关闭成功。首次失败的根因未确定。此次未触及其他四家，未测发送、停止或恢复。新增许可已用完。
+
 ## 运行授权与重连接口
 
 　　macLifecycle.bindingRevision 为进程内的可选关联值。只有本机运行许可与已有进程归属一致时才提供，新许可、程序或配置范围变化会使旧重连中止。它不证明登录、额度或启动许可。更换账户后的复核仍依赖官方协议。重连拒绝旧进程未退出、会话仍打开、结果未知或新进程无存活证据。账户中心按握手、登录要求、目录及计费分开显示，不再将进程已退出的旧快照显示为可运行。定向回归及类型检查已通过。
@@ -44,6 +46,8 @@
 　　已在 D 的 provider_driver/session_checks.rs 用桌面公开 status 入口及仓库 Node 对端复算。验证已知历史省略、第二轮导致旧标签失效、账户版 Flash 目录保持、重放拒绝以及重启后保留两轮且不自动打开会话。内部 poll 仍拒绝外部反序列化。Mac 定向测试通过，原始联合测试仍待 A 处理。
 
 　　Mac 定向 Rust 28 项通过，2 项忽略。前端定向 109 项通过，后增账户卡用例所在文件 5 项通过，重复项目不累加。npm run typecheck 通过。
+
+　　继承 0a26cc1 后，Mac 原失败用例及联合定向 Rust 32 项通过，2 项忽略。联合前端 142 项通过。原联合版 0539ea5 对 P1 主场景按原脚本续跑后集齐 8 对有效记录，复算 5/6，空闲 CPU 中位 0.881%，8 轮中 2 轮达标。另有 1 次可见状态翻页失败，不计为稳定通过。
 
 ## 实施范围与检查点
 

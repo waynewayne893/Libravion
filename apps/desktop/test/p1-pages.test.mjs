@@ -103,17 +103,18 @@ test('background revocation still invalidates a pending page, even when its tag 
   assert.deepEqual(host.snapshot.sessions[0].history, [])
 })
 
-test('a late status cannot erase the page or supersede a newer observation', async t => {
+test('a slow poll stays single-flight and its late status cannot erase the page', async t => {
   await mount(t)
   const finish = []
   respond = action => action.op === 'historyPage' ? page : new Promise(resolve => finish.push(resolve))
   await act(async () => timer())
   await act(async () => timer())
-  await act(async () => { finish[1](snapshot({ ...meta, historyUnchanged: true })) })
-  await act(async () => { finish[0](snapshot({ ...meta, locked: true, history: [] })) })
+  assert.equal(finish.length, 1)
   assert.equal(host.snapshot.sessions[0], tail)
-  await act(async () => timer())
   await act(async () => { assert.equal(await host.loadEarlier(tail), true) })
-  await act(async () => { finish[2](snapshot(tail)) })
+  await act(async () => { finish[0](snapshot(tail)) })
+  await act(async () => timer())
+  assert.equal(finish.length, 2)
+  await act(async () => { finish[1](snapshot({ ...meta, historyUnchanged: true })) })
   assert.deepEqual(host.snapshot.sessions[0].history, [...page.history, ...tail.history])
 })

@@ -424,15 +424,16 @@ export function usePreviewHost(
   useEffect(() => {
     if (loading) return
     let disposed = false
-    let recovering = false
-    let poll = 0
+    // A slow runtime check may take longer than one tick. Keep only one
+    // observation (including its optional recovery) in flight.
+    let observing = false
     const timer = window.setInterval(() => {
-      if (disposed || busyRef.current || recovering) return
-      // A timer tick supersedes older polls. Only a new projection or a
-      // recovery attempt supersedes a revision-bound, read-only page.
-      const observation = ++poll
+      if (disposed || busyRef.current || observing) return
+      observing = true
+      // An unchanged observation cannot invalidate a revision-bound page.
+      // Only a new projection or a real recovery attempt supersedes it.
       let token = generation.current
-      const current = () => !disposed && !busyRef.current && observation === poll && token === generation.current
+      const current = () => !disposed && !busyRef.current && token === generation.current
       const started = performance.now()
       const base = snapshotRef.current
       const tags = pending.current.size ? [] : knownHistory(base)
@@ -450,15 +451,11 @@ export function usePreviewHost(
           if (next.reconnectPending !== true || next.closed || next.noProviderMode ||
               next.storeError || pending.current.size || !current()) return
           if (next === base) token = ++generation.current
-          recovering = true
-          try {
-            const recovered = await provider.reconnectLost<PreviewSnapshot>()
-            if (current()) commit(recovered)
-          } finally {
-            recovering = false
-          }
+          const recovered = await provider.reconnectLost<PreviewSnapshot>()
+          if (current()) commit(recovered)
         })
         .catch(() => {})
+        .finally(() => { observing = false })
     }, 3000)
     return () => {
       disposed = true
