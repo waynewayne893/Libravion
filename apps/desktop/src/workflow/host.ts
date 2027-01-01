@@ -1,5 +1,6 @@
 import { isLegacyGrok } from '../productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
+import { prepareLayout, type LayoutReview, type ProposedLayout } from './layout.ts'
 import { validPublication } from './publication.ts'
 import { citationsMatch, validCitations, validMaterial, validSelection } from './material.ts'
 import { conversationText } from '../conversationText.ts'
@@ -307,6 +308,24 @@ export async function captureTemplate(projectId: number, flow: Flow) {
   check(packet?.projectId === projectId && packet.flow?.id === ref.id && packet.flow.revision === ref.revision &&
     isCollaboration(packet.template) && matchesShape(packet.template,flow.definition))
   return packet.template
+}
+
+// The template round trip checks the anonymous shape. Personalize only
+// reviewed Agent text. Native advise validates the resulting Definition
+// without persisting a flow, reserving turns or changing any assignment.
+export async function proposeLayout(projectId: number, layout: ProposedLayout, review: LayoutReview): Promise<Proposal> {
+  check(int(projectId) && projectId > 0)
+  const { template, tasks, goal, hasParallel } = prepareLayout(layout,review)
+  const draft = await proposeTemplate(projectId,template,goal)
+  const definition = { ...draft.definition, nodes:draft.definition.nodes.map((n,i) =>
+    i < tasks.length ? { ...n, ...tasks[i] } : n) }
+  check(emptyDraft(template,goal,definition))
+  await advise(projectId,definition)
+  return { definition, reasons:[
+    '根据已核对的布局建立草稿。保留任务名称、角色、目标与验收要求。请重新选择 Agent、模型与轮次。起始为零轮。',
+    '依赖与门禁转为人工审批，只传递审批意见和证据。每条交接或交付连线单独选取原文。所有任务交由本人最终验收。',
+    ...(hasParallel ? ['并行连线不传递内容。并发上限允许同时派发，实际仍取决于依赖、会话和额度。'] : []),
+  ] }
 }
 
 export async function proposeTemplate(projectId: number, template: CollaborationTemplate, goal:string): Promise<Proposal> {

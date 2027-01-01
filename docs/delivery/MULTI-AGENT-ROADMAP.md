@@ -2,7 +2,7 @@
 
 ## #97 生产力增量
 
-　　[当前登记](parallel/TRACK-B.md)继承下列实现。按任务契约、目标规划、精选交接、方法复用、Universe 投影和三类场景推进。执行仍使用原 DAG、原生会话及账本，方法复用必须清除项目输入与权限。进度以[实施状态](MULTI-AGENT-IMPLEMENTATION-STATUS.md)首节为准。
+　　[当前登记](parallel/TRACK-B.md)继承下列实现。按任务契约、目标规划、精选交接、方法复用、Universe 投影和三类场景推进。执行仍使用原 DAG、原生会话及账本，方法复用必须清除项目输入与权限。画布布局须经本人核对、匿名结构检查和原生任务校验，保留人工步骤与零轮预算。进度以[实施状态](MULTI-AGENT-IMPLEMENTATION-STATUS.md)首节为准。
 
 　　从 Build 686 的 `175eaa65962408956ac41db9e66d91c719ac8e9a` 独立演进。继承 ADR-01 至 ADR-05、[复用图](../open-source/REUSE-MAP.md)与[登记](../open-source/INTEGRATION-REGISTER.md)。沿用 Rust、Tauri、SQLite、React、TypeScript 与现有锁文件。无新增推理循环、云服务、浏览器驱动、调度进程或跨端同步。进度见[实施状态](MULTI-AGENT-IMPLEMENTATION-STATUS.md)，空间衔接见[前端契约](MULTI-AGENT-FRONTEND-CONTRACT.md)。
 

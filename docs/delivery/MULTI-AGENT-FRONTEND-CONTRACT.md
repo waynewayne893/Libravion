@@ -12,6 +12,20 @@
 
 　　共享接线需保留 C 的视觉与宿主增量。在 `hostWorkflow.view` 调用本投影，传入经项目校验的面板观察值。在 `workflowScope.inspect` 复读时核对同一动作集。在 `DesktopUniverse` 把核验后的 `page.action`、`page.reason` 经 `requestedAction`、`requestedReason` 传给 `Run`。只有驳回或撤销原因可编辑预填，项目、版本、节点、尝试、请求、会话及实例变化时弃用。不会自动审批。
 
+### 布局提案转草稿
+
+　　供 C 在 `Constellation.tsx` 确认后调用。保留本机模板入口。用当前项目和重新核对的数据调用 `await host.proposeLayout(projectId, proposal, {goal, issues, parallel})`。`proposal` 为 `parseConstellationProposal` 的当前编辑结果，`issues` 须传解析器原始问题清单，有修复或丢弃时先让本人处理并重新解析。`goal` 为本人核对的本次目标，`parallel` 省略时为 1。每个 `planet` 要有唯一 `key`、`name`、`role`、`goal` 和 `acceptance`。空白或缺失时在编辑器补齐，不从角色猜任务和标准。调用前可用 `workflow/layout.ts` 的 `prepareLayout` 本地预检。`host.problem` 可展示简短提示。
+
+| 布局关系 | v2 草稿含义 |
+| --- | --- |
+| 实例 | 仅保留已核对的名称、角色、目标和验收要求。复核者用 `freshText`，需要上游。其他角色用 `plainText` |
+| `dependency`、`gate` | 每条插入一次人工审批。下游只引用审批意见和证据 |
+| `handoff`、`delivery` | 每条插入一个独立的人工交接。分别决定给每个任务的内容 |
+| `parallel` | 不传递成果，不创建依赖。须明确允许至少 2 并发，两端互不依赖。不能保证同时启动 |
+| `branch`、`delegation` | 暂不映射，保留人工调整路径。未知或损坏的连线、循环、超过 32 节点或 16 层时均拒绝生成 |
+
+　　模板只传匿名结构。最终人工审批直接覆盖全部 Agent。宿主先用 `proposeTemplate` 核对 v2，再用 `advise` 验证填入本次任务的定义。返回 `Proposal`，目标项目内由现有编辑器打开 `{...proposal, prior:null}`。不保存、不派发，起始零轮，不复制模型、服务、备用服务、会话、位置、说明或历史授权。项目、可见方案或修订在等待期间改变就丢弃返回值。C 与集成人可在 `Universe.tsx`、`DesktopUniverse.tsx` 增加独立回调，沿用 `onProposeTemplate` 的作用域检查。已有 `collaborationWire` 仍只处理 v2 星座。
+
 ### 画布原地驳回
 
 　　`universe/workflowScope.ts` 的 `await prepareCanvasRejection(scope, projectId, planetId, reason, host)` 供 C 的实例卡片使用。`host` 是原有 `workflow/host.ts` 的 `read`、`change`。只有已提交、待人核对、能核实本次执行身份和完整可见成果的 Agent 节点可走此接口。先核对展示状态和原生复读，只返回临时确认对象。原因去首尾空白，限 1 至 512 字符。原因不进工作流输入、模型或空间存储。

@@ -154,6 +154,12 @@ pub(super) fn serve(
             Some("submit") => submit(core, host, req, session, agent),
             _ => Err("Operation outside synthetic fixture".into()),
         };
+        // The browser deliberately switches to project 2, which is
+        // outside this fixture. Do not mask an in-project listing failure.
+        if req["op"] == "list" && answer.is_err() {
+            assert_eq!(packet["projectId"], 2);
+            assert_eq!(answer.as_ref().unwrap_err().to_string(), "Wrong isolated project");
+        }
         emit(match answer {
             Ok(value) => json!({"seq":packet["seq"],"value":value}),
             Err(error) => json!({"seq":packet["seq"],"error":error.to_string()}),

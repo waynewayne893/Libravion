@@ -12,6 +12,12 @@ export type CollaborationTemplate = {
   format:1; version:2; collaboration:{ steps:Step[]; policy: typeof boundary & { parallel:number } }
 }
 
+export function collaborationPlan(steps:Step[], parallel:number): CollaborationTemplate {
+  const template: CollaborationTemplate = { format:1, version:2, collaboration:{steps, policy:{...boundary,parallel}} }
+  if (!isCollaboration(template)) throw '请核对循环依赖、复核来源及人工步骤。整个计划不能超过 16 层。'
+  return template
+}
+
 export function reviewTemplate(): CollaborationTemplate {
   return { format:1, version:2, collaboration:{ policy:{ ...boundary, parallel:1 }, steps:[
     {task:{kind:'agent',role:'executor',needs:'plainText'},dependsOn:[]},

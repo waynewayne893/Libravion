@@ -78,6 +78,30 @@ export async function planJobs({click,fill,visibleText,until,capture,evidence,js
   for (const op of ['proposeProductivity','advise']) assert.equal(reads.filter(r => r.op === op && !r.failed).length,4)
   assert.ok(reads.every(r => ['list','projectBudget','advise','proposeProductivity'].includes(r.op)))
   evidence.plans = plans
+  // Call the B entry through the same isolated Vite / Rust bridge, without
+  // claiming a C control is connected or persisting an imported layout.
+  const beforeLayout = evidence.requests.length
+  const reviewed = await js(`(async () => {
+    const host = await import('/src/workflow/host.ts')
+    const planet = (key, role) => ({key,role,name:'核对 '+key,goal:'本步目标 '+key,acceptance:'验收 '+key,
+      agent:'codex',model:'DO_NOT_IMPORT',fallback:'antigravity'})
+    const layout = {goal:'OLD_GOAL',planets:[planet('design','planner'),planet('work','executor'),planet('audit','auditor')],
+      routes:[{key:'a',sourceKey:'design',targetKey:'work',kind:'gate'},
+        {key:'b',sourceKey:'work',targetKey:'audit',kind:'handoff'}]}
+    return await host.proposeLayout(1,layout,{goal:'本次孤立任务',issues:[]})
+  })()`)
+  const draft = reviewed.definition
+  assert.equal(draft.policy.maxAgentTurns,0)
+  assert.equal(draft.goal,'本次孤立任务')
+  assert.deepEqual(draft.nodes.map(n=>[n.kind,n.dependsOn]),[
+    ['agent',[]],['agent',['step4']],['agent',['step5']],['approval',['step1']],
+    ['human',['step2']],['approval',['step1','step2','step3']],
+  ])
+  assert.equal(draft.nodes[2].acceptance,'验收 audit')
+  assert.ok(draft.nodes.every(n=>!n.agent && !n.fallback && !n.energy && !n.context && !n.links.length))
+  assert.doesNotMatch(JSON.stringify(draft),/OLD_GOAL|DO_NOT_IMPORT/)
+  assert.deepEqual(evidence.requests.slice(beforeLayout).map(r=>r.op),['proposeTemplate','advise'])
+  evidence.layout = {nodes:draft.nodes.length,turns:draft.policy.maxAgentTurns,humanSteps:3}
   await click('回到空间')
 }
 
