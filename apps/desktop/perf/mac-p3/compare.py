@@ -12,6 +12,7 @@ sys.path.insert(0, str(P2))  # P1 and P2 both have a report.py.
 import detail
 import history
 import idle
+import overlap
 import repeat
 import report
 import rich
@@ -19,7 +20,7 @@ import rich
 PRIMARY = "p3"
 EXTRAS = {
     "idle": (idle, 3), "control": (idle, 3), "history": (history, 8),
-    "repeat": (repeat, 3), "rich": (rich, 3),
+    "repeat": (repeat, 3), "rich": (rich, 3), "overlap": (overlap, 3),
 }
 
 
@@ -56,22 +57,50 @@ def supplement(folder, key, resume):
     print(key, result.get("stats", result.get("medians")))
 
 
-def print_checks(data):
-    for name, group in (("primary", data), ("confirmation", data["replica"])):
-        print(name)
-        for v in ("before", "after"):
-            rows = [t[v] for t in group["trials"]]
-            hits = sum(all(r[k] <= x for k, x in verify.LIMIT.items()) for r in rows)
-            gates = sum(median(r[k] for r in rows) <= x for k, x in verify.LIMIT.items())
-            print(v, gates + 1, "of 6 including integrity,", hits, "of 8 trials within all limits")
+def stability(data):
+    # Use per-trial unrounded gate values from the raw process counters.
+    groups = [data["trials"], data["replica"]["trials"]]
+    groups.append(groups[0] + groups[1])
+    assert [len(rows) for rows in groups] == [8, 8, 16]
+    def cell(rows, version):
+        values = [r[version] for r in rows]
+        assert all(t["verified"] == {"chunks": 1360, "turns": 512} for t in values)
+        return dict(pairs=len(values),
+                    passed=1 + sum(median(r[k] for r in values) <= cap for k, cap in verify.LIMIT.items()),
+                    hits={k: sum(r[k] <= cap for r in values) for k, cap in verify.LIMIT.items()},
+                    together=sum(all(r[k] <= cap for k, cap in verify.LIMIT.items()) for r in values),
+                    load=median(r["hostOneMinuteLoad"] for r in values))
+    return [{v: cell(rows, v) for v in ("before", "after")} for rows in groups]
+
+
+def reliability_panel(data):
+    def column(version, row):
+        info = row[version]
+        return (f'<td>{info["together"]}/{info["pairs"]}</td>'
+                f'<td>{info["hits"]["idleCpuPct"]}/{info["pairs"]}</td>'
+                f'<td>{info["load"]:.1f}</td>')
+    rows = "".join(f'<tr><td>{label}</td>{column("before",r)}{column("after",r)}</tr>'
+                   for label, r in zip(("首测", "复测", "合看"), stability(data)))
+    manual = data["overlap"]["stats"]
+    return f"""<section class="card" id="reliability"><h2>每组同时达标情况</h2>
+<div class="scroll"><table><thead><tr><th>轮次</th>
+<th>P2 六项</th><th>P2 空闲</th><th>P2 系统负载</th>
+<th>P3 六项</th><th>P3 空闲</th><th>P3 系统负载</th>
+</tr></thead><tbody>{rows}</tbody></table></div>
+<p>六项列统计同一次完整测试中全部达标的组数。空闲列单看 6.2 秒内 CPU 不超过 0.70% 的组数。
+系统负载取带历史进程启动前整机 1 分钟负载的中位数。两轮都保留所有有效样本。</p>
+<p>单独安排翻页与正常状态轮询重叠，每版各三次。需要手动重试的次数为 P2 的 {manual["before"]} 次和 P3 的 {manual["after"]} 次。这项补测不计入上表。</p></section>"""
 
 
 def validate(folder, candidate):
     check_bundles(folder, candidate)
     data = report.validate(folder, candidate, primary=PRIMARY, baseline=BASE)
     assert "repeat" in data and "confirmation" in data and "lookup" not in data
+    data["overlap"] = overlap.summarize(folder, 3, primary=PRIMARY)
+    assert data["overlap"] == json.loads((folder/"overlap-mac-686.json").read_text())
     assert data["ids"]["html"] == json.loads((P2/"p2-mac-686.json").read_text())["ids"]["html"]
-    print_checks(data)
+    for name, group in zip(("primary", "confirmation", "combined"), stability(data)):
+        print(name, group)
     return data
 
 
@@ -81,6 +110,8 @@ def render(data):
     template = template[:template.index('<section class="card" id="lookup"')] + template[template.index('<details class="card" id="repeat"'):]
     template = template[:template.index("if(d.lookup){")] + template[template.index("if(d.repeat){"):]
     template = template.replace("P2", "P3").replace("P1", "P2")
+    start = template.index('<div class="grid">')
+    template = template[:start] + reliability_panel(data) + template[start:]
     return report.render(data, template=template)
 
 
@@ -89,7 +120,9 @@ if __name__ == "__main__":
     folder = Path(location).resolve()
     assert (command in EXTRAS and options == ["--resume"]) or not options
     if command == "verify":
-        text = render(validate(folder, candidate))
+        checked = validate(folder, candidate)
+        record(folder/"stability-mac-686.json", stability(checked))
+        text = render(checked)
         output = folder/"Mac-P3-686.html"
         if output.exists():
             assert text == output.read_text()
@@ -104,4 +137,4 @@ if __name__ == "__main__":
         elif command in EXTRAS:
             supplement(folder, command, bool(options))
         else:
-            raise ValueError("phases | idle | control | history | repeat | rich | verify")
+            raise ValueError("phases | idle | control | history | repeat | rich | overlap | verify")
