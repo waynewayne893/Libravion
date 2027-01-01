@@ -2,6 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { describeConnection } from '../src/accountConnection.ts'
+import { macConnectionIssue, macRecovery } from '../src/macRuntimeRecovery.ts'
+import { previewQuota } from '../src/quotaModel.ts'
 import { buildAccountRows } from '../src/agentAccountModel.ts'
 import { confirmedPreviewDisconnect, reconnectPreviewAccount } from '../src/accountReconnect.ts'
 
@@ -15,7 +17,7 @@ function snapshot(runtime, overrides = {}, sessions = []) {
       connected, connecting: false, blocked: false, safeToStart: true,
       runtime, transport: runtime && runtime + '-transport', manualDisconnect: !connected,
       next: runtime && runtime + '-1', jobActive: connected ? 1 : null,
-      hello: connected ? { protocolVersion: 1, agentVersion: '1.6.6' } : null,
+      hello: connected ? { protocolVersion: 1, agentName: 'Antigravity ACP Server', agentVersion: '1.6.6' } : null,
       install: { available: true, kind: agent, isolation: { safe: true, verifiedCliVersion: '1.6.6' } },
       macLifecycle: { phase: connected ? 'connected' : 'idle', authorized: true,
         profile: 'personal', approvedVersion: '1.6.6', bindingRevision: revision },
@@ -70,6 +72,8 @@ test('stale open, partial or unresolved sessions survive a stop and veto retry f
   const closed = { agent, id: 'id', open: false, history: [], locked: false }
   for (const session of [
     { ...closed, open: true }, { ...closed, locked: true },
+    { ...closed, open: undefined }, { ...closed, locked: undefined },
+    { ...closed, locked: null }, { ...closed, open: null },
     ...['unknown', 'pending', 'newState'].map(state => ({ ...closed, history: [{ state }] })),
     { ...closed, history: [null] },
   ]) {
@@ -135,4 +139,57 @@ test('account cards distinguish a live handshake, a lost child, a login challeng
   assert.doesNotMatch(flash.reason, /PRIVATE/)
   assert.deepEqual(flash.models, [])
   assert.equal(flash.run, '受限')
+})
+
+test('a contradictory Mac owner invalidates the same connection across account, composer and quota', async () => {
+  const live = fresh.agents[agent]
+  const grant = live.macLifecycle
+  for (const patch of [
+    { jobActive: 0 }, { runtime: '' }, { transport: null }, { hello: null },
+    { blocked: true }, { safeToStart: false }, { install: { ...live.install, available: false } },
+    { hello: { ...live.hello, agentName: 'PRIVATE_OTHER' } },
+    { hello: { ...live.hello, agentVersion: '1.6.4' } },
+    { macLifecycle: { ...grant, authorized: false } },
+    { macLifecycle: { ...grant, profile: 'PRIVATE_PROFILE' } },
+    { macLifecycle: { ...grant, bindingRevision: 'PRIVATE' } },
+  ]) {
+    const view = snapshot('fresh', patch)
+    const state = view.agents[agent]
+    assert.equal((await reconnect(stopped, view))[0], 'connectUnknown')
+    assert.equal(card(patch).connection, '未知')
+    const recovery = macRecovery(state)
+    assert.equal(recovery?.disconnect, '断开并核对')
+    assert.ok(macConnectionIssue(state))
+    const quota = previewQuota(agent, { previewSnapshot: view, noProviderMode: false, manifests: [] }, null, Date.now())
+    assert.equal(quota.state, 'unavailable')
+    assert.equal(quota.allowed, null)
+    assert.deepEqual(quota.models, [])
+    assert.equal(quota.readBlock, macConnectionIssue(state))
+    assert.doesNotMatch(JSON.stringify([recovery, quota]), /PRIVATE/)
+  }
+  const challenge = { ...live, authState: 'needsLogin', next: null }
+  assert.equal(macRecovery(challenge), null)
+  assert.equal(macConnectionIssue(challenge), '')
+  assert.equal(macRecovery({ ...live, connected: false })?.disconnect, undefined)
+  assert.ok(macConnectionIssue({ ...live, connected: false }))
+})
+
+test('a partial stop or a stale handshake cannot admit a new owner', async () => {
+  for (const patch of [
+    { macLifecycle: 'invalid' }, { macLifecycle: { phase: 'failed', authorized: true, bindingRevision: 7 } },
+    { hello: fresh.agents[agent].hello }, { blocked: true },
+  ]) {
+    const partial = snapshot(null, patch)
+    assert.equal(confirmedPreviewDisconnect(partial, agent), false)
+    assert.deepEqual(await reconnect(partial), ['disconnectUnknown', ['disconnect']])
+  }
+  for (const patch of [{ jobActive: 0 }, { hello: null }, { macLifecycle: 'unknown' }]) {
+    const calls = []
+    const outcome = await reconnectPreviewAccount(agent, snapshot('prior', patch), async ({ op }) => {
+      calls.push(op)
+      return op === 'disconnect' ? stopped : fresh
+    }, new AbortController().signal)
+    assert.equal(outcome, 'disconnectUnknown')
+    assert.deepEqual(calls, [])
+  }
 })

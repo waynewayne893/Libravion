@@ -1,3 +1,4 @@
+import { previewLinkProblem } from './accountReconnect.ts'
 import type { PreviewAgentState } from './nativePreviewModel'
 
 type Recovery = {
@@ -24,8 +25,14 @@ export function macRecovery(state?: PreviewAgentState): Recovery | null {
   switch (status.phase) {
     case 'idle':
     case 'failed':
-    case 'connected':
       return null
+    case 'connected': {
+      // The lifecycle observation and the last process count can straddle
+      // an exit. Preserve the explicit recovery path until the next snapshot.
+      if ('bindingRevision' in status && state?.connected !== true) return unknown
+      const problem = previewLinkProblem(state)
+      return problem ? { label: '连接待核对', detail: problem, disconnect: '断开并核对' } : null
+    }
     case 'connecting':
       return { label: '正在连接', detail: '正在核对进程和协议，请等待本次连接结束。' }
     case 'owned':

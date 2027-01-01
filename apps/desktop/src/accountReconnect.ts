@@ -8,12 +8,16 @@ type Run = (operation: { op: 'disconnect' | 'connect'; agent: PreviewAgent }) =>
 // as unresolved, even when the current UI cannot render them.
 function unsettled(snapshot: PreviewSnapshot, agent: PreviewAgent) {
   return snapshot.sessions.some(session => session.agent === agent &&
-    (session.locked || session.history.some(turn => turn?.state !== 'completed' && turn?.state !== 'notSent')))
+    (session.locked !== false || typeof session.open !== 'boolean' ||
+      session.history.some(turn => turn?.state !== 'completed' && turn?.state !== 'notSent')))
 }
 
 function revision(state: PreviewAgentState) {
   const grant = state.macLifecycle
-  if (!grant || !('bindingRevision' in grant)) return undefined
+  if (grant == null) return undefined
+  if (typeof grant !== 'object') return null
+  if (!('bindingRevision' in grant)) return undefined
+  if (grant.profile !== 'isolated' && grant.profile !== 'personal') return null
   const key = grant.bindingRevision
   return typeof key === 'string' && /^[a-f0-9]{16}$/.test(key) ? key : null
 }
@@ -23,7 +27,9 @@ function observedAgent(snapshot: PreviewSnapshot | null, agent: PreviewAgent) {
       snapshot.storeError !== null || unsettled(snapshot, agent)) return null
   const state = snapshot.agents[agent]
   if (!state || state.connecting !== false || state.blocked !== false || state.safeToStart !== true ||
-      state.install?.available !== true || revision(state) === null) return null
+      state.install?.available !== true) return null
+  const current = revision(state)
+  if (current === null || (current && state.install.kind !== agent)) return null
   if (agent === 'antigravity' && (state.install.isolation as { safe?: boolean } | undefined)?.safe !== true) return null
   if (state.macLifecycle && (state.macLifecycle.authorized !== true ||
       (state.connected ? state.macLifecycle.phase !== 'connected' : !['idle', 'failed'].includes(state.macLifecycle.phase)))) return null
@@ -37,16 +43,27 @@ export function previewLinkProblem(state?: PreviewAgentState): string | null {
   if (state?.connected !== true) return null
   const liveGrant = state.macLifecycle
   const current = revision(state)
-  if (current === null || (liveGrant && (liveGrant.phase !== 'connected' || !liveGrant.authorized))) {
+  if (current === null || (liveGrant && (liveGrant.phase !== 'connected' || liveGrant.authorized !== true)) ||
+      (current && (state.blocked !== false || state.connecting !== false ||
+        state.safeToStart !== true || state.install?.available !== true))) {
     return '原连接的运行授权或进程状态已变化，请先核对原连接。'
   }
   if ((state.jobActive !== undefined || current) &&
       (!Number.isSafeInteger(state.jobActive) || (state.jobActive ?? 0) < 1)) {
     return '未确认原进程仍在运行。请先核对退出状态，不会重发消息。'
   }
-  if (state.hello === null || ((state.hello?.protocolVersion !== undefined || current ||
-       state.jobActive !== undefined && state.hello !== undefined) && state.hello?.protocolVersion !== 1)) {
+  const hello = state.hello
+  const requireProtocol = current !== undefined || hello?.protocolVersion !== undefined ||
+    (state.jobActive !== undefined && hello !== undefined)
+  if (hello === null || (requireProtocol && hello?.protocolVersion !== 1)) {
     return '未确认兼容的 ACP 握手。请检查官方客户端版本并重新连接。'
+  }
+  if (current && state.install?.kind === 'antigravity') {
+    const version = (state.install.isolation as { verifiedCliVersion?: unknown } | undefined)?.verifiedCliVersion
+    if (typeof version !== 'string' || !version || version !== liveGrant?.approvedVersion ||
+        hello?.agentName !== 'Antigravity ACP Server' || hello.agentVersion !== version) {
+      return 'Antigravity 返回的产品或版本与本机核验记录不一致，请重新核验原程序。'
+    }
   }
   if ([state.runtime, state.transport].some(id => (id !== undefined || current) &&
       (typeof id !== 'string' || !id.trim()))) {
@@ -76,6 +93,7 @@ export function confirmedPreviewDisconnect(snapshot: unknown, agent: PreviewAgen
   const state = snapshot.agents[agent]
   if (unsettled(snapshot, agent) || snapshot.sessions.some(s => s.agent === agent && s.open)) return false
   return state?.manualDisconnect === true && state.connected === false && state.connecting === false &&
+    state.blocked === false && state.hello == null && revision(state) !== null &&
     state.runtime === null && state.transport === null && state.jobActive === null && state.next === null &&
     (!state.macLifecycle || ['idle', 'failed'].includes(state.macLifecycle.phase))
 }
@@ -93,7 +111,7 @@ export async function reconnectPreviewAccount(agent: PreviewAgent, initial: Prev
   }
   let stopped = before
   if (before.connected === true) {
-    if (!before.runtime || !before.transport) return 'disconnectUnknown'
+    if (!before.runtime || !before.transport || previewLinkProblem(before)) return 'disconnectUnknown'
     const result = await attempt('disconnect')
     const next = observedAgent(result, agent)
     if (!next || !confirmedPreviewDisconnect(result, agent) || !sameBinding(before, next)) {
@@ -101,7 +119,8 @@ export async function reconnectPreviewAccount(agent: PreviewAgent, initial: Prev
     }
     stopped = next
   }
-  if (signal.aborted || stopped.connected !== false || stopped.runtime !== null || stopped.transport !== null ||
+  if (signal.aborted || stopped.connected !== false || stopped.hello != null ||
+      stopped.runtime !== null || stopped.transport !== null ||
       stopped.jobActive !== null || stopped.next !== null) return 'disconnectUnknown'
   const reply = await attempt('connect')
   const connected = observedAgent(reply, agent)
