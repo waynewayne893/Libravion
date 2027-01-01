@@ -7,6 +7,7 @@ import { issue, layers, linkProblem } from '../src/workflow/model.ts'
 
 globalThis.window = globalThis
 const { WorkflowPanel } = await loadDesktopModule('/src/WorkflowPanel.tsx')
+const { Run } = await loadDesktopModule('/src/workflow/Run.tsx')
 after(closeComponentServer)
 const commit = 'a'.repeat(40)
 const issueUrl = 'https://github.com/example/demo/issues/42'
@@ -36,7 +37,7 @@ function single(changes = {}, extra = {}) {
   return flow
 }
 
-async function mount(t, handle, overrides = {}) {
+async function mount(t, handle, overrides = {}, component = WorkflowPanel) {
   let renderer
   let props = {
     projectId: 7, sessions: [], onOpenSession: () => assert.fail('unexpected session navigation'),
@@ -54,7 +55,7 @@ async function mount(t, handle, overrides = {}) {
     delete globalThis.__TAURI_INTERNALS__
     assert.ok(calls.every(call => call.command === 'workflow_request'))
   })
-  const element = () => React.createElement(WorkflowPanel, props)
+  const element = () => React.createElement(component, props)
   await act(async () => { renderer = TestRenderer.create(element()) })
   const all = type => renderer.root.findAllByType(type)
   function button(needle) {
@@ -664,6 +665,55 @@ test('a waiting approval is distinct from a dependency blocker and may accept a 
   assert.deepEqual(ui.calls.at(-1).request, { op: 'node', nodeId: 'review', action: 'revoke',
     agent: null, text: '已撤回授权', flow: { id: 9, revision: 3 }, evidence: [] })
   assert.match(ui.text(), /已停止/)
+})
+
+test('a review draft belongs to one live request and is erased on the next observed revision', async t => {
+  let flow = single({ state:'submitted', attempt:1, requestId:'request', sessionId:'1', allowed:['accept','reject'], result:'合成结果' })
+  const ui = await mount(t, req => { assert.equal(req.op, 'read'); return flow }, {
+    visible:true, id:9, initial:flow, selectedNode:flow.nodes[0].id,
+    requestedAction:'reject', requestedReason:'  需要独立复算  ',
+  }, Run)
+  const comment = () => ui.all('textarea').find(el => el.props['aria-label'] === '驳回原因（驳回时必填）')
+  assert.equal(comment().props.value, '需要独立复算')
+  assert.equal(ui.button('验收通过并解锁后续任务').props.disabled, true)
+  await ui.input(comment(), '更新复算范围')
+  await ui.click('刷新状态')
+  assert.equal(comment().props.value, '更新复算范围')
+  flow = { ...flow, revision:4 }
+  await ui.click('刷新状态')
+  assert.equal(comment().props.value, '')
+  assert.ok(ui.button('驳回成果').props.disabled)
+  assert.deepEqual(ui.calls.map(c => c.request.op), ['read','read','read'])
+})
+
+test('a proposed refusal cannot accidentally approve the gate and stays editable until explicit confirmation', async t => {
+  const flow = fixture(templates[0], { state:'active', controls:['pause','stop'] })
+  Object.assign(flow.nodes[0], { state:'done', attempt:1 })
+  Object.assign(flow.nodes[1], { state:'waiting', allowed:['approve','reject'] })
+  const ui = await mount(t, req => {
+    if (req.op === 'read') return flow
+    assert.equal(req.action, 'reject')
+    return { ...flow, revision:2, state:'failed', nodes:[flow.nodes[0],
+      { ...flow.nodes[1], state:'failed', attempt:1, result:req.text, allowed:[] }] }
+  }, { visible:true, id:9, initial:flow, selectedNode:'review', requestedAction:'reject', requestedReason:'数据需复算' }, Run)
+  assert.equal(ui.calls.length, 1)
+  assert.equal(ui.button('批准').props.disabled, true)
+  await ui.input('审批意见（拒绝时必填）', '核对脚本输出')
+  assert.equal(ui.button('批准').props.disabled, true)
+  await ui.click('拒绝并记录原因')
+  assert.deepEqual(ui.calls.at(-1).request, { op:'node', nodeId:'review', action:'reject', text:'核对脚本输出',
+    evidence:[], agent:null, flow:{ id:9, revision:1 } })
+})
+
+test('cancelling a proposed revocation discards its text without changing the workflow', async t => {
+  const flow = single({ state:'done', attempt:1, requestId:'r', sessionId:'1', result:'合成结果', allowed:['revoke'] })
+  const ui = await mount(t, req => { assert.equal(req.op, 'read'); return flow }, {
+    visible:true, id:9, initial:flow, selectedNode:flow.nodes[0].id, requestedAction:'revoke', requestedReason:'核对变更' }, Run)
+  assert.equal(ui.all('textarea').find(el => el.props['aria-label'] === '撤销原因').props.value, '核对变更')
+  await ui.click('保留批准')
+  await ui.click('撤销批准')
+  assert.ok(ui.button('确认撤销并停止派发').props.disabled)
+  assert.equal(ui.calls.length, 1)
 })
 
 test('a project switch or unrelated host response cannot expose an old workflow', async t => {

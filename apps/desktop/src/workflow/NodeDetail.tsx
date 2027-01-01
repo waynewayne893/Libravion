@@ -11,8 +11,10 @@ import { Handoff } from './Handoff'
 import { MaterialDetails, SelectMaterial } from './Materials'
 import { validMaterial } from './material'
 import type { Mutation } from './host'
+import type { ReviewIntent } from './reviewIntent'
+import { canPublish, requestLock } from './observation'
 import { sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
-import { AgentSelect, InputScope, Status, TextField } from './Parts'
+import { AgentSelect, InputScope, Stamp, Status, TextField } from './Parts'
 
 type Args = Pick<WorkflowPanelProps, 'onOpenSession' | 'sessions' | 'energy'> & {
   flow: Flow
@@ -20,6 +22,7 @@ type Args = Pick<WorkflowPanelProps, 'onOpenSession' | 'sessions' | 'energy'> & 
   run: NodeRun
   disabled: boolean
   pending: boolean
+  review?: ReviewIntent | undefined
   change: (request: Mutation) => void
   send: (selection: SendSelection) => void
   choose: (id: string) => void
@@ -84,14 +87,15 @@ function PublishResult({ flow, run, disabled, change }: Pick<Args, 'flow' | 'run
   </div>
 }
 
-function Actions({ flow, node, run, energy, disabled, pending, sessions, send, change }: Args) {
-  const [note, setNote] = useState('')
+function Actions({ flow, node, run, energy, disabled, pending, sessions, send, change, review }: Args) {
+  const [note, setNote] = useState(review?.reason ?? '')
+  const [declining, setDeclining] = useState(review?.action === 'reject' && node.kind === 'approval')
   const [proof, setProof] = useState('')
   const [draft, setFeedback] = useState<string | null>(null)
   const feedback = draft ?? node.context
   const changed = feedback.trim() !== node.context.trim()
   const [agent, setAgent] = useState(node.agent)
-  const [stop, setStop] = useState(false)
+  const [stop, setStop] = useState(review?.action === 'revoke')
   const allowed = (action: Action) => run.allowed.includes(action)
   const unknown = run.state === 'unknown'
   const reviewable = !!run.result.trim() && conversationText(run.result) === run.result && lengthOf(run.result) <= limits.result
@@ -182,11 +186,13 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
             onClick={() => act('complete', note.trim(), evidence)}>提交交付结果</button>}
     </>}
     {node.kind === 'approval' && (run.state === 'waiting' || allowed('approve') || allowed('reject')) && <>
-      <TextField label="审批意见（拒绝时必填）" rows={3} value={note} limit={limits.result} onChange={setNote} disabled={disabled} />
+      {declining && <small>已带入拒绝原因，请核对后再提交。若要批准，请先清空拒绝原因。</small>}
+      <TextField label="审批意见（拒绝时必填）" rows={3} value={note} limit={limits.result} disabled={disabled}
+        onChange={value => { setNote(value); if (!value.trim()) setDeclining(false) }} />
       <TextField label="审批证据（可选）" rows={2} value={proof} onChange={setProof} disabled={disabled} hint={linkHint} />
       {invalid && <small className="wf-error">{invalid}</small>}
       <div className="lr-toolbar">
-        <button tabIndex={0} type="button" className="wf-primary" disabled={disabled || invalidNote || !allowed('approve')}
+        <button tabIndex={0} type="button" className="wf-primary" disabled={disabled || declining || invalidNote || !allowed('approve')}
           onClick={() => act('approve', note.trim(), evidence)}>批准</button>
         <button tabIndex={0} type="button" className="wf-danger" disabled={disabled || invalidNote || !note.trim() || !allowed('reject')}
           onClick={() => act('reject', note.trim(), evidence)}>拒绝并记录原因</button>
@@ -230,6 +236,7 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
 export function NodeDetail(props: Args) {
   const { flow, node, run, sessions, onOpenSession, choose } = props
   const linked = linkedSession(sessions, node.agent, run.sessionId)
+  const lock = requestLock(run)
   return <section className="lr-detail wf-stack" aria-label="节点详情">
     <div className="wf-line">
       <strong>{node.title}</strong>
@@ -287,7 +294,7 @@ export function NodeDetail(props: Args) {
       {run.evidence.length > 0 && <Evidence items={run.evidence} />}
     </div>}
     {run.handoff && <MaterialDetails selection={run.handoff} />}
-    {!flow.executionUnavailable && !flow.publicationsUnavailable && flow.state === 'done' && node.kind === 'agent' && run.state === 'done' && run.result &&
+    {canPublish(flow, node, run) &&
       <PublishResult key={JSON.stringify([flow.id, flow.revision, run.id])} {...props} />}
     {run.execution && <div className="wf-stack">
       <small>执行实例 <code>{run.execution.instanceId.slice(0, 12)}</code> · {run.execution.protocol} · {run.execution.model}
@@ -295,13 +302,15 @@ export function NodeDetail(props: Args) {
       <small>运行时 <code>{run.execution.runtimeId}</code>
         {run.execution.catalogEpoch !== null && ' · 模型目录版本 ' + run.execution.catalogEpoch}</small>
     </div>}
+    {lock && <small>待核对原请求 · 第 {lock.attempt} 次尝试
+      {lock.since !== undefined && <> · 登记于 <Stamp time={lock.since} /></>}{lock.isolated && ' · 已隔离'}</small>}
     {run.requestId && <small>请求 <code>{run.requestId}</code></small>}
     {run.sessionId && <div className="wf-line">
       <small>{linked ? agentName(linked.agent) + ' · ' + linked.title : '本项目中未找到关联会话'}（{run.sessionId}）</small>
       <button tabIndex={0} type="button" disabled={!linked} onClick={() => linked && onOpenSession(linked.agent, linked.id)}>打开会话</button>
     </div>}
     <Replanning {...props} key={flow.revision + ':' + node.id} />
-    <Actions {...props} key={JSON.stringify([flow.id, node.id, node.agent, run.state, run.attempt, node.kind === 'approval' || run.state === 'submitted' ? flow.revision :
+    <Actions {...props} key={JSON.stringify([flow.id, props.review?.binding, node.id, node.agent, run.state, run.attempt, node.kind === 'approval' || run.state === 'submitted' ? flow.revision :
       node.kind === 'human' ? node.dependsOn.map(id => flow.nodes.find(n => n.id === id)?.requestId) : null])} />
   </section>
 }

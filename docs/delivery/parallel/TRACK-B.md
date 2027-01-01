@@ -11,7 +11,7 @@
 | 隔离与禁区 | 独立 node_modules、dist、Cargo target、临时 SQLite、工作区和日志。保留 #91 工作树。A 安装与签发、C 视觉与其测试、D 账户和运行时、共享注册、迁移及依赖均不写入。真实双订阅按 Human 指令暂停 |
 | [√] 输入自测 | 离线前端构建、工作流及 Universe 等 296 项、Rust workflow 121 项通过，1 项忽略。真实验收仍待授权 |
 | [√] 原生测试 · 集成人与 D | #97 `7b67c33` 已使用类型化请求处理下述问题，B 固定基线保留原测试。 [#97 CI](https://github.com/waynewayne893/Libravion/actions/runs/53081222962) Windows 原生测试失败，本机独立复现。`native_preview/tests.rs` 251/256 把内部 `#[serde(skip)] Request::Poll` 当公开 JSON 解析。请改用经 `provider_driver.rs` 校验的 `status { knownHistory, recent }` 路由，或在该测试直接向 `Host::handle` 传入类型化 Poll，保留 Flash 与历史增量断言。无需开放 poll 或变更生产协议 |
-| [√] 合成浏览器 · 集成人 | #97 `1eae8b2d` 已核对真实子进程、临时目录中的端口和合成页地址。原  [#97 `0a26cc10` 的 Mac CI](https://github.com/waynewayne893/Libravion/actions/runs/53083798041/job/164379407503) 在 `test/browser-tools.test.mjs` 第 121 行等待 Chrome DevTools 超时。更新后的 [CI](https://github.com/waynewayne893/Libravion/actions/runs/53084311101) 两平台通过该步。B 未改浏览器或 CI 配置 |
+| [√] 合成浏览器 · 集成人 | #97 `1eae8b2d` 已核对真实子进程、临时目录中的端口和合成页地址。原 [#97 `0a26cc10` 的 Mac CI](https://github.com/waynewayne893/Libravion/actions/runs/53083798041/job/164379407503) 在 `test/browser-tools.test.mjs` 第 121 行等待 Chrome DevTools 超时。更新后的 [CI](https://github.com/waynewayne893/Libravion/actions/runs/53084311101) 两平台通过该步。B 未改浏览器或 CI 配置 |
 | [ ] 文件协调 · C 与集成人 | 只读核对 `feat/universe-productivity-ux-030` 从 `0539ea59` 开始的在途变更，C 正接线 `DesktopUniverse.tsx` 和 `universe/adapters/{hostWorkflow,workflow,workflowProjection}.ts`。本轮保留这四份增量给 C，B 先在 `workflow/` 提供宿主校验、审批预填及投影数据，禁止对四文件整份选边。D `029b0ed` 相对 #97 `0a26cc10` 与 B 本轮无同路径增量 |
 | [ ] 跨线请求 · C | `test/universe-contract-alignment.test.mjs` 把缺字段登记为断言。B 新增真实投影后，请 C 同步将相应缺失断言换成字段与消费行为断言，核对 `UNIVERSE-FRONTEND-SYNC-STATUS.md`。B 保持 C 文件原样并独立验证接线 |
 | [ ] 跨线请求 · C 与集成人 | `Inspector.tsx` 驳回传第四参，撤销传第三参，`Universe.tsx` 仅转发两参。请统一为 `(planetId, action, scope, reason?)`，只给驳回和撤销传已填写的原因。B 在 `DesktopUniverse.tsx` 复核绑定后仅作可编辑预填，仍需任务面板确认 |
@@ -21,6 +21,8 @@
 | [√] III | 接续 `8953d6fc`，在原 `handoff` 增加可选结构化材料和文件复核。原生状态校验仍以已验收原文、请求、尝试及预览摘要为准。 |
 | [√] IV | 从 `b3063e7f` 接续。复用原星座结构、方法账本与事件，显式确认后可在新项目参数化复用，历史按接收项目过滤。无新表或迁移。 |
 | [√] D 观察结果 | 从 `5a9f0bba` 接续。用 D 的 `currentPreviewRuntime` 同时复核会话和 Energy。旧目录不得覆盖授权已撤、进程未就绪或握手异常。33 项前端合成用例及构建通过，原生授权及发送仍由 D 持有。#98 `029b0ed` 合入后建议由 D 把 `previewLinkProblem` 统一纳入现有读取函数，B 可去除对应字段复核 |
+| [√] V · 宿主 | 从 `ffa497a5` 接续。新增 `universe/adapters/productivity.ts` 组合既有投影，`workflow/observation.ts` 提供状态、预算、额度候选、交接、决定与原请求锁。C 的在途文件未改。另收到 E 主账户协作边界，产品登录不参与本线 Agent 授权或派发判据，无文件重叠。 |
+| [ ] 最小接线请求 · C 与集成人 | `hostWorkflow.view` 与 `workflowScope.inspect` 共用 `projectProductivity`，以当前面板填充候选，复读仍检查动作。`DesktopUniverse.tsx` 给 `Run` 传 `requestedAction={page.action} requestedReason={page.reason}`，免去重复抄写。详细接口见 [B 契约](../MULTI-AGENT-FRONTEND-CONTRACT.md)。仅宿主读法和可编辑预填，不改变权限 |
 | [ ] 验收 | 离线先核对每次请求对应的原生会话、独立复核与人工决定，再验证三类任务的产物和重启恢复。两家真实订阅的交接与复核待 Human 恢复和另行核验 |
 
 ## #91 历史工作树与基线

@@ -1,5 +1,7 @@
 import { linkedSession } from './destination'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { currentIntent, reviewIntent } from './reviewIntent'
+import { projectState } from './observation'
 import { conversationText } from '../conversationText'
 import type { Flow, WorkflowPanelProps } from './contract'
 import type { Draft } from './Editor'
@@ -118,13 +120,25 @@ function initialSelection(flow: Flow) {
     flow.nodes.find(n => n.state === 'submitted' || n.state === 'waiting' || n.state === 'running') ?? flow.nodes[0]!
 }
 
-export function Run(props: RunProps & Edit & { selectedNode?: string | undefined; onMap?: (flow: Flow) => void }) {
+export function Run(props: RunProps & Edit & {
+  selectedNode?: string | undefined
+  requestedAction?: string | undefined
+  requestedReason?: string | undefined
+  onMap?: (flow: Flow) => void
+}) {
   const { flow, reading, writing, readError, error, awaiting, pending, refresh, change, dispatch, disabled } = useRun(props)
   const [selection, choose] = useState(props.selectedNode ?? '')
+  const [intent, discard] = useState(() => reviewIntent(props.initial, props.selectedNode, props.requestedAction, props.requestedReason))
+  const review = props.visible && !readError && !error && flow?.projectId === props.projectId &&
+    flow.id === props.id ? currentIntent(intent, flow, selection) : undefined
+  // Never repopulate a discarded comment after a node switch, new receipt
+  // or failed observation, even when the user returns to the first node.
+  useEffect(() => { if (intent && !review) discard(undefined) }, [intent, review])
   const [viewMode, setViewMode] = useState<'list' | 'topology'>('list')
   const run = flow && (flow.nodes.find(n => n.id === selection) ?? initialSelection(flow))
   const node = flow?.definition.nodes.find(n => n.id === run?.id)
   const policy = flow?.definition.policy
+  const progress = flow && projectState(flow)
 
   return <div className="wf-stack">
     <div className="wf-line">
@@ -138,7 +152,7 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
     {(!flow && reading || writing || awaiting) && <small role="status">
       {writing ? '正在提交操作…' : awaiting ? '正在等待派发回执…' : '正在读取工作流…'}
     </small>}
-    {flow && run && node && policy && <>
+    {flow && run && node && policy && progress && <>
       <div className="lr-page-head">
         <div className="wf-line"><strong>{flow.name}</strong><Status state={flow.state} /></div>
         <small>#{flow.id} · 版本 {flow.revision} · 更新于 <Stamp time={flow.updatedAt} /></small>
@@ -146,7 +160,8 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
       </div>
       <div className="lr-card wf-stack">
         <div className="wf-line">
-          <strong>已完成 {flow.nodes.filter(item => item.state === 'done').length} / {flow.nodes.length} 个节点</strong>
+          <strong>已完成 {progress.completed} / {progress.total} 个节点</strong>
+          {progress.lastEvent && <small>最近记录 #{progress.lastEvent}</small>}
           <span>Agent 已用 {flow.usedAgentTurns} / {policy.maxAgentTurns} 轮</span>
         </div>
         <small>Agent 并发上限 {policy.parallel} · 每节点重试上限 {policy.maxRetries} · 最多 {policy.maxDepth} 层
@@ -173,7 +188,7 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
         {viewMode === 'list' && (
           <NodePicker nodes={flow.definition.nodes} runs={flow.nodes} selected={run.id} choose={choose} />
         )}
-        <NodeDetail energy={props.energy} flow={flow} node={node} run={run} pending={pending.has(run.id)}
+        <NodeDetail review={review} energy={props.energy} flow={flow} node={node} run={run} pending={pending.has(run.id)}
           disabled={disabled || !props.visible} sessions={props.sessions} onOpenSession={props.onOpenSession}
           choose={choose} send={dispatch} change={change} />
       </div>

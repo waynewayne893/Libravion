@@ -2,6 +2,14 @@
 
 ## #97 增量 · 任务与交付
 
+### Universe 生产力读模型
+
+　　`universe/adapters/productivity.ts` 的 `projectProductivity(flow, space, panel?, now?)` 调用既有 `projectFlow`。只接受当前项目、流程及非归档绑定。`panel` 只需 `projectId, sessions, energy`。每次读数改变或到期时用当下快照重算，禁止将结果存回 Space。`progress` 取自持久版本、时间、最近事件序号、完成数及轮次。`choices` 保留角色、备用、依赖、目标、验收、偏好与预期交付，不含私有上下文。`projectBudget` 与 `nodes[id].budget` 同源。`issues` 分列不可用原因，保留停止和对账通道。
+
+　　`nodes[id]` 带 `publicationCount`、`followUp`、`decision`、`rejectionReason`、`lock`、`delivery` 文件标识和 `energy`。未发布时不补数字，补查选项不带尚未填写的问题。未知请求的登记时间只取原生记录。候选沿用 `recommend`，先排除过期观测，再投影仅含当前 Agent 的额度窗口，不携带登录或会话资料。`details[id].allowed` 中的 `publish` 只导航到选取原文表单，真正保存仍经 `op: publish` 验证。
+
+　　共享接线需保留 C 的视觉与宿主增量。在 `hostWorkflow.view` 调用本投影，传入经项目校验的面板观察值。在 `workflowScope.inspect` 复读时核对同一动作集。在 `DesktopUniverse` 把核验后的 `page.action`、`page.reason` 经 `requestedAction`、`requestedReason` 传给 `Run`。只有驳回或撤销原因可编辑预填，项目、版本、节点、尝试、请求、会话及实例变化时弃用。不会自动审批。
+
 ### 已验收星座与方法库
 
 　　`methods.share` 的可选 `constellation { edition, scope }` 须由 Human 在核对结构后选入，未选时保留旧版清单。`methods.library` 列出当前有效的结构、适用场景、交付类型和本项目至多五次使用记录。源流程引用仅返回所属项目。撤回后再分享递增版号。`methods.apply` 用接收项目的 `origin { id, edition, stamp }`、目标、最终验收条件及可选单节点输入生成零轮草稿。无原项目正文、凭据、会话和派发权限。保存时重新核对 `origin`、拓扑与交付类型，结构已改可解除关联。首次事件保留 `methodOrigin`，撤回不删除已保存的本地流程。
