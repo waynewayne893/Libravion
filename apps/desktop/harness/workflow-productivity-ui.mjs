@@ -175,7 +175,9 @@ export async function useLibrary({click,fill,visibleText,until,capture,evidence,
   const saved = evidence.requests.filter(r => r.op === 'save').at(-1)
   assert.ok(!saved.failed && saved.state === 'draft')
   assert.equal(evidence.requests.filter(r => r.op === 'submit').length,count)
-  evidence.method = {edition:1,state:saved.state,parameterizedSteps:2,reusedWithoutSubmission:true}
+  await visibleText('起始星座 · 第 1 版 · 通用协作')
+  await visibleText('当前协作结构与起始版本一致')
+  evidence.method = {edition:1,state:saved.state,structure:'matching',parameterizedSteps:2,reusedWithoutSubmission:true}
   await click('返回列表')
   await until('button','管理已共享方法')
   await takeOverJob({click,fill,visibleText,until,capture,evidence,js})

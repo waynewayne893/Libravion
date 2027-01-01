@@ -184,6 +184,9 @@ async function observe(flow) {
   if (flow.projectId === 2) {
     assert.equal(space.planets.length,0)
     assert.equal(view.progress.usedAgentTurns,0)
+    const origin = flow.events[0].methodOrigin
+    assert.deepEqual(view.progress.methodUse,{edition:1,structure:'matching',scope:process.argv[2]})
+    assert.ok(!JSON.stringify(view).includes(origin.id) && !JSON.stringify(view).includes(origin.stamp))
     assert.equal(projectProductivity(flow,previous).progress,null)
     assert.equal(projectProductivity(flow,previous).timeline,null)
     seen.add('reused')

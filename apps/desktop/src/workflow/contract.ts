@@ -25,6 +25,10 @@ export type NoteOption = Omit<NotePick, 'mode'> & {
 export type NotePage = { projectId: number; offset: number; items: NoteOption[]; more: boolean }
 export const methodTopics = ['evidence','scope','handoff','audit','blind','parallel','approval'] as const
 export type Topic = typeof methodTopics[number]
+export type MethodUse = { id: string; edition: number } & (
+  | { structure: 'matching' | 'modified'; scope: Domain | null }
+  | { structure: 'unavailable' }
+)
 export type MethodOrigin = { id: string; stamp: string; edition: number }
 export type MethodPattern = {
   edition: number; template: import('./collaboration').CollaborationTemplate; outputs: Output[][]
@@ -158,6 +162,7 @@ export type ProjectBudget = {
   limits: ProjectLimits | null; usedAgentTurns: number; outstanding: number; unknown: number; blocked: string | null
 }
 export type Flow = Summary & {
+  methodUse?: MethodUse
   projectBudget?: ProjectBudget
   budgetUnavailable?: true
   requirementsUnavailable?: true

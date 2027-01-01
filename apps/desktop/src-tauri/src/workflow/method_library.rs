@@ -137,6 +137,11 @@ impl Pattern {
         Ok(Saved { pattern: self, scope: consent.scope })
     }
 
+    fn matches(&self, def: &Definition) -> Result<bool> {
+        Ok(constellation::shape(def)? == self.template
+            && def.nodes.iter().map(|n| &n.outputs).eq(self.outputs.iter()))
+    }
+
     fn draft(&self, goal: String) -> Result<Definition> {
         let mut d = self.template.draft(goal)?;
         if self.edition == 0 || d.nodes.len() != self.outputs.len() {
@@ -204,14 +209,69 @@ impl Origin {
         ]}))
     }
 
+    // The source may have been withdrawn since the recipient saved a draft.
+    // Resolve only the recipient-bound offer. Never load its project, names,
+    // notes, requests, results or sessions to describe the current structure.
+    pub(in crate::workflow) fn usage(
+        db: &Connection,
+        flow: &Flow,
+        recent: &[Event],
+    ) -> Option<Value> {
+        let first = recent.first()?;
+        if first.seq == 1 && first.method_origin.is_none() {
+            return None;
+        }
+        // Long-running flows may have rolled the initial save off the page.
+        // The indexed first row is the only origin. Later revisions cannot
+        // attach another method, even if it happens to have the same shape.
+        let raw: String = db
+            .prepare_cached(
+                "SELECT event FROM workflow_events WHERE flow=? AND seq=1 AND revision=1",
+            )
+            .ok()?
+            .query_row([flow.id], |r| r.get(0))
+            .ok()?;
+        let start: Event = serde_json::from_str(&raw).ok()?;
+        if start.seq != 1
+            || start.state != "draft"
+            || start.node_id.is_some()
+            || start.attempt != 0
+            || start.agent.is_some()
+            || start.request_id.is_some()
+            || start.session_id.is_some()
+            || start.time > flow.updated
+        {
+            return None;
+        }
+        let origin = start.method_origin?;
+        let hex = |s: &str, length| {
+            s.len() == length
+                && s.bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        };
+        if origin.edition == 0 || !hex(&origin.id, 32) || !hex(&origin.stamp, 64) {
+            return None;
+        }
+        let mut result = json!({"id":origin.id,"edition":origin.edition,"structure":"unavailable"});
+        if let Some(saved) = origin
+            .resolve(db, flow.project)
+            .ok()
+            .and_then(|share| share.pattern)
+        {
+            if let Ok(same) = saved.pattern.matches(&flow.data.definition) {
+                result["scope"] = json!(saved.scope);
+                result["structure"] = json!(if same { "matching" } else { "modified" });
+            }
+        }
+        Some(result)
+    }
+
     // An origin describes the starting structure, never approval of later
     // edits. A withdrawn or stale offer may not create a new attributed run.
     pub(in crate::workflow) fn record(self, db: &Connection, draft: &mut Flow) -> Result<()> {
         let s = self.resolve(db, draft.project)?;
         let pattern = s.pattern.ok_or(UNAVAILABLE)?.pattern;
-        let def = &draft.data.definition;
-        if constellation::shape(def)? != pattern.template
-            || !def.nodes.iter().map(|n| &n.outputs).eq(pattern.outputs.iter()) {
+        if !pattern.matches(&draft.data.definition)? {
             return Err("星座结构或交付类型已修改。请解除方法关联后另存为草稿。".into());
         }
         draft.changes.first_mut().ok_or(UNAVAILABLE)?.method_origin = Some(self);

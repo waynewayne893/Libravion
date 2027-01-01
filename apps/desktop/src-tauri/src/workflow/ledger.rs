@@ -342,7 +342,11 @@ impl Flow {
             out["publicationsUnavailable"] = json!(true);
         }
         self.continuations(db, &mut out)?;
-        out["events"] = json!(events(db, self.id, None)?);
+        let recent = events(db, self.id, None)?;
+        if let Some(usage) = super::methods::Origin::usage(db, self, &recent) {
+            out["methodUse"] = usage;
+        }
+        out["events"] = json!(recent);
         Ok(out)
     }
 }

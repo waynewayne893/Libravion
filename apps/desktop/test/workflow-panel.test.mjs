@@ -2313,6 +2313,44 @@ test('an explicitly shared constellation is imported as an editable zero-turn dr
   assert.equal(flow.usedAgentTurns,0)
 })
 
+test('a method attribution follows the initial edition across long histories and withdrawal without projecting its stamp',async t=>{
+  const host=await loadDesktopModule('/src/workflow/host.ts')
+  const {projectState}=await loadDesktopModule('/src/workflow/observation.ts')
+  const origin={id:'a'.repeat(32),stamp:'b'.repeat(64),edition:2}
+  const first={seq:1,time,nodeId:null,label:'保存草稿',state:'draft',attempt:0,agent:null,evidence:[],methodOrigin:origin}
+  const current={id:origin.id,edition:2,scope:'empirical',structure:'matching'}
+  const flow=single({},{events:[first],methodUse:current})
+  const ui=await mount(t,req=>req.op==='list'?[flow]:structuredClone(flow))
+  await ui.open()
+  assert.match(ui.text(),/起始星座 · 第 2 版 · 金融实证/)
+  assert.match(ui.text(),/当前协作结构与起始版本一致/)
+  const progress=projectState(await host.read(7,9))
+  assert.deepEqual(progress.methodUse,{edition:2,scope:'empirical',structure:'matching'})
+  assert.ok(!JSON.stringify(progress).includes(origin.id) && !JSON.stringify(progress).includes(origin.stamp))
+  for (const bad of [null,{...current,id:'f'.repeat(32)},{...current,edition:1},{...current,stamp:origin.stamp},
+    {...current,scope:'madeUp'},{...current,structure:'unavailable'},{...current,structure:'approved'},
+    {...current,scope:undefined}]) {
+    flow.methodUse=bad
+    await assert.rejects(host.read(7,9))
+  }
+  flow.methodUse=current
+  flow.events=[{...first,methodOrigin:undefined}]
+  await assert.rejects(host.read(7,9))
+  flow.events=Array.from({length:128},(_,i)=>({...first,seq:i+4,methodOrigin:undefined}))
+  flow.revision=131
+  flow.methodUse={...current,structure:'modified',scope:null}
+  await ui.click('刷新状态')
+  assert.match(ui.text(),/当前协作结构已改动/)
+  flow.methodUse={id:origin.id,edition:origin.edition,structure:'unavailable'}
+  await ui.click('刷新状态')
+  assert.match(ui.text(),/原分享当前无法核对/)
+  assert.doesNotMatch(ui.text(),/金融实证|当前协作结构已改动/)
+  assert.deepEqual(projectState(await host.read(7,9)).methodUse,{edition:2,structure:'unavailable'})
+  delete flow.methodUse
+  assert.equal(projectState(await host.read(7,9)).methodUse,undefined)
+  assert.ok(ui.calls.every(c=>['list','read'].includes(c.request.op)))
+})
+
 test('method inputs survive switching steps, stay local to their steps and require an exact reply', async t => {
   const { reviewTemplate } = await import('../src/workflow/collaboration.ts')
   const template = reviewTemplate()

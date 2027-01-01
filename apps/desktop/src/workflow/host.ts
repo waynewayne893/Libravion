@@ -4,7 +4,7 @@ import { prepareLayout, type LayoutReview, type ProposedLayout } from './layout.
 import { validPublication } from './publication.ts'
 import { citationsMatch, validCitations, validLocalFiles, validMaterial, validSelection } from './material.ts'
 import { conversationText } from '../conversationText.ts'
-import { matchesPage, nodeStates, runStates } from './events.ts'
+import { consecutive, matchesPage, nodeStates, runStates } from './events.ts'
 import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodParameter, MethodOrigin, MethodPattern } from './contract.ts'
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
@@ -204,6 +204,16 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       [p.child.title, p.child.goal, p.child.acceptance].every(text)))
   }
   checkEvents(flow.events)
+  const use = flow.methodUse
+  if (use !== undefined) {
+    const first = flow.events[0]
+    check(use && typeof use.id === 'string' && /^[0-9a-f]{32}$/.test(use.id) && int(use.edition) && use.edition > 0 &&
+      first && consecutive(flow.events) && (first.seq === 1 ?
+        first.methodOrigin?.id === use.id && first.methodOrigin.edition === use.edition : flow.events.length === 128))
+    check(use.structure === 'unavailable' ? Object.keys(use).length === 3 :
+      (use.structure === 'matching' || use.structure === 'modified') && Object.keys(use).length === 4 &&
+      (use.scope === null || ['software','empirical','research'].includes(use.scope)))
+  }
   return flow
 }
 

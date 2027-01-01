@@ -25,7 +25,10 @@ export function nodeChoice(n: NodeSpec) {
 export function projectState(flow: Flow) {
   const { id, projectId, revision, state, updatedAt, expiresAt, suspended, usedAgentTurns } = flow
   const seq = flow.events.reduce((latest, e) => Math.max(latest, e.seq), 0)
+  const use = flow.methodUse
   return { id, projectId, revision, state, updatedAt, expiresAt, suspended, usedAgentTurns,
+    ...(use && {methodUse:{edition:use.edition,structure:use.structure,
+      ...(use.structure !== 'unavailable' && {scope:use.scope})}}),
     ...(seq > 0 && { lastEvent: seq }), total: flow.nodes.length,
     completed: flow.nodes.filter(run => run.state === 'done').length }
 }

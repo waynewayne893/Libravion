@@ -12,6 +12,7 @@ import { Evidence, NodeDetail } from './NodeDetail'
 import { CitedText, LocalDetails } from './Materials'
 import { NodePicker, Stamp, Status } from './Parts'
 import { ShareMethod } from './SharedMethods'
+import { scopes } from './MethodLibrary'
 import { EnergyPanel } from './EnergyPanel'
 import { BudgetPanel } from './ProjectBudget'
 import { TopologyGraph } from './TopologyGraph'
@@ -189,6 +190,14 @@ export function Run(props: RunProps & Edit & {
         <div className="wf-line"><strong>{flow.name}</strong><Status state={flow.state} /></div>
         <small>#{flow.id} · 版本 {flow.revision} · 更新于 <Stamp time={flow.updatedAt} /></small>
         <p className="wf-text">{flow.definition.goal}</p>
+        {flow.methodUse && <div className="wf-stack">
+          <small>起始星座 · 第 {flow.methodUse.edition} 版
+            {flow.methodUse.structure !== 'unavailable' && ' · ' + (flow.methodUse.scope ? scopes[flow.methodUse.scope] : '通用协作')}
+            {' · '}{flow.methodUse.id.slice(0,8)}</small>
+          <small>{flow.methodUse.structure === 'unavailable' ? '原分享当前无法核对。保留本项目记录。' :
+            (flow.methodUse.structure === 'matching' ? '当前协作结构与起始版本一致。' : '当前协作结构已改动。') +
+            '仅比较角色、依赖、并发和交付类型。目标、输入、指派及验收以本项目为准。'}</small>
+        </div>}
       </div>
       <div className="lr-card wf-stack">
         <div className="wf-line">

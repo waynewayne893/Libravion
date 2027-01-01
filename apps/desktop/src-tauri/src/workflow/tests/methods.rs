@@ -155,7 +155,39 @@ fn a_confirmed_constellation_uses_fresh_parameters_and_project_only_history() ->
     assert_eq!(new["state"],"draft");
     assert_eq!(new["events"][0]["methodOrigin"], *origin);
     assert_eq!(new["controls"], json!(["delete"]));
-    assert_eq!(library(&st, 2)?[0]["history"][0]["id"],new["id"]);
+    let original =
+        json!({"id":origin["id"], "edition":1,"scope":"software","structure":"matching"});
+    assert_eq!(new["methodUse"], original);
+    assert!(!new["methodUse"].to_string().contains("stamp"));
+    let edit = |old: &Value, definition: &Value| {
+        request(
+            &st,
+            2,
+            json!({
+                "op":"save","prior":key(old),"definition":definition
+            }),
+        )
+    };
+    let mut revised = edit(&new, &changed)?;
+    assert_eq!(revised["methodUse"]["structure"], "modified");
+    assert_eq!(revised["methodUse"]["edition"], 1);
+    // The starting event remains the attribution. Text, a recipient's budget
+    // and project-specific inputs are not the reusable structure.
+    let mut personalized = draft["definition"].clone();
+    personalized["goal"] = json!("独立处理接收项目的其他样本");
+    personalized["policy"]["maxAgentTurns"] = json!(1);
+    for i in 0..129 {
+        personalized["nodes"][0]["context"] = json!(format!("本项目样本 {i}"));
+        revised = edit(&revised, &personalized)?;
+    }
+    assert!(revised["events"][0]["seq"].as_i64().unwrap() > 1);
+    assert_eq!(revised["methodUse"], original);
+    let read_new = || request(&st, 2, json!({"op":"read","id":new["id"]}));
+    let before = st.0.total_changes();
+    assert_eq!(read_new()?, revised);
+    assert_eq!(st.0.total_changes(), before);
+    assert_eq!(revised["usedAgentTurns"], 0);
+    assert_eq!(library(&st, 2)?[0]["history"][0]["id"], new["id"]);
     select(&st, 1)?;
     assert_eq!(library(&st, 1)?[0]["history"],json!([]));
     let managed = method(&st, 1, json!({"kind":"owned","offset":0}))?;
@@ -168,7 +200,21 @@ fn a_confirmed_constellation_uses_fresh_parameters_and_project_only_history() ->
     assert!(apply(origin,0).is_err());
     assert!(save(&draft["definition"]).is_err());
     assert_eq!(library(&st, 2)?[0]["origin"]["edition"],2);
-    assert_eq!(request(&st,2,json!({"op":"read","id":new["id"]}))?["events"][0]["methodOrigin"], *origin);
+    let withdrawn = read_new()?;
+    assert_eq!(
+        withdrawn["methodUse"],
+        json!({"id":origin["id"],"edition":1,"structure":"unavailable"})
+    );
+    assert_eq!(withdrawn["revision"], revised["revision"]);
+    assert_eq!(withdrawn["definition"], personalized);
+    assert_eq!(withdrawn["controls"], revised["controls"]);
+    assert_eq!(withdrawn["usedAgentTurns"], 0);
+    let first = request(
+        &st,
+        2,
+        json!({"op":"earlierEvents","flow":key(&withdrawn),"before":withdrawn["events"][0]["seq"]}),
+    )?;
+    assert_eq!(first["events"][0]["methodOrigin"], *origin);
     st.0.execute_batch("UPDATE workflow_methods_v1 SET topics=json_set(topics,'$.constellation.scope','research')")?;
     assert_eq!(library(&st, 2)?, json!([]));
     Ok(())
