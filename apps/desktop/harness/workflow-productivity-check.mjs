@@ -27,7 +27,7 @@ function checkedText(dir,name) {
   return text
 }
 
-function validate(id,{receipt:r,files}) {
+function validate(id,{receipt:r,files},receiptVersion) {
   const input = chosen(id)
   assert.deepEqual(Object.keys(r).sort(),[
     'acceptance','attempts','boundaries','case','coldReopens','events','goal','handoff','outstanding',
@@ -70,7 +70,7 @@ function validate(id,{receipt:r,files}) {
   const audit = readJson(files['review.json'])
   const {promptDigest,...report} = audit
   assert.match(promptDigest,/^[a-f0-9]{64}$/)
-  verifyJourney(r,promptDigest)
+  verifyJourney(r,promptDigest,receiptVersion)
   assert.deepEqual(report,independentReview(id,{sourceId:'produce',sourceAttempt:2,material:{
     files:attached.map(f => ({...f,excerpt:files[f.name]})), acceptance:r.acceptance, diff:files['change.diff']?.trimEnd(),
   }}))
@@ -88,11 +88,12 @@ function validate(id,{receipt:r,files}) {
   }
 }
 
-const readme = [
+const readme = version => [
   '# Libravion · 三类生产力任务（合成数据验证）','',
   '　　[软件补丁](software/change.diff) · [金融样本及结果](empirical/result.json) · [研究论证](research/argument.md)','',
   '　　每个目录中的 delivery.md 是交付说明，review.json 是独立程序的复核，verification.json 是产物实跑结果，receipt.json 是工作流回执。五轮中包括一次被驳回的首轮执行。请求结束与人工验收分别记录。verificationCitations 保存汇总前选定的执行引文摘要和来源轮次。复核侧的本地收件回执不能用作复核结论。','',
   '　　projection 按原序重放 49 份合成命令响应，核对前端、工作流、Universe 投影和关键组件。原流程的 47 条事件按账本序号回看。用尽 5 轮后，同项目另一份零轮次草稿核对摘录来源，origin 记录原节点、尝试、目标节点、条目前缀与版本。界面核对完整条目标识，导出只保留与事件对照的前缀。画布驳回检查使用两次实际读取的响应，核对原请求、原因和持久化决定。它不证明安装版已经接入。','',
+  ...(version === 2 ? ['　　trace 中 seq 为事件序号，revision 为写入时的流程版本，agent 为当时的任务指派。每份回执有 47 条事件和 31 次保存，同一次保存可有多条事件。指派不证明已发送。请把 requestDigest 与 attempts 中的请求逐一核对，批准与驳回须同时符合状态和记录。',''] : []),
   '　　仅使用合成样本、模拟人工操作、Codex 测试账本和本地 ACP 程序。回执里的 Agent 名称只标识被测试的接口。复算由单独脚本完成。未发起真实厂商请求，未验证真实订阅计费。','',
   '　　如有另行留存的 SHA256SUMS 摘要，可在复验命令末尾加 --digest 和 64 位摘要值。仅有同目录校验和时可以查错，无法证明来源身份或防止整套替换。','',
   '　　在 source.json 对应的源码根目录，用 node apps/desktop/harness/workflow-productivity-check.mjs --verify 后接本目录路径，复验校验和、每次请求的事件顺序、人工决定、文件及结果。去掉 --verify 和路径可从头重跑三套任务。需要 Node、Git 与项目已缓存的 Rust 依赖。','',
@@ -131,19 +132,41 @@ function replay(path, expectedDigest) {
   }
   const snapshot = contents(root)
   assert.equal(list,checksums(snapshot),'file integrity mismatch')
-  assert.equal(snapshot['README.md'],readme,'unexpected evidence notice')
   const source = readJson(snapshot['source.json'])
-  assert.deepEqual(Object.keys(source).sort(),['dirty','generatedUtc','revision','synthetic'])
+  const legacy = !Object.hasOwn(source,'receiptVersion')
+  if (!legacy) assert.equal(source.receiptVersion,2)
+  const version = legacy ? 1 : source.receiptVersion
+  assert.equal(snapshot['README.md'],readme(version),'unexpected evidence notice')
+  assert.deepEqual(Object.keys(source).sort(),['dirty','generatedUtc',...(legacy ? [] : ['receiptVersion']),'revision','synthetic'])
   assert.equal(new Date(source.generatedUtc).toISOString(),source.generatedUtc)
   assert.match(source.revision,/^[0-9a-f]{40}$/)
   assert.equal(source.synthetic,true)
   assert.equal(typeof source.dirty,'boolean')
   for (const id of projects) {
     const files = Object.fromEntries(names(id).map(n => [n,snapshot[id + '/' + n]]))
-    validate(id,{files,receipt:readJson(snapshot[id + '/receipt.json'])})
+    validate(id,{files,receipt:readJson(snapshot[id + '/receipt.json'])},version)
   }
   console.log('Validated synthetic files',root)
   console.log('SHA256SUMS digest',sha256(list))
+}
+
+// Run negative controls against the real synthetic receipts, not a second
+// mock transcript. Keep the exported evidence byte-for-byte unchanged.
+function checkDecisions(receipt) {
+  const verify = value => verifyJourney(value,receipt.review.promptDigest)
+  verify(receipt)
+  const substitute = (label, change) => {
+    const at = receipt.trace.findIndex(e=>e.label === label)
+    assert.ok(at >= 0)
+    const trace = receipt.trace.map((e,i)=>i === at ? {...e,...change} : e)
+    assert.throws(()=>verify({...receipt,trace}),/inconsistent workflow event/)
+  }
+  substitute('人工批准',{label:'人工驳回'})
+  substitute('人工驳回 Agent 成果',{label:'人工验收 Agent 成果'})
+  substitute('人工指定 Agent',{agent:'antigravity'})
+  substitute('人工确认交接摘录 · produce · 第 2 次',{label:'人工确认交接摘录 · produce · 第 1 次'})
+  substitute('全部节点完成',{revision:receipt.revision})
+  assert.throws(()=>verify({...receipt,revision:1}),/inconsistent final workflow revision/)
 }
 
 function generate(parent) {
@@ -164,15 +187,16 @@ function generate(parent) {
     .map(line => JSON.parse(line.slice('PRODUCTIVITY_RESULT '.length)))
   assert.deepEqual(records.map(r => r.receipt.case).sort(),projects.slice().sort())
   const root = mkdtempSync(join(realpathSync(parent),'libravion-productivity-'))
-  write(root,'source.json',pretty({synthetic:true,revision,dirty,generatedUtc:new Date().toISOString()}))
+  write(root,'source.json',pretty({synthetic:true,receiptVersion:2,revision,dirty,generatedUtc:new Date().toISOString()}))
   for (const {receipt, files} of records) {
+    checkDecisions(receipt)
     const id = receipt.case
     const dir = join(root,id)
     mkdirSync(dir,{mode:0o700})
     for (const name of names(id)) write(dir,name,files[name])
     write(dir,'receipt.json',pretty(receipt))
   }
-  write(root,'README.md',readme)
+  write(root,'README.md',readme(2))
   write(root,manifest,checksums(contents(root)))
   replay(root)
 }

@@ -713,11 +713,25 @@ fn scenario(domain: &str) -> Result<()> {
         let quotes = &reopened["nodes"][6]["citations"];
         assert_eq!(quotes, &json!([{"sourceId":"produce","sourceAttempt":2,"excerpt":entry["claim"]}]));
         let citation = &quotes[0];
+        // Use the actual ledger revision of each transition. Several events
+        // can share a save and a timestamp never identifies a decision.
+        let mut versions = store.0.prepare(
+            "SELECT seq, revision FROM workflow_events WHERE flow=? ORDER BY seq",
+        )?;
+        let versions = versions
+            .query_map([reopened["id"].as_i64().ok_or("flow")?], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        assert_eq!(versions.len(), events.len());
         let trace: Vec<_> = events
             .iter()
-            .map(|e| {
+            .zip(versions)
+            .map(|(e, (seq, revision))| {
+                assert_eq!(e["seq"], seq);
                 json!({
-                    "seq":e["seq"], "node":e["nodeId"], "attempt":e["attempt"],
+                    "seq":seq, "revision":revision, "agent":e["agent"],
+                    "node":e["nodeId"], "attempt":e["attempt"],
                     "state":e["state"], "label":e["label"],
                     "requestDigest":e["requestId"].as_str().map(digest),
                     "accepted":e["accepted"], "rejectionReason":e["rejectionReason"],
