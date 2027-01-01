@@ -93,6 +93,11 @@ function sources(nodes: NodeSpec[], node: NodeSpec, peer = false) {
   return nodes.filter(n => ids.has(n.id) && n.kind === 'agent')
 }
 
+// Mirrors Flow::needs_new_session for the reviewer and both blind peers.
+export function needsNewSession(nodes: readonly NodeSpec[], node: NodeSpec) {
+  return node.role === 'auditor' || !!node.blindPeer || nodes.some(n => n.blindPeer === node.id)
+}
+
 export function sharedAgentInput(nodes: NodeSpec[], node: NodeSpec) {
   return !!(node.blindPeer || nodes.some(n => n.blindPeer === node.id)) && sources(nodes, node).length > 0
 }

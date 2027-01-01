@@ -92,8 +92,13 @@ export function destinations(scope: Scope): SessionChoice[] {
         if (!unavailable) target = { runtimeId: active.runtime, catalogEpoch: null, model: session.model, effort: session.effort }
       }
     }
-    const empty = row.lifecycle?.turns === 0 && row.lifecycle.revision === 0
-    choices.push(validDestination(agent, target) ? { id, agent, title, available: true, reason: '', target, empty }
+    // A legacy row without counts is not evidence of a used or unused
+    // thread. Only a pristine lifecycle is eligible for a fresh suggestion.
+    const history = row.lifecycle
+    const empty = !history ? undefined : history.turns > 0 ? false :
+      history.turns === 0 && history.revision === 0 ? true : undefined
+    choices.push(validDestination(agent, target) ? { id, agent, title, available: true, reason: '', target,
+      ...(empty !== undefined && {empty}) }
       : { id, agent, title, available: false, reason: unavailable || '请在该会话中确认模型并恢复连接。' })
   }
   return choices

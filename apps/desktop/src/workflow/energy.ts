@@ -9,7 +9,7 @@ import { agentReadiness, isStale, codexBillingSource, codexOrdinaryQuota, codexS
   type CodexAccountSnapshot } from '../agentAccountModel.ts'
 import { conversationText } from '../conversationText.ts'
 import { agents, type Advice, type Definition, type Route, type Requirement, type Agent, type Destination, type Flow, type NodeRun, type NodeSpec, type SessionChoice } from './contract.ts'
-import { flashModel, incompatible, independentPeers, layers, minimaxSubscriptionModel, routable, validDestination } from './model.ts'
+import { flashModel, incompatible, independentPeers, layers, minimaxSubscriptionModel, needsNewSession, routable, validDestination } from './model.ts'
 import type { UnifiedSession } from '../unifiedSession'
 
 type Reading = { name: string; remaining: number | null; reset: number | null }
@@ -180,8 +180,16 @@ function quotaGroup(agent: Agent, model: string) {
       model.startsWith('gpt-') || model.startsWith('claude-') ? 'Claude and GPT models' : null
 }
 
+// Recommendations and manual previews must agree on the identity used
+// for the reading, even if the workflow and account panels refresh apart.
+export function matchesSlot(slot: EnergySlot | undefined, target: Destination): slot is EnergySlot {
+  return !!slot?.ready && slot.runtimeId === target.runtimeId && slot.catalogEpoch === target.catalogEpoch &&
+    slot.models.filter(m => m === target.model).length === 1 &&
+    slot.samples.filter(s => s.group === quotaGroup(slot.agent,target.model)).length <= 1
+}
+
 export function matching(slot: EnergySlot | undefined, target: Destination) {
-  if (!slot?.ready || !slot.models.includes(target.model) || slot.runtimeId !== target.runtimeId || slot.catalogEpoch !== target.catalogEpoch) return undefined
+  if (!matchesSlot(slot,target)) return undefined
   return slot.samples.find(s => s.group === quotaGroup(slot.agent,target.model))
 }
 
@@ -216,7 +224,7 @@ export function recommend(flow: Flow, node: NodeSpec, run: NodeRun, sessions: re
     flow.executionUnavailable || flow.budgetUnavailable || !!flow.projectBudget?.blocked || flow.usedAgentTurns >= policy.maxAgentTurns ||
     (flow.expiresAt !== null && flow.expiresAt <= now) ||
     flow.nodes.filter(n => n.state === 'running' || n.state === 'unknown').length >= policy.parallel
-  const fresh = node.role === 'auditor' || flow.definition.nodes.some(n => n.blindPeer === node.id)
+  const fresh = needsNewSession(flow.definition.nodes,node)
   const chosen = !flow.requirementsUnavailable ? node.energy?.candidate : undefined
   const { options, ranked } = rank(run.routes ?? [], sessions, frame?.projectId === flow.projectId ? frame : undefined,
     now, chosen, fresh, global)
@@ -238,7 +246,7 @@ function rank(routes: Route[], sessions: readonly SessionChoice[], frame: Energy
     for (const choice of sessions) {
       const t = choice.target
       if (!choice.available || choice.agent !== route.agent || !validDestination(choice.agent, t) || (fresh && choice.empty !== true) ||
-          ((frame || choice.agent === 'minimax-code') && (!slot?.ready || !slot.models.includes(t.model) || t.runtimeId !== slot.runtimeId || t.catalogEpoch !== slot.catalogEpoch)) ||
+          ((frame || choice.agent === 'minimax-code') && !matchesSlot(slot,t)) ||
           counts.get(choice.agent + ':' + choice.id) !== 1) continue
       models.set(t.model, status(matching(slot, t), now))
       if (fresh) capacity.set(t.model, (capacity.get(t.model) ?? 0) + 1)
@@ -281,7 +289,7 @@ export function suggestDraft(def: Definition, advice: Advice, sessions: readonly
   // session even when tasks run in sequence. Count only distinct, eligible
   // sessions. Keep their ids out of suggestions and out of the saved plan.
   const fixed: Pick[] = []
-  const fresh = new Set(tasks.filter(n => n.role === 'auditor' || tasks.some(t => t.blindPeer === n.id)).map(n => n.id))
+  const fresh = new Set(tasks.filter(n => needsNewSession(tasks,n)).map(n => n.id))
   type Choice = ReturnType<typeof rank>['ranked'][number]
   function modelFor(choice: Choice, picks: Map<string,Pick>) {
     if (!choice.freshModels) return choice.model

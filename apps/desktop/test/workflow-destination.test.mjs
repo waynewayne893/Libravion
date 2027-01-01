@@ -54,6 +54,15 @@ test('MiniMax destinations require exactly one native subscription entry for the
   assert.equal(destinationFor('custom_provider:local',[{...entry,value:'custom_provider:local'}]).available,false)
 })
 
+test('unknown history stays distinct from a used session and only a clean lifecycle is suggested as empty', () => {
+  const f=fixture()
+  assert.equal(destinations(f)[0].empty,undefined)
+  for (const [turns,revision,expected] of [[2,0,false],[1,2,false],[0,1,undefined],[0,0,true]]) {
+    f.sessions[0].lifecycle={archived:false,blocked:false,turns,revision}
+    assert.equal(destinations(f)[0].empty,expected)
+  }
+})
+
 test('only project-bound visible sessions with a fresh catalog may take the reviewed prompt', () => {
   const scope = fixture()
   const choices = destinations(scope)

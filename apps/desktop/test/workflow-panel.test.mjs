@@ -648,6 +648,116 @@ test('incomplete destinations stop before IPC and a preview keeps its exact outb
   assert.equal(calls.at(-1).target.model, 'sample')
 })
 
+test('independent review rejects known used sessions before requesting a preview, and changes invalidate review', async t => {
+  const flow=single()
+  flow.definition.nodes[0].role='auditor'
+  const used={...session,empty:false}
+  const fresh={...session,empty:true}
+  const ui=await mount(t,req=>{
+    if(req.op==='list') return [flow]
+    if(req.op==='read') return flow
+    if(req.op==='preview') return handoff
+    assert.fail(req.op)
+  },{sessions:[used]})
+  await ui.open()
+  await ui.input(sessionSelect(ui),used.id)
+  assert.equal(ui.button('预览交接内容').props.disabled,true)
+  assert.match(ui.text(),/复核或独立复算须使用.*全新会话/)
+  assert.equal(ui.calls.some(c=>c.request.op==='preview'),false)
+  await ui.update({sessions:[fresh]})
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui),true)
+  await ui.update({sessions:[used]})
+  assert.doesNotMatch(ui.text(),/确认发送一轮/)
+  assert.equal(ui.button('预览交接内容').props.disabled,true)
+  // Older hosts without lifecycle fields must still let the native
+  // preview check the thread and turn history. Do not claim it is empty.
+  await ui.update({sessions:[session]})
+  assert.match(ui.text(),/由原生宿主核对/)
+  assert.equal(ui.button('预览交接内容').props.disabled,false)
+})
+
+test('a manual preview follows the exact target quota and loses its confirmation on change or expiry', async t => {
+  const now=1850000000000
+  t.mock.timers.enable({apis:['Date','setTimeout'],now})
+  const flow=single()
+  const sample={group:'Codex 订阅',sampledAt:now,expires:now+800,allowed:true,
+    windows:[{name:'日',remaining:70,reset:null}]}
+  const slot={agent:'codex',ready:true,models:['sample'],runtimeId:'fixture',catalogEpoch:7,
+    stoppable:0,resume:'thread',samples:[sample]}
+  const energy=(slots=[slot])=>({projectId:7,slots})
+  const ui=await mount(t,req=>{
+    if(req.op==='list') return [flow]
+    if(req.op==='read') return flow
+    if(req.op==='preview') return handoff
+    assert.fail(req.op)
+  },{sessions:[{...session,empty:false}],energy:energy()})
+  await ui.open()
+  await ui.input(sessionSelect(ui),session.id)
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui),true)
+  assert.match(ui.text(),/本次会话.*Codex 订阅.*有可用额度证据/)
+  await ui.update({energy:energy([{...slot,samples:[{...sample,allowed:false}]}])})
+  assert.doesNotMatch(ui.text(),/确认发送一轮/)
+  assert.equal(ui.button('预览交接内容').props.disabled,true)
+  assert.match(ui.text(),/本次会话.*受限或已用尽/)
+  await ui.update({energy:energy()})
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui),true)
+  await act(async()=>t.mock.timers.tick(801))
+  assert.doesNotMatch(ui.text(),/确认发送一轮/)
+  assert.match(ui.text(),/本次会话.*读数过期/)
+  await ui.update({energy:energy([{...slot,runtimeId:'another',samples:[{...sample,expires:now+5000}]}])})
+  assert.doesNotMatch(ui.text(),/本次会话.*有可用额度证据/)
+  assert.equal(ui.button('预览交接内容').props.disabled,true)
+  for (const invalid of [energy([slot,slot]),energy([{...slot,ready:false}]),energy([{...slot,catalogEpoch:9}]),
+    energy([{...slot,models:['other']}]),{...energy(),projectId:8}]) {
+    await ui.update({energy:invalid})
+    assert.match(ui.text(),/当前项目的运行时或模型无法核对/)
+    assert.equal(ui.button('预览交接内容').props.disabled,true)
+  }
+  await ui.update({energy:undefined})
+  await ui.click('预览交接内容')
+  assert.match(ui.text(),/本次会话.*额度未知/)
+  assert.equal(ui.button('确认发送一轮').props.disabled,true)
+  assert.equal(ui.calls.filter(c=>c.request.op==='preview').length,3)
+})
+
+test('Antigravity uses the selected group and rechecks the reading even before the expiry timer fires', async t => {
+  const now=1850000000000
+  t.mock.timers.enable({apis:['Date','setTimeout'],now})
+  const flow=single(), agent='antigravity'
+  flow.definition.nodes[0].agent=agent
+  const target={runtimeId:'local-peer',catalogEpoch:null,effort:null,model:'gemini-local'}
+  const sessions=[{...session,agent,target},{...session,agent,id:'2',target:{...target,model:'claude-local'}}]
+  const sample={group:'Gemini Models',sampledAt:now,expires:now+300,allowed:true,windows:[]}
+  const other={...sample,group:'Claude and GPT models',allowed:false}
+  const slot={agent,ready:true,models:sessions.map(s=>s.target.model),runtimeId:'local-peer',catalogEpoch:null,
+    stoppable:0,resume:null,samples:[other,sample]}
+  const sent=[]
+  const ui=await mount(t,req=>{
+    if(req.op==='list') return [flow]
+    if(req.op==='read') return flow
+    if(req.op==='preview') return {...handoff,agent,sessionId:req.sessionId}
+    assert.fail(req.op)
+  },{sessions,energy:{projectId:7,slots:[slot]},onDispatch:async input=>sent.push(input)})
+  await ui.open()
+  await ui.input(sessionSelect(ui),'2')
+  assert.match(ui.text(),/本次会话 · Claude and GPT models · 受限或已用尽/)
+  assert.equal(ui.button('预览交接内容').props.disabled,true)
+  await ui.input(sessionSelect(ui),'1')
+  await ui.click('预览交接内容')
+  assert.match(ui.text(),/本次会话 · Gemini Models · 有可用额度证据/)
+  await ui.input(confirmCheck(ui),true)
+  await ui.update({energy:{projectId:7,slots:[{...slot,samples:[{...other,allowed:true},sample]}]}})
+  assert.equal(ui.button('确认发送一轮').props.disabled,false)
+  t.mock.timers.setTime(now+300)
+  await ui.click('确认发送一轮')
+  assert.equal(sent.length,0)
+  assert.doesNotMatch(ui.text(),/确认发送一轮/)
+  assert.equal(ui.calls.filter(c=>c.request.op==='preview').length,1)
+})
+
 test('MiniMax handoff loses its checked preview when the subscription expires or changes', async t => {
   const now = 1850000000000
   t.mock.timers.enable({ apis:['Date','setTimeout'], now })

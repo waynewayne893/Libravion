@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Agent, DispatchPreview, Flow, NodeSpec, SendSelection, SessionChoice } from './contract'
 import { preview, problem } from './host'
-import { currentSlot, type EnergyFrame, type EnergySlot } from './energy'
+import { currentSlot, matching, matchesSlot, signal, status, type EnergyFrame, type EnergySlot, type Sample } from './energy'
 import { useObservedTime } from './EnergyPanel'
-import { agentName, reference, routable, sharedAgentInput, validDestination } from './model'
+import { agentName, needsNewSession, reference, routable, sharedAgentInput, validDestination } from './model'
 
 type Props = {
   flow: Flow
@@ -14,11 +14,15 @@ type Props = {
   disabled: boolean
 }
 
-function Review({ flow, node, session, send, subscription }: Pick<Props, 'flow' | 'node' | 'send'> & {
+function Review({ flow, node, session, send, subscription, sample, observed }: Pick<Props, 'flow' | 'node' | 'send'> & {
   session: SessionChoice; subscription: EnergySlot | undefined
+  sample: Sample | undefined; observed: ReturnType<typeof status>
 }) {
-  const current = () => session.agent !== 'minimax-code' ||
-    !!(subscription && currentSlot(subscription,Date.now()).ready)
+  const current = () => {
+    const now = Date.now()
+    return status(sample,now) === observed && observed !== 'restricted' &&
+      (session.agent !== 'minimax-code' || !!subscription && currentSlot(subscription,now).ready)
+  }
   const [result, setResult] = useState<DispatchPreview | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const [reviewed, setReviewed] = useState(false)
@@ -111,14 +115,18 @@ export function Handoff({ flow, node, sessions, send, disabled, energy }: Props)
   const selected = matches.filter(session => session.id === choice)
   const target = selected.length === 1 ? selected[0] : undefined
   const mini = agent === 'minimax-code'
-  const frame = mini && energy?.projectId === flow.projectId ? energy : undefined
+  const frame = energy?.projectId === flow.projectId ? energy : undefined
   const now = useObservedTime(frame)
   const slots = frame?.slots.filter(s => s.agent === agent)
   const subscription = slots?.length === 1 ? currentSlot(slots[0]!,now) : undefined
-  const billing = !mini || (subscription?.ready && target?.target &&
-    subscription.runtimeId === target.target.runtimeId && subscription.catalogEpoch === target.target.catalogEpoch &&
-    subscription.models.includes(target.target.model))
-  const ready = billing && target?.available && validDestination(target.agent, target.target)
+  // Legacy hosts without a frame still rely on native preview checks.
+  // An explicit mismatch is not equivalent to absent evidence.
+  const bound = (!energy && !mini) || (target?.target && matchesSlot(subscription,target.target))
+  const fresh = needsNewSession(flow.definition.nodes,node)
+  const used = fresh && target?.empty === false
+  const sample = target?.target ? matching(subscription,target.target) : undefined
+  const observed = status(sample,now)
+  const ready = !used && observed !== 'restricted' && bound && target?.available && validDestination(target.agent, target.target)
   const exhausted = flow.usedAgentTurns >= flow.definition.policy.maxAgentTurns
   const hint = !agent ? '请先指派执行 Agent。'
     : !routable(agent) ? '旧版会话仅可查看历史记录，请选择可派发的执行者。'
@@ -127,8 +135,12 @@ export function Handoff({ flow, node, sessions, send, disabled, energy }: Props)
     : !choice ? '选择已有会话后可预览实际发送内容。'
     : !target ? '目标会话已变化，请重新选择。'
     : !target.available ? target.reason || '此会话暂时不可用，请检查连接与额度。'
-    : !billing ? '请先在「Agent 与账户」重新核对 MiniMax Code 的订阅、运行时和模型。'
-    : !ready ? '请在该会话中重新核对运行时和模型。' : ''
+    : used ? '复核或独立复算须使用本项目的全新会话。请选择其他会话。'
+    : !bound && mini ? '请先在「Agent 与账户」重新核对 MiniMax Code 的订阅、运行时和模型。'
+    : !bound ? '当前项目的运行时或模型无法核对。请刷新账户状态并重新选择会话。'
+    : observed === 'restricted' ? '请刷新额度或手动选择其他会话。'
+    : !ready ? '请在该会话中重新核对运行时和模型。'
+    : fresh && target.empty === undefined ? '复核或独立复算须使用全新会话，预览时由原生宿主核对。' : ''
 
   return <div className="wf-stack">
     <label>交接到本项目会话
@@ -136,14 +148,17 @@ export function Handoff({ flow, node, sessions, send, disabled, energy }: Props)
         onChange={e => setChoice(e.target.value)}>
         <option value="">请选择会话</option>
         {matches.map(item => <option key={item.id} value={item.id}>
-          {item.title}（{item.id}）{!item.available && ' · 暂不可用'}
+          {item.title}（{item.id}）{!item.available ? ' · 暂不可用' : fresh && item.empty === false ? ' · 已有对话' : ''}
         </option>)}
       </select>
     </label>
     {hint && <small>{hint}</small>}
+    {target?.available && bound && !used && <small>本次会话 · {sample && sample.group + ' · '}{signal[observed]}
+      {observed !== 'restricted' && ' · 发送前请核对账户和费用。'}</small>}
     {ready && !disabled && !exhausted
-      ? <Review key={JSON.stringify([flow.revision, flow.projectBudget?.stamp, node.id, target.agent, target.id, target.title, target.target, subscription?.subscriptionCheckedAt])}
-          flow={flow} node={node} session={target} subscription={subscription} send={send} />
+      ? <Review key={JSON.stringify([flow.projectId, flow.id, flow.revision, flow.projectBudget?.stamp, node.id, target.agent, target.id, target.title, target.target,
+          target.empty, subscription?.subscriptionCheckedAt, observed, sample])}
+          flow={flow} node={node} session={target} subscription={subscription} sample={sample} observed={observed} send={send} />
       : <button tabIndex={0} type="button" disabled>预览交接内容</button>}
   </div>
 }
