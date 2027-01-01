@@ -157,6 +157,43 @@ test('two-agent plan only opens an editable proposal and never spends a turn', a
   assert.ok(ui.button('保存草稿'))
 })
 
+test('human handoff names only immediate agent tasks and discards drafts on reassignment', async t => {
+  const { NodeDetail } = await loadDesktopModule('/src/workflow/NodeDetail.tsx')
+  const plan = single().definition
+  const source = plan.nodes[0]
+  const step = (id, kind, agent, dependsOn) => ({ ...source, id, kind, agent, dependsOn, title:id + '任务' })
+  const human = step('share','human',null,[source.id])
+  const nodes = [source, human, step('next','agent','antigravity',['share']),
+    step('review','agent',null,['share']), step('check','approval',null,['share']),
+    step('later','agent','codex',['check'])]
+  const flow = fixture({ ...plan, nodes }, { state:'active' })
+  Object.assign(flow.nodes[0], { state:'done', result:'给两方的记录', attempt:1, requestId:'initial' })
+  Object.assign(flow.nodes[1], { state:'waiting', allowed:['complete'] })
+  const ui = await mount(t, () => assert.fail('local selection only'), { flow, node:human, run:flow.nodes[1] }, NodeDetail)
+  const scope = () => textOf(ui.all('section').find(n => n.props['aria-label'] === '直接接收任务'))
+  assert.match(ui.text(),/直接接收任务（2）/)
+  assert.match(scope(), /next任务.*Antigravity.*review任务.*待指派/)
+  assert.doesNotMatch(scope(), /later任务|check任务|给两方的记录|原有上下文/)
+  await ui.input('交接摘录','给两方的记录')
+  await ui.input('交付证据（可选）',issueUrl)
+  const refresh = structuredClone(flow)
+  refresh.revision++
+  refresh.definition.nodes[5].agent = 'minimax-code'
+  await ui.update({ flow:refresh })
+  assert.equal(ui.button('确认交接摘录').props.disabled,false, 'unrelated downstream change')
+  const assigned = structuredClone(refresh)
+  assigned.revision++
+  assigned.definition.nodes[3].agent = 'codex'
+  await ui.update({ flow:assigned })
+  assert.match(scope(), /review任务.*Codex/)
+  assert.doesNotMatch(scope(), /待指派/)
+  assert.ok(ui.button('确认交接摘录').props.disabled)
+  for (const field of ['交接摘录','交付证据（可选）']) {
+    assert.equal(ui.all('textarea').find(n => n.props['aria-label'] === field).props.value,'')
+  }
+  assert.equal(ui.calls.length,0)
+})
+
 test('a human picks only the approved excerpt and explicit references', async t => {
   const plan = single().definition
   const node = plan.nodes[0]

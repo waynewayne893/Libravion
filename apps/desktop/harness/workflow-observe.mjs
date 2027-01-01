@@ -146,6 +146,19 @@ async function observe(flow) {
     }
   }
   assert.equal(view.gates.length,5)
+  // The reviewer receives share, not the producer's whole accepted reply.
+  // Verify the recipient after assignment, rejection and recovery too.
+  for (const [gateId, receiver] of Object.entries({scope:'plan',brief:'produce',share:'review',verify:'deliver',accept:null})) {
+    const gate = view.gates.find(g => g.id === gateId)
+    const spec = flow.definition.nodes.find(n => n.id === receiver)
+    assert.deepEqual(gate.recipients,spec ? [{id:receiver,title:spec.title,agent:spec.agent}] : [])
+    if (gate.state === 'waiting' && flow.nodes.find(n => n.id === gateId).allowed.includes('complete')) {
+      const html = detail(flow,gateId)
+      assert.match(html,/直接接收任务/)
+      assert.ok(html.includes(spec.title))
+    }
+  }
+  for (const {id} of space.planets) assert.deepEqual(view.nodes[id].recipients,[])
   const producer = linked('produce')
   if (flow.state === 'unknown') {
     assert.equal(producer.lock.requestId,producer.requestId)

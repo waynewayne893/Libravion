@@ -7,6 +7,14 @@ import { conversationText } from '../conversationText.ts'
 
 type Panel = Pick<WorkflowPanelProps, 'projectId' | 'sessions' | 'energy'>
 
+// Mirror dispatch::render_from. Only immediate Agent children include this
+// result in their prompts. Assignments may change before a send is reviewed.
+export function directRecipients(flow: Flow, sourceId: string) {
+  return flow.definition.nodes.flatMap(n => n.kind === 'agent' && n.dependsOn.includes(sourceId)
+    ? [{ id:n.id, title:n.title, agent:n.agent }]
+    : [])
+}
+
 export function nodeChoice(n: NodeSpec) {
   const { id, title, kind, agent, role, fallback, blindPeer, goal, acceptance, energy, priority } = n
   return { id, title, kind, agent, role, fallback, blindPeer, goal, acceptance, energy, priority,
@@ -75,7 +83,7 @@ export function observeTask(flow: Flow, nodeId: string, panel?: Panel, now = Dat
       followUp: run.followUp, routes: run.routes, requirement: flow.requirementsUnavailable ? undefined : spec.energy,
       decision, rejectionReason: decision?.kind === 'rejected' ? decision.reason : undefined,
       lock: requestLock(run), budget, energy: taskEnergy(flow, spec, run, panel, now),
-      dependsOn: [...spec.dependsOn], outputs: spec.outputs?.slice(),
+      recipients: directRecipients(flow, spec.id), dependsOn: [...spec.dependsOn], outputs: spec.outputs?.slice(),
       ...(selected && { delivery: { sourceId: selected.sourceId, sourceAttempt: selected.sourceAttempt,
         files: selected.material.files.map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 })) } }),
     },

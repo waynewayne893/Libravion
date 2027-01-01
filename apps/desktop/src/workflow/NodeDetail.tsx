@@ -13,7 +13,7 @@ import { originalLines, selectedText, validMaterial } from './material'
 import type { Mutation } from './host'
 import type { ReviewIntent } from './reviewIntent'
 import { publicationView } from './publication'
-import { canPublish, requestLock } from './observation'
+import { canPublish, directRecipients, requestLock } from './observation'
 import { earlierSelections, sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
 import { AgentSelect, InputScope, Stamp, Status, TextField } from './Parts'
 
@@ -164,7 +164,7 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
         从已验收成果选取连续原文（取消勾选可手动整理）
       </label>}
       {source && original && <>
-        <small>选择需要转交的部分，核对后再提交。下游只收到摘录、所附证据和明确指定的输入。</small>
+        <small>选取可转交的部分。核对摘录、附加材料和证据后再提交。</small>
         <textarea readOnly aria-label="上游原文，选中要交接的部分" rows={4} value={source.result}
           disabled={disabled} onSelect={e => {
             setNote(selectedText(source.result,e.currentTarget).trim())
@@ -237,6 +237,7 @@ export function NodeDetail(props: Args) {
   const { flow, node, run, sessions, onOpenSession, choose } = props
   const linked = linkedSession(sessions, node.agent, run.sessionId)
   const lock = requestLock(run)
+  const recipients = directRecipients(flow, node.id)
   const selections = earlierSelections(flow, node)
   const materialScope = JSON.stringify([flow.projectId, flow.id, flow.revision, node.id, run.attempt])
   const { publicationSummary: publication, publicationCount } = publicationView(flow, node, run)
@@ -327,8 +328,21 @@ export function NodeDetail(props: Args) {
       <small>{linked ? agentName(linked.agent) + ' · ' + linked.title : '本项目中未找到关联会话'}（{run.sessionId}）</small>
       <button tabIndex={0} type="button" disabled={!linked} onClick={() => linked && onOpenSession(linked.agent, linked.id)}>打开会话</button>
     </div>}
+    {(run.allowed.includes('complete') || run.allowed.includes('approve') || run.allowed.includes('accept')) &&
+      <section className="wf-note wf-stack" aria-label="直接接收任务">
+        <strong>直接接收任务（{recipients.length}）</strong>
+        {recipients.map(r => <small key={r.id}>{r.title}（{r.id}） · {agentName(r.agent)}</small>)}
+        {recipients.length === 0
+          ? <small>当前没有 Agent 任务直接使用这一步的结果。</small>
+          : <small>{node.kind === 'approval' ? '批准意见和证据' : node.kind === 'agent' ? '通过验收的完整回复和证据' : '本次交付和所附材料'}
+            将进入{recipients.length > 1 ? '以上每个任务' : '该任务'}的发送预览。{recipients.length > 1 && '请只保留各方都能使用的内容。'}
+            此处不会发送。派发前还需逐一核对接收方与会话。</small>}
+      </section>}
     <Replanning {...props} key={flow.revision + ':' + node.id} />
-    <Actions {...props} key={JSON.stringify([flow.id, props.review?.binding, node.id, node.agent, run.state, run.attempt, node.kind === 'approval' || run.state === 'submitted' ? flow.revision :
-      node.kind === 'human' ? node.dependsOn.map(id => flow.nodes.find(n => n.id === id)?.requestId) : null])} />
+    <Actions {...props} key={JSON.stringify([flow.projectId, flow.id, props.review?.binding, node.id, node.agent, run.state, run.attempt, node.kind === 'approval' || run.state === 'submitted' ? flow.revision :
+      node.kind === 'human' ? [recipients, node.dependsOn.map(id => {
+        const parent = flow.nodes.find(n => n.id === id)
+        return [id, parent?.attempt, parent?.requestId]
+      })] : null])} />
   </section>
 }
