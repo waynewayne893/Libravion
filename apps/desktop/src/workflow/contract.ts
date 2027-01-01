@@ -18,12 +18,25 @@ export type NoteOption = Omit<NotePick, 'mode'> & {
 export type NotePage = { projectId: number; offset: number; items: NoteOption[]; more: boolean }
 export const methodTopics = ['evidence','scope','handoff','audit','blind','parallel','approval'] as const
 export type Topic = typeof methodTopics[number]
-export type MethodPreview = {projectId:number; flow:Ref; stamp:string; items:Array<{id:Topic; text:string}>}
+export type MethodOrigin = { id: string; stamp: string; edition: number }
+export type MethodPattern = {
+  edition: number; template: import('./collaboration').CollaborationTemplate; outputs: Output[][]
+}
+export type MethodConsent = { edition: number; scope: Domain | null }
+export type MethodInput = { step: number; text: string }
+export type LibraryMethod = {
+  pattern: MethodPattern; scope: Domain | null; origin: MethodOrigin; body: string; source?: Ref
+  history: Array<Ref & { state: RunState }>
+}
+export type LibraryPage = { projectId: number; offset: number; more: boolean; items: LibraryMethod[] }
+export type MethodPreview = {projectId:number; flow:Ref; stamp:string; items:Array<{id:Topic; text:string}>; pattern?:MethodPattern}
 export type OwnedMethod = {id:string; flow:Ref; body:string; stamp:string; active:boolean}
 export type MethodPage = {projectId:number; offset:number; more:boolean; items:OwnedMethod[]}
 type MethodAction =
   | { kind:'prepare'; flow:Ref }
-  | { kind:'share'; flow:Ref; stamp:string; selected:Topic[] }
+  | { kind:'share'; flow:Ref; stamp:string; selected:Topic[]; constellation?: MethodConsent }
+  | { kind:'library'; offset:number }
+  | { kind:'apply'; origin:MethodOrigin; goal:string; acceptance:string; input:MethodInput | null }
   | { kind:'owned'; offset:number }
   | { kind:'withdraw'; id:string; stamp:string }
   | { kind:'browse'; offset:number; query:string }
@@ -100,6 +113,7 @@ export type NodeRun = {
 }
 export type WorkflowEvent = {
   rejectionReason?: string
+  methodOrigin?: MethodOrigin
   handoff?: HandoffSelection
   seq: number; time: number; nodeId: string | null; label: string; state: NodeState | RunState
   attempt: number; agent: Agent | null; evidence: string[]; requestId?: string | null; sessionId?: string | null; result?: string
@@ -134,7 +148,7 @@ export type Advice = {
   projectId: number; projectBudget: ProjectBudget; suspended: boolean
   tasks: { nodeId: string; routes: Route[] }[]
 }
-export type Proposal = { definition: Definition; reasons: string[]; parallelItems?: string[] }
+export type Proposal = { origin?: MethodOrigin; definition: Definition; reasons: string[]; parallelItems?: string[] }
 export type Destination = { runtimeId: string; model: string; effort: string | null; catalogEpoch: number | null }
 export type WorkflowBinding = { projectId: number; flow: Ref; nodeId: string; digest: string; reviewedInputs?: string }
 export type SessionChoice = { id: string; agent: Agent; title: string; available: boolean; empty?: boolean; reason: string; target?: Destination }
@@ -155,7 +169,7 @@ export type Command =
   | { op: 'followUp'; flow: Ref; nodeId: string; sourceId: string; mode: 'human' | 'auditor'; question: string; excerpt: string }
   | { op: 'publish'; flow: Ref; nodeId: string; excerpt: string }
   | { op: 'handoff'; flow: Ref; nodeId: string; sourceId: string; excerpt: string; evidence: string[]; material?: HandoffMaterial }
-  | { op: 'save'; prior: Ref | null; definition: Definition; requirements?: Array<Requirement & { nodeId: string }> }
+  | { op: 'save'; prior: Ref | null; definition: Definition; origin?: MethodOrigin; requirements?: Array<Requirement & { nodeId: string }> }
   | { op: 'control'; flow: Ref; action: 'start' | 'pause' | 'resume' | 'stop' | 'delete' }
   | { op: 'node'; flow: Ref; nodeId: string; action: Exclude<Action,'dispatch'>; text: string; evidence: string[]; agent: Agent | null }
   | { op: 'isolate'; flow: Ref; nodeId: string; requestId: string; reason: string; evidence: string[] }

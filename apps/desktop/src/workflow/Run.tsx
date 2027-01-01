@@ -93,6 +93,7 @@ function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
           <Status state={event.state} approval={node?.kind === 'approval'} />
         </div>
         <p>{conversationText(event.label)}</p>
+        {event.methodOrigin && <small>起始星座 · 第 {event.methodOrigin.edition} 版 · {event.methodOrigin.id.slice(0, 8)}</small>}
         {event.rejectionReason && <p className="wf-text">驳回原因 · {conversationText(event.rejectionReason)}</p>}
         {event.result && !event.rejectionReason && <details>
           <summary>查看本次结果</summary>

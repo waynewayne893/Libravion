@@ -177,6 +177,8 @@ pub(super) struct Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accepted: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method_origin: Option<super::methods::Origin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rejection_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<super::handoff::Selection>,
@@ -312,6 +314,7 @@ pub(crate) enum Command {
     },
     Save {
         prior: Option<Ref>,
+        origin: Option<super::methods::Origin>,
         definition: Definition,
         #[serde(default)]
         requirements: Vec<super::energy::Requirement>,

@@ -69,6 +69,7 @@ impl Flow {
         let node = index.map(|i| &self.data.nodes[i]);
         self.changes.push(Event {
             accepted: None,
+            method_origin: None,
             rejection_reason: None,
             handoff: node.and_then(|n| n.handoff.clone()),
             decision_scope: None,

@@ -5,6 +5,7 @@ import { Editor, type Draft } from './workflow/Editor'
 import { layers, lengthOf, limits } from './workflow/model'
 import { Stamp, Status, TextField } from './workflow/Parts'
 import { Run } from './workflow/Run'
+import { MethodLibrary } from './workflow/MethodLibrary'
 import { ManageMethods } from './workflow/SharedMethods'
 import { EnergyPanel } from './workflow/EnergyPanel'
 import { BudgetPanel } from './workflow/ProjectBudget'
@@ -108,6 +109,7 @@ function Library({ projectId, visible, navigate, energy }: Pick<WorkflowPanelPro
       <button tabIndex={0} type="button" disabled={planning} onClick={() => navigate({ view: 'relay' })}>任务接续卡</button>
     </div>
     <EnergyPanel energy={energy} projectId={projectId} />
+    <MethodLibrary projectId={projectId} choose={proposal => navigate({ view: 'edit', draft: { ...proposal, prior: null } })} />
     <ManageMethods projectId={projectId} />
     <BudgetPanel key={projectId} projectId={projectId} disabled={planning} />
     {queue && <Queue projectId={projectId} open={(id, node) => navigate({ view: 'run', id, node })} />}

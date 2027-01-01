@@ -2,6 +2,7 @@ import { isLegacyGrok } from '../productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { validMaterial, validSelection } from './material.ts'
 import { conversationText } from '../conversationText.ts'
+import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodOrigin, MethodPattern } from './contract.ts'
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
   type Advice, type Domain, type Route, type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
@@ -192,6 +193,7 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
     check(event && int(event.seq) && int(event.time) && text(event.label) && int(event.attempt) &&
       (event.nodeId === null || text(event.nodeId)) && agent(event.agent) && texts(event.evidence) &&
       (event.result === undefined || text(event.result)) &&
+      (event.methodOrigin === undefined || event.seq === 1 && event.nodeId === null && event.state === 'draft' && validOrigin(event.methodOrigin)) &&
       (event.handoff === undefined || validSelection(event.handoff)) &&
       (event.rejectionReason === undefined || event.state === 'failed' && event.nodeId && event.attempt > 0 &&
         typeof event.rejectionReason === 'string' && !!event.rejectionReason.trim() &&
@@ -278,10 +280,12 @@ export async function proposeTemplate(projectId: number, template: Collaboration
   return { definition:p.definition, reasons:p.reasons }
 }
 
-export async function save(projectId: number, prior: Ref | null, definition: Definition) {
+export async function save(projectId: number, prior: Ref | null, definition: Definition, origin?: MethodOrigin) {
+  if (origin) check(prior === null && validOrigin(origin))
   const requirements = definition.nodes.flatMap(n => n.energy ? [{ nodeId: n.id, ...n.energy }] : [])
   const flow = checked(await ask<Flow>(projectId, { op: 'save', prior, definition: plainDefinition(definition),
-    ...(requirements.length ? { requirements } : {}) }), projectId, prior?.id)
+    ...(origin ? { origin } : {}), ...(requirements.length ? { requirements } : {}) }), projectId, prior?.id)
+  if (origin) check(sameOrigin(flow.events[0]?.methodOrigin, origin))
   check(!flow.requirementsUnavailable && flow.definition.nodes.filter(n => n.energy).length === requirements.length &&
     requirements.every(req => {
       const row = flow.definition.nodes.find(n => n.id === req.nodeId)?.energy
@@ -316,18 +320,68 @@ const fingerprint = (s:string) => typeof s === 'string' && /^[0-9a-f]{64}$/.test
 const publicMethod = (s:string) => typeof s === 'string' && !!s.trim() && s.length <= 2048 && conversationText(s) === s
 const sameRef = (a:Ref,b:Ref) => a?.id === b.id && a.revision === b.revision
 
+function validOrigin(o: MethodOrigin) {
+  return !!o && Object.keys(o).length === 3 && typeof o.id === 'string' && /^[0-9a-f]{32}$/.test(o.id) &&
+    int(o.edition) && o.edition > 0 && fingerprint(o.stamp)
+}
+const sameOrigin = (a: MethodOrigin | undefined, b: MethodOrigin) =>
+  !!a && validOrigin(a) && a.id === b.id && a.edition === b.edition && a.stamp === b.stamp
+const validRef = (v: Ref) => v && int(v.id) && v.id > 0 && int(v.revision) && v.revision > 0
+
+function validPattern(p: MethodPattern) {
+  return !!p && Object.keys(p).length === 3 && int(p.edition) && p.edition > 0 &&
+    isCollaboration(p.template) && Array.isArray(p.outputs) && p.outputs.length === p.template.collaboration.steps.length &&
+    p.outputs.every((outputs,i) => validOutputs({ outputs, kind:p.template.collaboration.steps[i]!.task.kind }))
+}
+
+export async function methodLibrary(projectId: number, offset = 0) {
+  const page = await ask<LibraryPage>(projectId, { op:'methods', action:{ kind:'library', offset } })
+  check(page?.projectId === projectId && page.offset === offset && typeof page.more === 'boolean' &&
+    Array.isArray(page.items) && page.items.length <= 12 && (!page.more || page.items.length === 12) &&
+    new Set(page.items.map(v => v.origin?.id)).size === page.items.length)
+  for (const item of page.items) {
+    check(item && Object.keys(item).every(k => ['origin','scope','pattern','body','source','history'].includes(k)) &&
+      validPattern(item.pattern) && validOrigin(item.origin) && item.pattern.edition === item.origin.edition &&
+      (item.scope === null || ['software','empirical','research'].includes(item.scope)) &&
+      (item.source === undefined || validRef(item.source) && Object.keys(item.source).length === 2) &&
+      publicMethod(item.body) && Array.isArray(item.history) && item.history.length <= 5 &&
+      item.history.every(v => validRef(v) && Object.keys(v).length === 3 && runStates.includes(v.state)))
+  }
+  return page
+}
+
+export async function applyMethod(projectId: number, item: LibraryMethod, goal: string, acceptance: string,
+  input: MethodInput | null): Promise<Proposal> {
+  const { origin, pattern } = item
+  const p = await ask<Proposal & { projectId:number }>(projectId, {
+    op:'methods', action:{ kind:'apply', origin, goal, acceptance, input },
+  })
+  check(p?.projectId === projectId && sameOrigin(p.origin, origin) && texts(p.reasons))
+  const d = p.definition
+  checkDefinition(d)
+  check(d.nodes.every((n, i) => n.context === (input?.step === i ? input.text : '') &&
+    JSON.stringify(n.outputs ?? []) === JSON.stringify(pattern.outputs[i])))
+  const gate = d.nodes.find(n => n.kind === 'approval' && !d.nodes.some(other => other.dependsOn.includes(n.id)))
+  check(gate?.acceptance === acceptance && (input === null || int(input.step) && input.step < d.nodes.length) &&
+    emptyDraft(pattern.template, goal, { ...d, nodes: d.nodes.map(n => ({...n, context:''})) }))
+  return { origin, definition:d, reasons:p.reasons }
+}
+
 export async function methodPreview(projectId:number, flow:Ref) {
   const p = await ask<MethodPreview>(projectId,{op:'methods',action:{kind:'prepare',flow}})
   check(p?.projectId === projectId && sameRef(p.flow,flow) && fingerprint(p.stamp) &&
+    (p.pattern === undefined || validPattern(p.pattern)) &&
     Array.isArray(p.items) && p.items.length && known(p.items.map(v=>v.id),[...methodTopics]) &&
     p.items.every(v=>publicMethod(v.text)))
   return p
 }
 
-export async function shareMethod(projectId:number, p:MethodPreview, selected:Topic[]) {
+export async function shareMethod(projectId:number, p:MethodPreview, selected:Topic[], constellation?:MethodConsent) {
+  if (constellation) check(p.pattern && p.pattern.edition === constellation.edition)
   check(p.projectId === projectId && selected.length && known(selected,p.items.map(v=>v.id)))
-  const result = await ask<{projectId:number;flow:Ref;id:string;selected:Topic[]}>(projectId,
-    {op:'methods',action:{kind:'share',flow:p.flow,stamp:p.stamp,selected}})
+  const result = await ask<{projectId:number;flow:Ref;id:string;selected:Topic[];constellation?:boolean}>(projectId,
+    {op:'methods',action:{kind:'share',flow:p.flow,stamp:p.stamp,selected,...(constellation ? { constellation } : {})}})
+  check(constellation ? result?.constellation === true : result?.constellation == null || result.constellation === false)
   check(result?.projectId === projectId && sameRef(result.flow,p.flow) && /^[a-f0-9]{32}$/.test(result.id) &&
     JSON.stringify(result.selected) === JSON.stringify(selected))
 }

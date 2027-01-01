@@ -98,7 +98,7 @@ function noteKey(n: NodeSpec) {
   return JSON.stringify(n.projectNotes?.map(p => [p.id,p.version,p.stamp,p.mode]) ?? [])
 }
 
-export function validOutputs(node: NodeSpec) {
+export function validOutputs(node: Pick<NodeSpec, 'outputs' | 'kind'>) {
   const items = node.outputs
   return items === undefined || Array.isArray(items) && items.length <= Object.keys(outputNames).length &&
     (!items.length || node.kind === 'agent' || node.kind === 'human') &&

@@ -1,0 +1,217 @@
+//! Optional, explicit structure sharing on the existing method ledger.
+//! A v1 array is always checklist-only. Recipients never open the source
+//! workflow, all parameters in the new draft come from the receiving project.
+use super::*;
+use crate::workflow::{ledger, planner::Domain, routing, validation};
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Pattern {
+    edition: u32,
+    template: constellation::Template,
+    outputs: Vec<Vec<Output>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Consent {
+    edition: u32,
+    scope: Option<Domain>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Saved {
+    pattern: Pattern,
+    scope: Option<Domain>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Input {
+    step: usize,
+    text: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Origin {
+    id: String,
+    edition: u32,
+    stamp: String,
+}
+
+pub(super) fn extract(db: &Connection, flow: &Flow) -> Result<Pattern> {
+    // Reissuing a withdrawn structure is a new edition for this source.
+    // Ordinary checklist shares never consume a structure edition.
+    let previous: u32 = if db.table_exists(None, TABLE)? {
+        db.query_row(
+            "SELECT count(*) FROM workflow_methods_v1
+             WHERE owner=? AND flow=? AND json_type(topics)='object'",
+            params![flow.project, flow.id], |r| r.get(0),
+        )?
+    } else {
+        0
+    };
+    let def = &flow.data.definition;
+    Ok(Pattern {
+        edition: previous.checked_add(1).ok_or(UNAVAILABLE)?,
+        template: constellation::shape(def)?,
+        outputs: def.nodes.iter().map(|n| n.outputs.clone()).collect(),
+    })
+}
+
+impl Pattern {
+    pub(super) fn confirm(self, consent: Consent) -> Result<Saved> {
+        if consent.edition != self.edition {
+            return Err(UNAVAILABLE.into());
+        }
+        Ok(Saved { pattern: self, scope: consent.scope })
+    }
+
+    fn draft(&self, goal: String) -> Result<Definition> {
+        let mut d = self.template.draft(goal)?;
+        if self.edition == 0 || d.nodes.len() != self.outputs.len() {
+            return Err(UNAVAILABLE.into());
+        }
+        for (n, items) in d.nodes.iter_mut().zip(&self.outputs) {
+            n.outputs.clone_from(items);
+        }
+        validation::validate(&d)?;
+        Ok(d)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Extended {
+    topics: Vec<Topic>,
+    constellation: Saved,
+}
+
+pub(super) fn encode(s: &Share) -> Result<String> {
+    Ok(match &s.pattern {
+        Some(saved) => json!({"topics":s.topics, "constellation":saved}).to_string(),
+        None => serde_json::to_string(&s.topics)?,
+    })
+}
+
+pub(super) fn decode(raw: &str) -> Result<(Vec<Topic>, Option<Saved>)> {
+    if raw.trim_start().starts_with('[') {
+        return Ok((serde_json::from_str(raw)?, None));
+    }
+    let row: Extended = serde_json::from_str(raw)?;
+    Ok((row.topics, Some(row.constellation)))
+}
+
+impl Origin {
+    fn resolve(&self, db: &Connection, project: i64) -> Result<Share> {
+        if !db.table_exists(None, TABLE)? {
+            return Err(UNAVAILABLE.into());
+        }
+        let mut q = db.prepare_cached(&format!("{SELECT} AND m.id=?"))?;
+        let mut rows = q.query([&self.id])?;
+        let s = row(rows.next()?.ok_or(UNAVAILABLE)?).map_err(|_| UNAVAILABLE)?;
+        if !s.valid || s.stamp(project)? != self.stamp ||
+            s.pattern.as_ref().map(|p| p.pattern.edition) != Some(self.edition)
+        {
+            return Err(UNAVAILABLE.into());
+        }
+        Ok(s)
+    }
+
+    pub(super) fn apply(&self, db: &Connection, project: i64, goal: String, acceptance: String,
+        input: Option<Input>) -> Result<Value> {
+        let share = self.resolve(db, project)?;
+        let pattern = &share.pattern.as_ref().ok_or(UNAVAILABLE)?.pattern;
+        let mut def = pattern.draft(goal)?;
+        validation::text(&acceptance, 1000, false)?;
+        let gate = constellation::final_gate(&def)?;
+        def.nodes[gate].acceptance = acceptance;
+        if let Some(input) = input {
+            validation::text(&input.text, 4000, false)?;
+            let n = def.nodes.get(input.step).ok_or(UNAVAILABLE)?;
+            if !matches!(n.kind, Kind::Human | Kind::Agent) || routing::paired(&def, &n.id) {
+                return Err("请单独核对复算两侧的共同输入，或选择其他人工或 Agent 任务。".into());
+            }
+            def.nodes[input.step].context = input.text;
+        }
+        validation::validate(&def)?;
+        Ok(json!({"projectId":project, "origin":self, "definition":def, "reasons":[
+            format!("已套用星座第 {} 版。输入与验收条件由本项目提供，未继承指派、额度、会话或授权。", self.edition),
+            text(&share.topics)
+        ]}))
+    }
+
+    // An origin describes the starting structure, never approval of later
+    // edits. A withdrawn or stale offer may not create a new attributed run.
+    pub(in crate::workflow) fn record(self, db: &Connection, draft: &mut Flow) -> Result<()> {
+        let s = self.resolve(db, draft.project)?;
+        let pattern = s.pattern.ok_or(UNAVAILABLE)?.pattern;
+        let def = &draft.data.definition;
+        if constellation::shape(def)? != pattern.template
+            || !def.nodes.iter().map(|n| &n.outputs).eq(pattern.outputs.iter()) {
+            return Err("星座结构或交付类型已修改。请解除方法关联后另存为草稿。".into());
+        }
+        draft.changes.first_mut().ok_or(UNAVAILABLE)?.method_origin = Some(self);
+        Ok(())
+    }
+}
+
+// Only report the receiving project's own runs. Other projects' names,
+// answers, counts, dates and success rates never appear in this query.
+fn history(db: &Connection, project: i64, id: &str) -> Result<Vec<Value>> {
+    let mut q = db.prepare_cached(
+        "SELECT w.id FROM workflows w JOIN workflow_events e ON e.flow=w.id
+         AND e.seq=1 AND e.revision=1 WHERE w.project=? AND json_extract(e.event,'$.methodOrigin.id')=?
+         ORDER BY w.updated DESC,w.id DESC LIMIT 5",
+    )?;
+    let mut out = Vec::new();
+    for row in q.query_map(params![project, id], |r| r.get::<_, i64>(0))? {
+        let id = row?;
+        if let Some(f) = ledger::readable(Flow::load(db, project, id))? {
+            out.push(json!({"id":id,"revision":f.revision,"state":f.state}));
+        }
+    }
+    Ok(out)
+}
+
+pub(super) fn list(db: &Connection, project: i64, offset: usize) -> Result<Value> {
+    if offset % PAGE != 0 {
+        return Err(UNAVAILABLE.into());
+    }
+    let mut items = Vec::new();
+    let mut more = false;
+    if db.table_exists(None, TABLE)? {
+        let mut query = db.prepare(&format!(
+            "{SELECT} AND json_type(m.topics)='object' ORDER BY m.created DESC,m.id"
+        ))?;
+        let mut rows = query.query([])?;
+        let mut skip = offset;
+        while let Some(record) = rows.next()? {
+            let Ok(s) = row(record) else { continue };
+            let Some(saved) = &s.pattern else { continue };
+            if !s.valid || saved.pattern.draft("核对结构".into()).is_err() {
+                continue;
+            }
+            if skip > 0 {
+                skip -= 1;
+                continue;
+            }
+            if items.len() == PAGE {
+                more = true;
+                break;
+            }
+            let origin = Origin { id:s.id.clone(), edition:saved.pattern.edition, stamp:s.stamp(project)? };
+            let mut item = json!({
+                "origin":origin, "pattern":saved.pattern, "scope":saved.scope,
+                "body":text(&s.topics), "history":history(db, project, &s.id)?
+            });
+            if s.owner == project {
+                item["source"] = json!(s.source);
+            }
+            items.push(item);
+        }
+    }
+    Ok(json!({"projectId":project,"offset":offset,"items":items,"more":more}))
+}

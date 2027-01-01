@@ -131,8 +131,14 @@ fn execute(
             f.save(&tx, now)?;
             f.view(&tx)?
         }
-        Save { prior, definition, requirements } => {
+        Save { prior, definition, requirements, origin } => {
             let mut draft = Flow::draft(project, definition)?;
+            if let Some(origin) = origin {
+                if prior.is_some() {
+                    return Err(ledger::STALE.into());
+                }
+                origin.record(&tx, &mut draft)?;
+            }
             draft.check_notes(store, host)?;
             if let Some(key) = prior {
                 let old = Flow::current(&tx, project, key, now)?;

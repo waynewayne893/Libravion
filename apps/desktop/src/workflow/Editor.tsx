@@ -139,6 +139,7 @@ function independentList({ prior, definition, parallelItems }: Draft): Definitio
 export function Editor({ projectId, sessions = [], energy, draft, onSaved, onCancel }: EditorProps) {
   const [independent] = useState(() => independentList(draft))
   const [def, setDef] = useState(draft.definition)
+  const [origin, remember] = useState(draft.origin)
   const [selected, setSelected] = useState(def.nodes[0]!.id)
   const [discard, setDiscard] = useState(false)
   const [error, setError] = useState('')
@@ -194,7 +195,7 @@ export function Editor({ projectId, sessions = [], energy, draft, onSaved, onCan
       nodes: nodes.map(node => ({ ...node, title: node.title.trim(), links: lines(node.links) })),
     }
     try {
-      onSaved(await host.save(projectId, draft.prior, definition))
+      onSaved(await host.save(projectId, draft.prior, definition, origin))
     } catch (e) {
       setError(host.problem(e, '未能确认保存结果。请返回列表核对，避免重复创建。'))
     } finally {
@@ -220,6 +221,10 @@ export function Editor({ projectId, sessions = [], energy, draft, onSaved, onCan
       {draft.reasons.map((item, i) => <p key={i}>{item}</p>)}
     </div>}
     <fieldset className="wf-stack" disabled={saving}>
+      {draft.origin && <label className="wf-check">
+        <input type="checkbox" checked={!!origin} onChange={e => remember(e.target.checked ? draft.origin : undefined)} />
+        记录星座第 {draft.origin.edition} 版为起点。修改角色、依赖、并发或交付类型后，可取消关联另存。
+      </label>}
       {independent && (def === draft.definition || def === independent) && <div className="wf-note">
         <label className="wf-check">
           <input type="checkbox" aria-label="确认清单各项互不依赖" checked={def === independent}

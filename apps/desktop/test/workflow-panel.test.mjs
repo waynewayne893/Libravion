@@ -1426,6 +1426,82 @@ test('an approved flow shares only deliberately selected actions and allows owne
   assert.match(ui.text(),/已撤回/)
 })
 
+test('an explicitly shared constellation is imported as an editable zero-turn draft with a local origin', async t => {
+  const { reviewTemplate } = await import('../src/workflow/collaboration.ts')
+  const template = reviewTemplate()
+  const pattern = { edition:1, template, outputs:[['diff'],[],['verification'],[]] }
+  const origin = { id:'a'.repeat(32), stamp:'b'.repeat(64), edition:1 }
+  const def = {
+    name:'单节点计划', goal:'PRIVATE goal',
+    policy:{ parallel:1, maxAgentTurns:0, maxRetries:0, ttlMinutes:120, maxDepth:16, delegation:false },
+    nodes:template.collaboration.steps.map(({task,dependsOn},i) => ({
+      ...templates[0].nodes[0], id:'step'+(i+1), title:'任务'+i, kind:task.kind,
+      role:task.role, outputs:pattern.outputs[i], dependsOn:dependsOn.map(j=>'step'+(j+1)),
+    })),
+  }
+  let flow = fixture(def, { state:'done', controls:[] })
+  flow.nodes.forEach(n => Object.assign(n,{ state:'done', result:'PRIVATE result' }))
+  let shared = false
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [flow]
+    if (req.op === 'read') return flow
+    if (req.op === 'save') {
+      assert.deepEqual(req.origin, origin)
+      assert.equal(req.definition.policy.maxAgentTurns, 0)
+      assert.equal(req.definition.nodes[0].context, '本次材料')
+      assert.equal(req.definition.nodes.at(-1).acceptance, '本次核验')
+      assert.equal(req.definition.nodes[0].agent, null)
+      assert.doesNotMatch(JSON.stringify(req), /PRIVATE/)
+      flow = fixture(req.definition, { controls:['delete'], events:[{
+        seq:1, time, nodeId:null, label:'保存草稿', state:'draft', attempt:0, agent:null, evidence:[], methodOrigin:origin,
+      }] })
+      return flow
+    }
+    assert.equal(req.op, 'methods')
+    const a = req.action
+    if (a.kind === 'prepare') return { projectId:7, flow:a.flow, stamp:origin.stamp, pattern,
+      items:[{id:'audit',text:'复核条件'}] }
+    if (a.kind === 'share') {
+      assert.deepEqual(a.constellation,{edition:1,scope:'software'})
+      assert.doesNotMatch(JSON.stringify(req),/PRIVATE|outputs/)
+      shared=true
+      return { projectId:7, flow:a.flow, id:origin.id, selected:a.selected, constellation:true }
+    }
+    if (a.kind === 'library') return { projectId:7, offset:0, more:false, items:[
+      { pattern, origin, scope:'software', body:'复核条件', history:[] },
+    ] }
+    assert.equal(a.kind, 'apply')
+    assert.deepEqual(a.input, { step:0, text:'本次材料' })
+    const definition = structuredClone(def)
+    definition.goal = a.goal
+    definition.nodes[0].context = a.input.text
+    definition.nodes.at(-1).acceptance = a.acceptance
+    return { projectId:7, origin, definition, reasons:['新任务，零轮次'] }
+  })
+  await ui.open()
+  await ui.click('选择可复用方法')
+  await ui.input(ui.all('input').find(n=>n.props.type==='checkbox' && !n.props['aria-label']),true)
+  await ui.input('同时保存星座结构',true)
+  await ui.input('适用场景','software')
+  assert.match(ui.text(), /代码差异/)
+  assert.equal(shared,false)
+  await ui.click('确认共享步骤与星座结构')
+  assert.equal(shared,true)
+  await ui.click('返回列表')
+  await ui.click('星座方法库')
+  assert.equal(ui.button('用这版星座新建草稿').props.disabled,true)
+  await ui.input('新任务目标','新项目')
+  await ui.input('本次最终验收要求','本次核验')
+  await ui.input('指定输入节点','0')
+  await ui.input('仅此节点的输入','本次材料')
+  await ui.click('用这版星座新建草稿')
+  assert.match(ui.text(), /新任务，零轮次/)
+  assert.equal(flow.state,'done')
+  await ui.click('保存草稿')
+  assert.equal(flow.state,'draft')
+  assert.equal(flow.usedAgentTurns,0)
+})
+
 test('only an explicit method lookup returns an anonymous full-scope reference, with no foreign source metadata', async t=>{
   let saved
   const id='a'.repeat(32), stamp='c'.repeat(64), body='只复用核对方法。'

@@ -91,7 +91,7 @@ fn boundary(parallel: u8) -> Boundary {
     }
 }
 
-fn final_gate(d: &Definition) -> Result<usize> {
+pub(super) fn final_gate(d: &Definition) -> Result<usize> {
     if !d.nodes.iter().any(|n| n.kind == Kind::Agent) {
         return Err(INCOMPLETE.into());
     }
@@ -280,7 +280,7 @@ fn task(step: &Step, i: u8) -> Spec {
 }
 
 impl Template {
-    pub(super) fn propose(&self, project: i64, goal: String) -> Result<Value> {
+    pub(super) fn draft(&self, goal: String) -> Result<Definition> {
         validation::text(&goal, 2000, false)?;
         let c = &self.collaboration;
         if self.format != 1
@@ -313,6 +313,11 @@ impl Template {
         if shape(&def)? != *self {
             return Err(INVALID.into());
         }
+        Ok(def)
+    }
+
+    pub(super) fn propose(&self, project: i64, goal: String) -> Result<Value> {
+        let def = self.draft(goal)?;
         Ok(json!({"projectId":project, "definition":def, "reasons":[
             "从协作模板 v2 新建。项目目标由本次输入提供，请逐项核对任务与验收标准。",
             "没有带入原项目内容、指派、会话或权限。Agent 预算为零，需人工选择服务与轮次。"

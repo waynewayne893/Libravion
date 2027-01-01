@@ -1,11 +1,15 @@
 import { useRef, useState } from 'react'
-import type { Flow, MethodPage, MethodPreview, OwnedMethod, Topic } from './contract'
+import { PatternSummary, scopes } from './MethodLibrary'
+import { matchesShape } from './collaboration'
+import type { Domain, Flow, MethodPage, MethodPreview, OwnedMethod, Topic } from './contract'
 import { methodPreview, ownedMethods, problem, shareMethod, withdrawMethod } from './host'
 import { reference } from './model'
 
 export function ShareMethod({ flow, disabled }: { flow:Flow; disabled:boolean }) {
   const [preview,show]=useState<MethodPreview>()
   const [selected,choose]=useState<Topic[]>([])
+  const [structure, include]=useState(false)
+  const [scope, setScope]=useState<Domain | ''>('')
   const [notice,report]=useState('')
   const [busy,wait]=useState(false)
   const lock=useRef(false)
@@ -19,10 +23,21 @@ export function ShareMethod({ flow, disabled }: { flow:Flow; disabled:boolean })
     try {
       if (confirm && preview) {
         const topics=preview.items.filter(v=>selected.includes(v.id)).map(v=>v.id)
-        await shareMethod(flow.projectId,preview,topics)
+        const consent = structure && preview.pattern ? { edition:preview.pattern.edition, scope:scope || null } : undefined
+        await shareMethod(flow.projectId,preview,topics,consent)
         show(undefined)
-        report('已向本机其他项目共享所选步骤。可在工作流列表的「管理已共享方法」撤回。')
-      } else show(await methodPreview(flow.projectId,reference(flow)))
+        report(consent ? '已保存到星座方法库，并向本机其他项目共享所选步骤和结构。可在「管理已共享方法」撤回。' :
+          '已向本机其他项目共享所选步骤。可在工作流列表的「管理已共享方法」撤回。')
+      } else {
+        const p = await methodPreview(flow.projectId,reference(flow))
+        if (p.pattern && (!matchesShape(p.pattern.template, flow.definition) ||
+          !p.pattern.outputs.every((v,i) => JSON.stringify(v) === JSON.stringify(flow.definition.nodes[i]?.outputs ?? [])))) {
+          throw new Error('Unexpected collaboration structure')
+        }
+        include(false)
+        setScope('')
+        show(p)
+      }
     } catch (e) {
       show(undefined)
       report(problem(e,'请核对最终审批与来源，或在工作流列表中查看共享状态。'))
@@ -43,10 +58,26 @@ export function ShareMethod({ flow, disabled }: { flow:Flow; disabled:boolean })
           onChange={e=>choose(e.target.checked ? [...selected,item.id] : selected.filter(s=>s!==item.id))} />
         {item.text}
       </label>)}
+      {preview.pattern && <>
+        <label className="wf-check">
+          <input type="checkbox" aria-label="同时保存星座结构" checked={structure} onChange={e => include(e.target.checked)} />
+          同时保存星座结构，供本机各项目复用
+        </label>
+        {structure && <>
+          <PatternSummary pattern={preview.pattern} />
+          <label>适用场景
+            <select aria-label="适用场景" value={scope} onChange={e => setScope(e.target.value as Domain | '')}>
+              <option value="">通用协作</option>
+              {Object.entries(scopes).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          <small>仅共享上列角色、依赖、交付类型、适用场景及勾选的步骤。复用时要另填目标和验收要求。撤回后不再提供新副本，已保存的独立草稿会保留。</small>
+        </>}
+      </>}
       <small>其他项目须手动引用并确认派发。撤回仅阻止继续使用，不能收回已经发送的文字。</small>
       <div className="lr-toolbar">
         <button tabIndex={0} type="button" onClick={()=>{show(undefined);choose([])}}>取消共享</button>
-        <button tabIndex={0} type="button" disabled={!selected.length} onClick={()=>void handle(true)}>确认共享所选步骤</button>
+        <button tabIndex={0} type="button" disabled={!selected.length} onClick={()=>void handle(true)}>{structure ? '确认共享步骤与星座结构' : '确认共享所选步骤'}</button>
       </div>
     </fieldset>}
   </div>

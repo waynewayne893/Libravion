@@ -104,6 +104,91 @@ fn preview_recipient(st: &Store, p: &Value) -> Result<(Value, Value)> {
     Ok((f, preview))
 }
 
+fn library(st: &Store, project: i64) -> Result<Value> {
+    let page = method(st, project, json!({"kind":"library","offset":0}))?;
+    Ok(page["items"].clone())
+}
+
+#[test]
+fn a_confirmed_constellation_uses_fresh_parameters_and_project_only_history() -> Result<()> {
+    let st = fixture()?;
+    let f = template_tests::approved(&st)?;
+    let preview = method(&st, 1, json!({"kind":"prepare","flow":key(&f)}))?;
+    assert!(!preview.to_string().contains("PRIVATE"));
+    let publish = |edition, stamp: &Value| method(&st, 1, json!({
+        "kind":"share","flow":key(&f),"stamp":stamp,"selected":["evidence"],
+        "constellation":{"scope":"software","edition":edition}
+    }));
+    assert!(publish(2, &preview["stamp"]).is_err());
+    assert_eq!(library(&st, 1)?, json!([]));
+    let saved = publish(1, &preview["stamp"])?;
+    assert_eq!(saved["constellation"], true);
+    let own = library(&st, 1)?;
+    assert_eq!(own[0]["source"], key(&f));
+    assert_eq!(own[0]["scope"], "software");
+    assert_eq!(own[0]["pattern"], preview["pattern"]);
+    select(&st, 2)?;
+    let other = library(&st, 2)?;
+    for private in ["PRIVATE", "Cedar", "source", "session", REQUEST, "codex", "https", "owner", "created"] {
+        assert!(!other.to_string().contains(private), "{private}");
+    }
+    assert_eq!(other[0]["history"], json!([]));
+    let origin = &other[0]["origin"];
+    let apply = |key: &Value, step: usize| method(&st, 2, json!({
+        "kind":"apply","origin":key,"goal":"新项目要解决的问题","acceptance":"接收项目独立复核",
+        "input":{"step":step,"text":"仅本次输入"}
+    }));
+    assert!(apply(&own[0]["origin"],0).is_err());
+    assert!(apply(origin,1).is_err());
+    let draft = apply(origin,0)?;
+    assert!(!draft.to_string().contains("PRIVATE"));
+    assert_eq!(draft["definition"]["policy"]["maxAgentTurns"], 0);
+    assert_eq!(draft["definition"]["policy"]["maxRetries"], 0);
+    assert_eq!(draft["definition"]["nodes"][0]["agent"], Value::Null);
+    assert_eq!(draft["definition"]["nodes"][0]["context"], "仅本次输入");
+    assert_eq!(draft["definition"]["nodes"][1]["acceptance"], "接收项目独立复核");
+    let mut changed = draft["definition"].clone();
+    changed["nodes"][0]["role"] = json!("planner");
+    let save = |def: &Value| request(&st, 2, json!({"op":"save","origin":origin,"definition":def}));
+    assert!(save(&changed).is_err());
+    let new = save(&draft["definition"])?;
+    assert_eq!(new["state"],"draft");
+    assert_eq!(new["events"][0]["methodOrigin"], *origin);
+    assert_eq!(new["controls"], json!(["delete"]));
+    assert_eq!(library(&st, 2)?[0]["history"][0]["id"],new["id"]);
+    select(&st, 1)?;
+    assert_eq!(library(&st, 1)?[0]["history"],json!([]));
+    let managed = method(&st, 1, json!({"kind":"owned","offset":0}))?;
+    method(&st, 1, json!({"kind":"withdraw","id":saved["id"],"stamp":managed["items"][0]["stamp"]}))?;
+    let latest = method(&st, 1, json!({"kind":"prepare","flow":key(&f)}))?;
+    assert_eq!(latest["pattern"]["edition"],2);
+    assert!(publish(1,&preview["stamp"]).is_err());
+    publish(2,&latest["stamp"])?;
+    select(&st, 2)?;
+    assert!(apply(origin,0).is_err());
+    assert!(save(&draft["definition"]).is_err());
+    assert_eq!(library(&st, 2)?[0]["origin"]["edition"],2);
+    assert_eq!(request(&st,2,json!({"op":"read","id":new["id"]}))?["events"][0]["methodOrigin"], *origin);
+    st.0.execute_batch("UPDATE workflow_methods_v1 SET topics=json_set(topics,'$.constellation.scope','research')")?;
+    assert_eq!(library(&st, 2)?, json!([]));
+    Ok(())
+}
+
+#[test]
+fn a_legacy_checklist_is_never_treated_as_consent_to_share_structure() -> Result<()> {
+    let st = fixture()?;
+    let f = template_tests::approved(&st)?;
+    share(&st, &f)?;
+    assert_eq!(library(&st, 1)?, json!([]));
+    select(&st, 2)?;
+    assert_eq!(library(&st, 2)?, json!([]));
+    let note = pick(&st)?;
+    let action = json!({"kind":"apply","origin":{"id":note["id"],"edition":1,"stamp":note["stamp"]},
+        "goal":"接收项目","acceptance":"核验"});
+    assert!(method(&st, 2, action).is_err());
+    Ok(())
+}
+
 #[test]
 fn explicit_publication_is_scoped_to_the_recipient_and_withdrawal_closes_open_and_reserved_sends(
 ) -> Result<()> {
