@@ -52,6 +52,8 @@ pub(crate) enum Action {
         goal: String,
         acceptance: String,
         input: Option<library::Input>,
+        #[serde(default)]
+        parameters: Vec<library::Parameter>,
     },
     Owned {
         offset: usize,
@@ -349,8 +351,8 @@ pub(super) fn execute(
                 "constellation":s.pattern.is_some()}))
         }
         Action::Library { offset } => library::list(db, project, offset),
-        Action::Apply { origin, goal, acceptance, input } => {
-            origin.apply(db, project, goal, acceptance, input)
+        Action::Apply { origin, goal, acceptance, input, parameters } => {
+            origin.apply(db, project, goal, acceptance, input, parameters)
         }
         Action::Owned { offset } => list(db, project, true, String::new(), offset),
         Action::Browse { query, offset } => list(db, project, false, query, offset),

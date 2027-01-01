@@ -1610,6 +1610,86 @@ test('an explicitly shared constellation is imported as an editable zero-turn dr
   assert.equal(flow.usedAgentTurns,0)
 })
 
+test('method inputs survive switching steps, stay local to their steps and require an exact reply', async t => {
+  const { reviewTemplate } = await import('../src/workflow/collaboration.ts')
+  const template = reviewTemplate()
+  const pattern = {edition:1,template,outputs:[['diff'],[],['verification'],[]]}
+  const origin = {id:'1'.repeat(32),stamp:'2'.repeat(64),edition:1}
+  const expected = [{step:0,text:'只供执行者的材料',acceptance:'交付最小可复现补丁'},
+    {step:2,acceptance:'在隔离工作树中独立复验'}]
+  let applied, swapped = true
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return []
+    if (req.action?.kind === 'library') return {projectId:7,offset:0,more:false,
+      items:[{pattern,origin,scope:'software',body:'复核条件',history:[]}]}
+    if (req.action?.kind === 'apply') {
+      applied=req.action
+      const definition = {
+        name:'复用', goal:applied.goal,
+        policy:{parallel:1,maxAgentTurns:0,maxRetries:0,ttlMinutes:120,maxDepth:16,delegation:false},
+        nodes:template.collaboration.steps.map(({task,dependsOn},i) => ({
+          ...templates[0].nodes[0], id:'step'+(i+1), title:'节点'+i, kind:task.kind, role:task.role,
+          outputs:pattern.outputs[i], dependsOn:dependsOn.map(j=>'step'+(j+1)),
+          context:expected.find(p=>p.step===i)?.text ?? '',
+          acceptance:i===3 ? applied.acceptance : expected.find(p=>p.step===i)?.acceptance ?? '人工核对',
+        })),
+      }
+      if (swapped) definition.nodes[2].acceptance=expected[0].acceptance
+      return {projectId:7,origin,definition,reasons:['逐项复核本次输入']}
+    }
+    throw Error('unexpected write')
+  })
+  await ui.click(/^工作流/)
+  await ui.click('星座方法库')
+  await ui.input('新任务目标','修复另一处缺陷')
+  await ui.input('本次最终验收要求','交付补丁和复验记录')
+  await ui.input('指定输入节点','0')
+  await ui.input('仅此节点的输入',expected[0].text)
+  await ui.input('指定输入节点','2')
+  await ui.input('指定输入节点','0')
+  const value = label => ui.all('textarea').find(x=>x.props['aria-label']===label).props.value
+  assert.equal(value('仅此节点的输入'),expected[0].text)
+  await ui.input('仅此节点的验收要求',expected[0].acceptance)
+  await ui.input('指定输入节点','2')
+  assert.equal(value('仅此节点的输入'),'')
+  await ui.input('仅此节点的验收要求',expected[1].acceptance)
+  await ui.input('指定输入节点','1')
+  await ui.input('仅此节点的输入','临时资料')
+  await ui.click('移除第 2 项参数')
+  assert.equal(value('仅此节点的输入'),'')
+  await ui.click('用这版星座新建草稿')
+  assert.deepEqual(applied.parameters,expected)
+  assert.equal(applied.input,null)
+  assert.doesNotMatch(ui.text(),/逐项复核本次输入/)
+  swapped=false
+  await ui.click('用这版星座新建草稿')
+  assert.match(ui.text(),/逐项复核本次输入/)
+  assert.ok(ui.calls.every(call => !['save','control','node'].includes(call.request?.op)))
+})
+
+test('the method library opens only a receiving-project history row through the regular task panel', async t => {
+  const { reviewTemplate } = await import('../src/workflow/collaboration.ts')
+  const pattern = {edition:1,template:reviewTemplate(),outputs:[[],[],[],[]]}
+  const origin = {id:'1'.repeat(32),stamp:'2'.repeat(64),edition:1}
+  const flow=single()
+  const ui=await mount(t,req=>{
+    if (req.op==='list') return []
+    if (req.op==='read') {
+      assert.equal(req.id,flow.id)
+      return flow
+    }
+    if (req.action?.kind==='library') return {projectId:7,offset:0,more:false,items:[
+      {pattern,origin,scope:null,body:'核对原始材料',history:[{id:flow.id,revision:flow.revision,state:flow.state}]},
+    ]}
+    throw Error('unexpected operation')
+  })
+  await ui.click(/^工作流/)
+  await ui.click('星座方法库')
+  await ui.click('查看本项目流程 #9')
+  assert.match(ui.text(),/运行详情/)
+  assert.match(ui.text(),/整理素材/)
+})
+
 test('only an explicit method lookup returns an anonymous full-scope reference, with no foreign source metadata', async t=>{
   let saved
   const id='a'.repeat(32), stamp='c'.repeat(64), body='只复用核对方法。'

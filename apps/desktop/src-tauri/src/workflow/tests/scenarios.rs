@@ -517,7 +517,10 @@ impl Lab<'_> {
         let applied = method(
             2,
             json!({"kind":"apply","origin":origin,"goal":"在接收项目中独立复验",
-            "acceptance":"核对新输入和本地证据","input":{"step":0,"text":"本项目的新输入"}}),
+            "acceptance":"核对新输入和本地证据","input":null,
+            "parameters":[{"step":0,"text":"本项目的新输入"},
+                {"step":3,"text":"只用接收项目的样本","acceptance":"保留复验步骤"},
+                {"step":5,"acceptance":"独立核对新结果"}]}),
         )?;
         let draft = self.request(
             2,
@@ -531,9 +534,21 @@ impl Lab<'_> {
             draft["definition"]["nodes"][3]["outputs"],
             completed["definition"]["nodes"][3]["outputs"]
         );
-        for n in draft["definition"]["nodes"].as_array().unwrap() {
+        let nodes = draft["definition"]["nodes"].as_array().unwrap();
+        for (index, n) in nodes.iter().enumerate() {
             assert!(n["agent"].is_null() && n["fallback"].is_null());
+            assert_eq!(
+                n["context"],
+                match index {
+                    0 => "本项目的新输入",
+                    3 => "只用接收项目的样本",
+                    _ => "",
+                }
+            );
         }
+        assert_eq!(nodes[3]["acceptance"], "保留复验步骤");
+        assert_eq!(nodes[5]["acceptance"], "独立核对新结果");
+        assert_eq!(nodes[8]["acceptance"], "核对新输入和本地证据");
         for value in [&items, &applied, &draft] {
             let data = value.to_string();
             for private in [

@@ -3,11 +3,11 @@ import { invoke } from '@tauri-apps/api/core'
 import { validPublication } from './publication.ts'
 import { validMaterial, validSelection } from './material.ts'
 import { conversationText } from '../conversationText.ts'
-import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodOrigin, MethodPattern } from './contract.ts'
+import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodParameter, MethodOrigin, MethodPattern } from './contract.ts'
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
   type Advice, type Domain, type Route, type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
-import { emptyDraft, isCollaboration, matchesShape, type CollaborationTemplate } from './collaboration.ts'
+import { emptyDraft, isCollaboration, matchesShape, parameterStep, type CollaborationTemplate } from './collaboration.ts'
 import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes, validOutputs } from './model.ts'
 
 export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
@@ -348,16 +348,33 @@ export async function methodLibrary(projectId: number, offset = 0) {
 }
 
 export async function applyMethod(projectId: number, item: LibraryMethod, goal: string, acceptance: string,
-  input: MethodInput | null): Promise<Proposal> {
+  input: MethodInput | null, parameters: MethodParameter[] = []): Promise<Proposal> {
   const { origin, pattern } = item
+  const local = new Map<number, MethodParameter>()
+  check(validPattern(pattern) && validOrigin(origin) && origin.edition === pattern.edition &&
+    Array.isArray(parameters) && parameters.length <= pattern.outputs.length &&
+    (input === null || !parameters.length && typeof input?.text === 'string' && Object.keys(input).length === 2))
+  const field = (value: string | undefined, limit: number) => value === undefined ||
+    typeof value === 'string' && !!value.trim() && [...value].length <= limit && conversationText(value) === value
+  const fields: MethodParameter[] = input === null ? parameters : [input]
+  for (const param of fields) {
+    check(param && Object.keys(param).every(k => ['step','text','acceptance'].includes(k)) && int(param.step) &&
+      !local.has(param.step) && parameterStep(pattern.template,param.step) &&
+      (param.text !== undefined || param.acceptance !== undefined) &&
+      field(param.text, limits.context) && field(param.acceptance, limits.acceptance))
+    local.set(param.step, param)
+  }
   const p = await ask<Proposal & { projectId:number }>(projectId, {
-    op:'methods', action:{ kind:'apply', origin, goal, acceptance, input },
+    op:'methods', action:{ kind:'apply', origin, goal, acceptance, input, ...(parameters.length ? {parameters} : {}) },
   })
   check(p?.projectId === projectId && sameOrigin(p.origin, origin) && texts(p.reasons))
   const d = p.definition
   checkDefinition(d)
-  check(d.nodes.every((n, i) => n.context === (input?.step === i ? input.text : '') &&
-    JSON.stringify(n.outputs ?? []) === JSON.stringify(pattern.outputs[i])))
+  check(d.nodes.every((n, i) => {
+    const param = local.get(i)
+    return n.context === (param?.text ?? '') && (param?.acceptance === undefined || param.acceptance === n.acceptance) &&
+      JSON.stringify(n.outputs ?? []) === JSON.stringify(pattern.outputs[i])
+  }))
   const gate = d.nodes.find(n => n.kind === 'approval' && !d.nodes.some(other => other.dependsOn.includes(n.id)))
   check(gate?.acceptance === acceptance && (input === null || int(input.step) && input.step < d.nodes.length) &&
     emptyDraft(pattern.template, goal, { ...d, nodes: d.nodes.map(n => ({...n, context:''})) }))

@@ -37,6 +37,7 @@
 | [ ] C 接口请求 | `4bfbf261` 提出的当前项目摘录状态已提供给 `projectProductivity`。请 C 使用 `publicationSummary` 并保持单条来源与聚合数量分开。画布驳回已提供独立的准备和确认接口。请 C 保留撤销单独确认以及任务面板的回退路径 |
 | [√] 成果可见性 | 接续 `d130b2fe`。`project_context/publications.rs` 仅读取本次尝试在当前项目的原始版本和最新状态，`workflow/{contract,host}.ts` 仅补充可选的 `publicationSummary` 与复核。区分修订、删除和源流程撤销，不改变使用或删除权限。无迁移与依赖变化 |
 | [√] 画布驳回 | 在 `a404a25c` 上增补 `workflowScope.prepareCanvasRejection`。本人明确确认前只读。二次读取时可以取消，发出后只核对同一请求的持久化决定，不自动重发。`test/workflow-universe.test.mjs` 使用现有组件验证原因和确认，详见[宿主契约](../MULTI-AGENT-FRONTEND-CONTRACT.md)。请 C 在原地确认控件绑定。 |
+| [√] 方法复用与历史 | 在 [Draft #100](https://github.com/waynewayne893/Libravion/pull/100) 的 `079e88d2` 上扩展 `methods.apply` 和 B 的 `workflow/{contract,host}.ts`。用户切换节点时保留每步输入及验收条件，历史仅按当前项目和完整版本来源查找。独立测试库中重新分配会话并批准一轮合成执行，验证重开与最终决定。D `f9a974ec` 的 Windows 和连接变更静态核对无新增文件冲突，仍以 D 的实际连接状态为准 |
 | [ ] 验收 | 两家真实订阅的交接、独立复核与人工验收由 Human 暂停。离线的两次传输确认与程序复核不等同于真实模型复核或计费验证 |
 
 ## #91 历史工作树与基线

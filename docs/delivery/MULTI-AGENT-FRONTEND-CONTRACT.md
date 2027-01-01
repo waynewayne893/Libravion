@@ -30,7 +30,9 @@
 
 ### 已验收星座与方法库
 
-　　`methods.share` 的可选 `constellation { edition, scope }` 须由 Human 在核对结构后选入，未选时保留旧版清单。`methods.library` 列出当前有效的结构、适用场景、交付类型和本项目至多五次使用记录。源流程引用仅返回所属项目。撤回后再分享递增版号。`methods.apply` 用接收项目的 `origin { id, edition, stamp }`、目标、最终验收条件及可选单节点输入生成零轮草稿。无原项目正文、凭据、会话和派发权限。保存时重新核对 `origin`、拓扑与交付类型，结构已改可解除关联。首次事件保留 `methodOrigin`，撤回不删除已保存的本地流程。
+　　`methods.share` 的可选 `constellation { edition, scope }` 须由 Human 在核对结构后选入，未选时保留旧版清单。`methods.library` 列出当前有效的结构、适用场景、交付类型和本项目至多五次使用记录。源流程引用仅返回所属项目。撤回后再分享递增版号。`methods.apply` 用接收项目的 `origin { id, edition, stamp }`、目标、最终验收条件及本项目填写的节点参数生成零轮草稿。无原项目正文、凭据、会话和派发权限。保存时重新核对 `origin`、拓扑与交付类型，结构已改可解除关联。首次事件保留 `methodOrigin`，撤回不删除已保存的本地流程。
+
+　　`methods.apply` 可选 `parameters: Array<{ step, text?, acceptance? }>`。`step` 从 0 开始，同一位置只可出现一次，限未绑定成对复算的人工或 Agent 任务。每项至少一段非空内容，输入至多 4,000 字符，验收要求至多 1,000 字符。仅一项输入时沿用 `input`，不得与非空参数列表同时使用。切换节点保留表单，清除只移除本项。参数只用于新项目草稿，重新分享时不带出。历史按本项目与首次事件中的完整 `origin` 核对，点击历史记录按当前项目重读。
 
 ### 人工选定交接
 

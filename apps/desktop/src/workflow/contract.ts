@@ -24,6 +24,7 @@ export type MethodPattern = {
 }
 export type MethodConsent = { edition: number; scope: Domain | null }
 export type MethodInput = { step: number; text: string }
+export type MethodParameter = { step: number; text?: string; acceptance?: string }
 export type LibraryMethod = {
   pattern: MethodPattern; scope: Domain | null; origin: MethodOrigin; body: string; source?: Ref
   history: Array<Ref & { state: RunState }>
@@ -36,7 +37,7 @@ type MethodAction =
   | { kind:'prepare'; flow:Ref }
   | { kind:'share'; flow:Ref; stamp:string; selected:Topic[]; constellation?: MethodConsent }
   | { kind:'library'; offset:number }
-  | { kind:'apply'; origin:MethodOrigin; goal:string; acceptance:string; input:MethodInput | null }
+  | { kind:'apply'; origin:MethodOrigin; goal:string; acceptance:string; input:MethodInput | null; parameters?:MethodParameter[] }
   | { kind:'owned'; offset:number }
   | { kind:'withdraw'; id:string; stamp:string }
   | { kind:'browse'; offset:number; query:string }

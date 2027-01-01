@@ -175,6 +175,136 @@ fn a_confirmed_constellation_uses_fresh_parameters_and_project_only_history() ->
 }
 
 #[test]
+fn method_reuse_runs_on_recipient_inputs_and_records_only_the_bound_history() -> Result<()> {
+    let st = fixture()?;
+    let source = template_tests::approved(&st)?;
+    let draft = method(&st, 1, json!({"kind":"prepare","flow":key(&source)}))?;
+    method(
+        &st,
+        1,
+        json!({
+            "kind":"share","flow":key(&source),"stamp":draft["stamp"],"selected":["evidence"],
+            "constellation":{"scope":"software","edition":1}
+        }),
+    )?;
+    select(&st, 2)?;
+    let offered = library(&st, 2)?;
+    let origin = &offered[0]["origin"];
+    let apply = |parameters: Value, input: Value| {
+        method(
+            &st,
+            2,
+            json!({
+                "kind":"apply","origin":origin,"goal":"核对新算例","acceptance":"新项目只接受已复算结果",
+                "input":input,"parameters":parameters
+            }),
+        )
+    };
+    let step = json!({"step":0,"text":"本次样本为 3 与 6","acceptance":"列出两项的合计"});
+    for bad in [
+        json!([step, step]),
+        json!([{"step":0}]),
+        json!([{"step":1,"text":"资料"}]),
+        json!([{"step":1,"acceptance":"覆盖终审"}]),
+        json!([{"step":2,"text":"越界"}]),
+        json!([{"step":0,"text":""}]),
+        json!([{"step":0,"acceptance":"  "}]),
+        json!([{"step":0,"text":"资料","agent":"codex"}]),
+    ] {
+        assert!(apply(bad, Value::Null).is_err());
+    }
+    assert!(apply(json!([step]), json!({"step":0,"text":"冲突"})).is_err());
+    let proposal = apply(json!([step]), Value::Null)?;
+    let mut def = proposal["definition"].clone();
+    assert_eq!(def["nodes"][0]["context"], step["text"]);
+    assert_eq!(def["nodes"][0]["acceptance"], step["acceptance"]);
+    assert_eq!(def["nodes"][1]["acceptance"], "新项目只接受已复算结果");
+    assert!(def["nodes"][0]["agent"].is_null());
+    let saved = request(
+        &st,
+        2,
+        json!({"op":"save","definition":def,"origin":origin}),
+    )?;
+    let control = |flow: &Value, action: &str| {
+        request(
+            &st,
+            2,
+            json!({
+                "op":"control","flow":key(flow),"action":action
+            }),
+        )
+    };
+    assert!(control(&saved, "start").is_err());
+
+    // The receiving project explicitly selects a new session, role and allowance.
+    def["nodes"][0]["agent"] = json!("codex");
+    def["policy"]["maxAgentTurns"] = json!(1);
+    let funded = request(
+        &st,
+        2,
+        json!({"op":"save","prior":key(&saved),"definition":def}),
+    )?;
+    let active = control(&funded, "start")?;
+    let p = request(
+        &st,
+        2,
+        json!({"op":"preview","flow":key(&active),"nodeId":"step1","sessionId":"3",
+        "target":{"runtimeId":"run","model":"offline","effort":null,"catalogEpoch":7}}),
+    )?;
+    let prompt = p["prompt"].as_str().unwrap();
+    assert!(prompt.contains("本次样本为 3 与 6") && prompt.contains("列出两项的合计"));
+    for secret in [
+        "PRIVATE",
+        REQUEST,
+        "Cedar",
+        "https://",
+        origin["id"].as_str().unwrap(),
+    ] {
+        assert!(!prompt.contains(secret));
+    }
+    let mut bound = binding(&active, "step1", &p)?;
+    bound.project_id = 2;
+    if p["reviewInputs"] == true {
+        bound.reviewed_inputs = Some(bound.digest.clone());
+    }
+    reserve(&st, &bound, &p, "3", OTHER, T + 300)?;
+    inject(&st, 3, OTHER, prompt, Some("合计 9"))?;
+    receipt::startup(&st.0, T + 300)?;
+    let held = request(&st, 2, json!({"op":"read","id":saved["id"]}))?;
+    let resumed = control(&held, "resume")?;
+    let decide = |f: &Value, node: &str, action: &str, text: &str| {
+        request(
+            &st,
+            2,
+            json!({
+                "op":"node","flow":key(f),"nodeId":node,"action":action,"text":text,"evidence":[],"agent":null
+            }),
+        )
+    };
+    let accepted = decide(&resumed, "step1", "accept", "合计 9")?;
+    let done = decide(&accepted, "step2", "approve", "已由项目复核")?;
+    assert_eq!(done["state"], "done");
+    assert_eq!(done["usedAgentTurns"], 1);
+    assert_eq!(done["nodes"][0]["requestId"], OTHER);
+    assert_eq!(done["events"][0]["methodOrigin"], *origin);
+    let history = library(&st, 2)?;
+    assert_eq!(
+        history[0]["history"],
+        json!([{"id":done["id"],"revision":done["revision"],"state":"done"}])
+    );
+    assert!(!history.to_string().contains("合计 9"));
+    select(&st, 1)?;
+    assert_eq!(library(&st, 1)?[0]["history"], json!([]));
+    select(&st, 2)?;
+    st.0.execute(
+        "UPDATE workflow_events SET event=json_set(event,'$.methodOrigin.edition',2) WHERE flow=? AND seq=1",
+        [saved["id"].as_i64().unwrap()],
+    )?;
+    assert_eq!(library(&st, 2)?[0]["history"], json!([]));
+    Ok(())
+}
+
+#[test]
 fn a_legacy_checklist_is_never_treated_as_consent_to_share_structure() -> Result<()> {
     let st = fixture()?;
     let f = template_tests::approved(&st)?;

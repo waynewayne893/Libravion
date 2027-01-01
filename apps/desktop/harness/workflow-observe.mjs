@@ -95,7 +95,7 @@ async function throughHost({project,cmd,reply}) {
           case 'share': await host.shareMethod(project,preview,action.selected,action.constellation); break
           case 'library': available = await host.methodLibrary(project,action.offset); break
           case 'apply':
-            await host.applyMethod(project,available.items[0],action.goal,action.acceptance,action.input)
+            await host.applyMethod(project,available.items[0],action.goal,action.acceptance,action.input,action.parameters)
             break
           default: assert.fail('unexpected method')
         }

@@ -33,6 +33,60 @@ pub(crate) struct Input {
     text: String,
 }
 
+// Recipient-supplied text lives in the draft only. Never add these fields
+// to Saved or Pattern, including when the recipient re-shares the method.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Parameter {
+    step: usize,
+    text: Option<String>,
+    acceptance: Option<String>,
+}
+
+fn personalize(
+    def: &mut Definition,
+    input: Option<Input>,
+    mut parameters: Vec<Parameter>,
+) -> Result<()> {
+    if let Some(input) = input {
+        if !parameters.is_empty() {
+            return Err("请勿同时提供单项输入与多节点参数。".into());
+        }
+        parameters.push(Parameter {
+            step: input.step,
+            text: Some(input.text),
+            acceptance: None,
+        });
+    }
+    if parameters.len() > def.nodes.len() {
+        return Err(UNAVAILABLE.into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for Parameter {
+        step,
+        text,
+        acceptance,
+    } in parameters
+    {
+        let node = def.nodes.get(step).ok_or(UNAVAILABLE)?;
+        if !matches!(node.kind, Kind::Human | Kind::Agent) || routing::paired(def, &node.id) {
+            return Err("请单独核对复算两侧的共同输入，或选择其他人工或 Agent 任务。".into());
+        }
+        if !seen.insert(step) || (text.is_none() && acceptance.is_none()) {
+            return Err("请为每个节点提供一组输入或验收要求。".into());
+        }
+        if let Some(value) = text {
+            validation::text(&value, 4000, false)?;
+            def.nodes[step].context = value;
+        }
+        if let Some(value) = acceptance {
+            validation::text(&value, 1000, false)?;
+            def.nodes[step].acceptance = value;
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Origin {
@@ -121,21 +175,14 @@ impl Origin {
     }
 
     pub(super) fn apply(&self, db: &Connection, project: i64, goal: String, acceptance: String,
-        input: Option<Input>) -> Result<Value> {
+        input: Option<Input>, parameters: Vec<Parameter>) -> Result<Value> {
         let share = self.resolve(db, project)?;
         let pattern = &share.pattern.as_ref().ok_or(UNAVAILABLE)?.pattern;
         let mut def = pattern.draft(goal)?;
         validation::text(&acceptance, 1000, false)?;
         let gate = constellation::final_gate(&def)?;
         def.nodes[gate].acceptance = acceptance;
-        if let Some(input) = input {
-            validation::text(&input.text, 4000, false)?;
-            let n = def.nodes.get(input.step).ok_or(UNAVAILABLE)?;
-            if !matches!(n.kind, Kind::Human | Kind::Agent) || routing::paired(&def, &n.id) {
-                return Err("请单独核对复算两侧的共同输入，或选择其他人工或 Agent 任务。".into());
-            }
-            def.nodes[input.step].context = input.text;
-        }
+        personalize(&mut def, input, parameters)?;
         validation::validate(&def)?;
         Ok(json!({"projectId":project, "origin":self, "definition":def, "reasons":[
             format!("已套用星座第 {} 版。输入与验收条件由本项目提供，未继承指派、额度、会话或授权。", self.edition),
@@ -160,14 +207,18 @@ impl Origin {
 
 // Only report the receiving project's own runs. Other projects' names,
 // answers, counts, dates and success rates never appear in this query.
-fn history(db: &Connection, project: i64, id: &str) -> Result<Vec<Value>> {
+fn history(db: &Connection, project: i64, origin: &Origin) -> Result<Vec<Value>> {
     let mut q = db.prepare_cached(
         "SELECT w.id FROM workflows w JOIN workflow_events e ON e.flow=w.id
-         AND e.seq=1 AND e.revision=1 WHERE w.project=? AND json_extract(e.event,'$.methodOrigin.id')=?
-         ORDER BY w.updated DESC,w.id DESC LIMIT 5",
+         AND e.seq=1 AND e.revision=1 WHERE w.project=? AND CASE WHEN json_valid(e.event) THEN
+            json_extract(e.event,'$.methodOrigin.id')=?
+            AND json_extract(e.event,'$.methodOrigin.edition')=?
+            AND json_extract(e.event,'$.methodOrigin.stamp')=?
+         END ORDER BY w.updated DESC,w.id DESC LIMIT 5",
     )?;
     let mut out = Vec::new();
-    for row in q.query_map(params![project, id], |r| r.get::<_, i64>(0))? {
+    let matches = params![project, origin.id, origin.edition, origin.stamp];
+    for row in q.query_map(matches, |r| r.get::<_, i64>(0))? {
         let id = row?;
         if let Some(f) = ledger::readable(Flow::load(db, project, id))? {
             out.push(json!({"id":id,"revision":f.revision,"state":f.state}));
@@ -205,7 +256,7 @@ pub(super) fn list(db: &Connection, project: i64, offset: usize) -> Result<Value
             let origin = Origin { id:s.id.clone(), edition:saved.pattern.edition, stamp:s.stamp(project)? };
             let mut item = json!({
                 "origin":origin, "pattern":saved.pattern, "scope":saved.scope,
-                "body":text(&s.topics), "history":history(db, project, &s.id)?
+                "body":text(&s.topics), "history":history(db, project, &origin)?
             });
             if s.owner == project {
                 item["source"] = json!(s.source);

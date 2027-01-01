@@ -85,6 +85,15 @@ export function isCollaboration(value: unknown): value is CollaborationTemplate 
   })
 }
 
+// Personalization may not change just one side of a blind comparison.
+// Approvals and checkpoints remain separate from task inputs.
+export function parameterStep(template: CollaborationTemplate, index: number) {
+  const steps = template.collaboration.steps
+  const task = steps[index]?.task
+  return task?.kind === 'human' || task?.kind === 'agent' && task.blindPeer === undefined &&
+    !steps.some(s => s.task.kind === 'agent' && s.task.blindPeer === index)
+}
+
 export function matchesShape(t: CollaborationTemplate, def: Definition) {
   const {steps,policy} = t.collaboration
   const nodes = def.nodes

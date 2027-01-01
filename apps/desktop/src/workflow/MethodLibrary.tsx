@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { outputNames, roleNames, type LibraryMethod, type LibraryPage, type MethodPattern, type Proposal } from './contract'
+import { outputNames, roleNames, type LibraryMethod, type LibraryPage, type MethodParameter, type MethodPattern, type Proposal } from './contract'
 import { applyMethod, methodLibrary, problem } from './host'
+import { parameterStep } from './collaboration'
 import { kinds, lengthOf, limits } from './model'
 import { Status, TextField } from './Parts'
 
@@ -26,28 +27,49 @@ export function PatternSummary({ pattern }: { pattern: MethodPattern }) {
   </div>
 }
 
-function UseMethod({ projectId, item, choose }: {
-  projectId: number; item: LibraryMethod; choose: (proposal: Proposal) => void
-}) {
+type LibraryProps = { projectId: number; choose: (proposal: Proposal) => void; open: (id: number) => void }
+
+function UseMethod({ projectId, item, choose, open }: LibraryProps & { item: LibraryMethod }) {
   const [goal, setGoal] = useState('')
   const [acceptance, setAcceptance] = useState('')
   const [step, setStep] = useState('')
-  const [text, setText] = useState('')
+  const [values, setValues] = useState<Record<string, { text: string; acceptance: string }>>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const steps = item.pattern.template.collaboration.steps
-  const inputSteps = steps.flatMap(({task}, i) => (task.kind === 'human' || task.kind === 'agent' &&
-    task.blindPeer === undefined && !steps.some(s => s.task.kind === 'agent' && s.task.blindPeer === i)) ? [i] : [])
+  const inputSteps = steps.flatMap((_, i) => parameterStep(item.pattern.template, i) ? [i] : [])
+  const current = values[step] ?? { text:'', acceptance:'' }
+  const parameters: MethodParameter[] = []
+  for (const index of inputSteps) {
+    const value = values[index]
+    if (!value) continue
+    const text = value.text.trim()
+    const criterion = value.acceptance.trim()
+    if (text || criterion) parameters.push({ step:index, ...(text && { text }), ...(criterion && { acceptance:criterion }) })
+  }
   const valid = goal.trim() && acceptance.trim() && lengthOf(goal) <= limits.goal && lengthOf(acceptance) <= limits.acceptance &&
-    (!step || inputSteps.includes(Number(step)) && text.trim() && lengthOf(text) <= limits.context)
+    parameters.every(p => lengthOf(p.text ?? '') <= limits.context && lengthOf(p.acceptance ?? '') <= limits.acceptance)
+  function update(field: 'text' | 'acceptance', value: string) {
+    setValues(previous => ({ ...previous, [step]:{ ...(previous[step] ?? current), [field]:value } }))
+  }
+  function clear(index: number) {
+    setValues(previous => {
+      const next = { ...previous }
+      delete next[index]
+      return next
+    })
+  }
   async function create() {
     if (!valid || lock.current) return
     lock.current = true
     setBusy(true)
     setError('')
     try {
-      choose(await applyMethod(projectId, item, goal.trim(), acceptance.trim(), step ? { step:Number(step), text:text.trim() } : null))
+      // Keep the original single-input request for earlier hosts.
+      const sole = parameters.length === 1 ? parameters[0] : undefined
+      const one = sole?.text && !sole.acceptance ? { step:sole.step, text:sole.text } : null
+      choose(await applyMethod(projectId, item, goal.trim(), acceptance.trim(), one, one ? [] : parameters))
     } catch (e) {
       setError(problem(e, '无法核对该版星座，请刷新方法库。'))
     } finally {
@@ -61,26 +83,38 @@ function UseMethod({ projectId, item, choose }: {
     <PatternSummary pattern={item.pattern} />
     <p className="wf-text">{item.body}</p>
     {!!item.history.length && <div>
-      <small>本项目最近采用这一版的流程</small>
+      <small>本项目最近以这一版为起点的流程，可含后续修改</small>
       {item.history.map(run => <div className="wf-line" key={run.id}>
-        <small>#{run.id} · 版本 {run.revision}</small><Status state={run.state} />
+        <button tabIndex={0} type="button" onClick={() => open(run.id)}>查看本项目流程 #{run.id}</button>
+        <small>版本 {run.revision}</small><Status state={run.state} />
       </div>)}
     </div>}
     <TextField label="新任务目标" value={goal} onChange={setGoal} rows={2} limit={limits.goal} />
     <TextField label="本次最终验收要求" value={acceptance} onChange={setAcceptance} rows={2} limit={limits.acceptance} />
     {!!inputSteps.length && <label>指定输入节点（可选）
-      <select aria-label="指定输入节点" value={step} onChange={e => { setStep(e.target.value); setText('') }}>
-        <option value="">在草稿逐项填写</option>
+      <select aria-label="指定输入节点" value={step} onChange={e => setStep(e.target.value)}>
+        <option value="">选择节点，或稍后在草稿填写</option>
         {inputSteps.map(i => <option key={i} value={i}>{stepLabel(item.pattern, i)}</option>)}
       </select>
     </label>}
-    {step && <TextField label="仅此节点的输入" value={text} onChange={setText} rows={3} limit={limits.context} />}
+    {step && <>
+      <TextField label="仅此节点的输入" value={current.text} onChange={value => update('text', value)} rows={3} limit={limits.context} />
+      <TextField label="仅此节点的验收要求" value={current.acceptance} onChange={value => update('acceptance', value)} rows={2} limit={limits.acceptance} />
+    </>}
+    {parameters.length > 0 && <div className="wf-stack">
+      <small>切换节点保留以下参数，仅写入本次草稿。整体验收要求另填。</small>
+      {parameters.map(p => <div className="wf-line" key={p.step}>
+        <button tabIndex={0} type="button" onClick={() => setStep(String(p.step))}>核对 {stepLabel(item.pattern,p.step)}</button>
+        <small>{[p.text && '输入', p.acceptance && '验收要求'].filter(Boolean).join('、')}</small>
+        <button tabIndex={0} type="button" onClick={() => clear(p.step)}>移除第 {p.step+1} 项参数</button>
+      </div>)}
+    </div>}
     <button tabIndex={0} type="button" disabled={!valid} onClick={create}>用这版星座新建草稿</button>
     {error && <small role="alert">{error}</small>}
   </fieldset>
 }
 
-export function MethodLibrary({ projectId, choose }: { projectId: number; choose: (p: Proposal) => void }) {
+export function MethodLibrary({ projectId, choose, open }: LibraryProps) {
   const [page, show] = useState<LibraryPage>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -100,7 +134,7 @@ export function MethodLibrary({ projectId, choose }: { projectId: number; choose
       {!page.items.length && <p className="lr-empty">暂无已确认的星座。可在最终验收后选择可复用方法，另行确认保留结构。</p>}
       {page.items.map(item => <details key={item.origin.stamp}>
         <summary>{item.scope ? scopes[item.scope] : '通用协作'} · 第 {item.origin.edition} 版 · {item.pattern.outputs.length} 个节点 · {item.origin.id.slice(0, 8)}</summary>
-        <UseMethod item={item} projectId={projectId} choose={choose} />
+        <UseMethod item={item} projectId={projectId} choose={choose} open={open} />
       </details>)}
       <div className="lr-toolbar">
         <button tabIndex={0} type="button" disabled={busy} onClick={() => load()}>刷新星座方法库</button>
