@@ -9,7 +9,7 @@ function fixture() {
   return {
     projectId: 1, blocked: () => '', host: () => 'dsh', codex: () => destination,
     manifests: ['codex', 'deepseek-harness'].map(agentId => ({
-      agentId, availability: 'ready', capabilities: { plainTextChat: true },
+      agentId, executionScope: 'local', availability: 'ready', capabilities: { plainTextChat: true },
     })),
     sessions: [
       { ...current, sourceId: '1', agentId: 'codex' },
@@ -42,6 +42,16 @@ test('only project-bound visible sessions with a fresh catalog may take the revi
   }
   assert.throws(() => resolveDispatch(1, selection, [...choices, choices[0]]))
   assert.throws(() => resolveDispatch(1, selection, destinations({ ...scope, blocked: () => 'offline' })))
+})
+
+test('a cloud or unidentified execution scope cannot supply a local Codex or ACP target', () => {
+  for (const executionScope of ['cloud',undefined]) {
+    const scope=fixture()
+    for (const manifest of scope.manifests) manifest.executionScope=executionScope
+    const choices=destinations(scope)
+    assert.equal(choices.length,2)
+    assert.ok(choices.every(c => !c.available && !c.target))
+  }
 })
 
 test('incomplete destinations are unusable even if the current and reviewed snapshots agree', () => {

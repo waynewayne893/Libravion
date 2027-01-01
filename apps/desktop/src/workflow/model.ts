@@ -87,16 +87,21 @@ export function sharedAgentInput(nodes: NodeSpec[], node: NodeSpec) {
   return !!(node.blindPeer || nodes.some(n => n.blindPeer === node.id)) && sources(nodes, node).length > 0
 }
 
-export function incompatible(nodes: NodeSpec[], node: NodeSpec): Agent[] {
-  const excluded = new Set<Agent>()
-  function include(n: NodeSpec) {
-    if (n.agent) excluded.add(n.agent)
-    if (n.fallback) excluded.add(n.fallback)
-  }
+export function independentPeers(nodes: NodeSpec[], node: NodeSpec) {
+  const peers = new Set<NodeSpec>()
   for (const reviewer of nodes.filter(n => n.role === 'auditor')) {
     const input = sources(nodes, reviewer, true)
-    if (reviewer.id === node.id) input.forEach(include)
-    if (input.some(n => n.id === node.id)) include(reviewer)
+    if (reviewer.id === node.id) input.forEach(n => peers.add(n))
+    if (input.some(n => n.id === node.id)) peers.add(reviewer)
+  }
+  return peers
+}
+
+export function incompatible(nodes: NodeSpec[], node: NodeSpec): Agent[] {
+  const excluded = new Set<Agent>()
+  for (const n of independentPeers(nodes,node)) {
+    if (n.agent) excluded.add(n.agent)
+    if (n.fallback) excluded.add(n.fallback)
   }
   return [...excluded]
 }

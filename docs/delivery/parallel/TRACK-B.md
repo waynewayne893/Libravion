@@ -29,6 +29,7 @@
 | [ ] D 兼容性 · 最小请求 | 在临时目录按文件从 D `4ac5b230`（含 #97 `1eae8b2d`）与 B `f8e0fe41` 取互无重叠的增量，独立构建和桌面结构通过。前端 1,187/1,188，通过之外的一项为 `test/agent-status-words.test.mjs`。请 D 在 `src/macRuntimeRecovery.ts` 的连接异常分支沿用 `AGENT_STATUS_WORDS.pending` 或对应已核实词条，保留核对原因和断开操作。另 [#98 Mac CI](https://github.com/waynewayne893/Libravion/actions/runs/53085023528/job/164383305477) 原生守卫命中 `windows_image.rs` 同名类型，已见 D 本地 `0fc7786` 改名，待复验。无 B 协议变更 |
 | [√] 宿主与人工节点 | 从 `93aefc80` 接续。增加 `gates` 读模型，人工核对和最终审批均可复查相关附件，不增加 Agent 输入。D `77fc783` 已沿用 `STATUS.pending`，待组合验证 |
 | [√] 集成参考 | #97 已更新到 Build 820 `1eae8b2df51feb15e19dd2cb1600c8ba7d6d1510`，Windows 与 macOS [CI](https://github.com/waynewayne893/Libravion/actions/runs/53084311101) 均完成并通过。相对原始输入的 11 个文件与本线现有增量互不重叠。保持分支历史，以该树做隔离组合验证，未合并或替换安装版 |
+| [√] 分工与身份 | 从 `612542e8` 接续。候选每步重排，避免两个上游偏好占完独立复核资源。仅接受本机执行清单，显式退出、非订阅、无效回执或受限读数不转为无额度数据的候选。D 仍负责授权与执行，E 登录不参与该判据 |
 | [ ] 验收 | 两家真实订阅的交接、独立复核与人工验收由 Human 暂停。离线的两次传输确认与程序复核不等同于真实模型复核或计费验证 |
 
 ## #91 历史工作树与基线

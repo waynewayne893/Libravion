@@ -4,11 +4,11 @@ import { observedPeer } from './destination.ts'
 import { previewHostFor } from '../agentCapability.ts'
 import { antigravityWindows } from '../antigravityQuota.ts'
 import { currentAccount, LIVE_MS, measured, type QuotaHost } from '../quotaModel.ts'
-import { codexOrdinaryQuota, parseQuotaEvidence, windowLabel, type AgentAuthSnapshot,
+import { codexBillingSource, codexOrdinaryQuota, codexSpendCapped, parseQuotaEvidence, windowLabel, type AgentAuthSnapshot,
   type CodexAccountSnapshot } from '../agentAccountModel.ts'
 import { conversationText } from '../conversationText.ts'
 import { agents, type Advice, type Definition, type Route, type Requirement, type Agent, type Destination, type Flow, type NodeRun, type NodeSpec, type SessionChoice } from './contract.ts'
-import { flashModel, incompatible, routable, validDestination } from './model.ts'
+import { flashModel, incompatible, independentPeers, routable, validDestination } from './model.ts'
 import type { UnifiedSession } from '../unifiedSession'
 
 type Reading = { name: string; remaining: number | null; reset: number | null }
@@ -85,6 +85,21 @@ function agySamples(host: QuotaHost, auth: AgentAuthSnapshot | null): Sample[] {
 }
 
 
+// Treat an explicit denial differently from a missing measurement. The
+// account module resolves older sign-out observations against a later read.
+function codexBlocked(host: QuotaHost, auth: AgentAuthSnapshot | null, snapshot: CodexAccountSnapshot | null,
+  now: number, samples: Sample[]) {
+  if (host.codexBusy) return true
+  if (!snapshot) return auth?.agents.codex?.auth.status === 'signedOut'
+  const { quota } = snapshot
+  if (!currentAccount(host, auth, snapshot, now) || codexBillingSource(snapshot) !== 'subscription' ||
+      quota.accountMatched === false || quota.status === 'blocked') return true
+  // A complete sample is evaluated by status() for each model at selection time.
+  if (samples.length) return false
+  return quota.status === 'ok' || snapshot.evidence !== undefined || !!snapshot.incompleteQuotaEvidence ||
+    quota.ordinaryUsageAllowed === false || codexSpendCapped(quota)
+}
+
 export function energyFrame(host: QuotaHost, auth: AgentAuthSnapshot | null, snapshot: CodexAccountSnapshot | null,
   runtime: string, sessions: readonly UnifiedSession[], now: number): EnergyFrame | undefined {
   const projectId = host.activeProjectId
@@ -107,11 +122,12 @@ export function energyFrame(host: QuotaHost, auth: AgentAuthSnapshot | null, sna
     const manifest = matches.length === 1 ? matches[0] : undefined
     const runtimeId = (codex ? runtime : state?.runtime) || null
     const entry = auth?.agents[agent]
+    const samples = !online || !active || !runtimeId || entry?.auth.billingSource === 'payg_api' ? []
+      : codex ? codexSamples(host, auth, snapshot, now) : agent === 'antigravity' ? agySamples(host, auth) : []
     const conflict = entry?.auth.billingSource === 'payg_api' || entry?.auth.status === 'blocked' ||
       entry?.flow.state === 'waiting' || entry?.flow.state === 'cancelling' ||
-      (codex ? host.codexBusy || snapshot?.account.type === 'apiKey' || snapshot?.quota.accountMatched === false ||
-        (snapshot && !currentAccount(host, auth, snapshot, now))
-        : state?.sendBlockedReason || entry?.auth.status === 'signedOut')
+      (codex ? codexBlocked(host, auth, snapshot, now, samples) : state?.sendBlockedReason || entry?.auth.status === 'signedOut' ||
+        (agent === 'antigravity' && state?.quota?.evidence !== undefined && !samples.length))
     const connected = !!(online && active && runtimeId && routable(agent) && manifest?.executionScope === 'local' &&
       manifest.availability === 'ready' && manifest.capabilities.plainTextChat && !conflict)
     const catalog = connected ? manifest!.models.map(m => m.id) : []
@@ -125,8 +141,6 @@ export function energyFrame(host: QuotaHost, auth: AgentAuthSnapshot | null, sna
     const resume = !ready ? null : codex ? 'thread' : hello?.protocolVersion === 1 && hello.sessionList &&
       (hello.sessionResume || hello.loadSession) ? 'acp' : null
     // A restricted agent can still report why it is unavailable.
-    const samples = !online || !active || !runtimeId || entry?.auth.billingSource === 'payg_api' ? [] : codex ? codexSamples(host, auth, snapshot, now)
-      : agent === 'antigravity' ? agySamples(host, auth) : []
     return { agent, ready, models, resume, stoppable: stops.get(agent) ?? 0, samples,
       runtimeId: active && online ? runtimeId : null, catalogEpoch: codex && active && online ? c?.epoch ?? null : null }
   })
@@ -214,26 +228,31 @@ export function suggestDraft(def: Definition, advice: Advice, sessions: readonly
       (budget.limits && tasks.length > budget.limits.maxAgentTurns - budget.usedAgentTurns)) {
     return { picks: [], problem: '当前轮次或项目并发预算不足。请核对用量，或改为人工交付。' }
   }
-  const nodes = def.nodes.map(n => ({ ...n }))
   const todo = tasks.flatMap((task, i) => {
     if (task.agent) return []
     const fresh = task.role === 'auditor' || tasks.some(n => n.blindPeer === task.id)
     const { ranked } = rank(advice.tasks[i]!.routes, sessions, frame, now, task.energy?.candidate, fresh, false)
-    const choices = ranked.filter(r => routable(r.agent) && r.agent !== task.fallback)
+    const excluded = incompatible(def.nodes,task)
+    const choices = ranked.filter(r => routable(r.agent) && r.agent !== task.fallback && !excluded.includes(r.agent))
     return [{ task, choices }]
   })
-  // Start with scarce options (e.g. only one fresh session). This is a
-  // suggestion, not a proof of feasibility. Leave conflicts unassigned.
-  todo.sort((a, b) => a.choices.length - b.choices.length)
-  const picks: Pick[] = []
-  for (const { task, choices } of todo) {
-    const current = nodes.find(n => n.id === task.id)!
-    const excluded = incompatible(nodes, current)
-    const best = choices.find(r => !excluded.includes(r.agent))
+  // Recompute scarcity after every pick. Reserving a provider for the
+  // reviewer can change which choices are still possible for its authors.
+  // Only the draft suggestions change. Manual assignments remain fixed.
+  const pending = todo.slice()
+  const picks = new Map<string,Pick>()
+  while (pending.length) {
+    pending.sort((a,b) => a.choices.length - b.choices.length)
+    const {task,choices} = pending.shift()!
+    const best = choices[0]
     if (!best?.model) continue
-    current.agent = best.agent
-    picks.push({ id: current.id, agent: best.agent, model: best.model, checked: best.checked })
+    picks.set(task.id, { id:task.id, agent:best.agent, model:best.model, checked:best.checked })
+    const peers = independentPeers(def.nodes,task)
+    for (const row of pending) {
+      if (peers.has(row.task)) row.choices = row.choices.filter(r => r.agent !== best.agent)
+    }
   }
-  if (picks.length < todo.length) return { picks, problem: '部分节点缺少可用或独立的会话，请核对后手动指派。' }
-  return { picks }
+  const ordered = tasks.flatMap(n => picks.get(n.id) ?? [])
+  if (picks.size < todo.length) return { picks:ordered, problem:'部分节点缺少可用或独立的会话，请核对后手动指派。' }
+  return { picks:ordered }
 }

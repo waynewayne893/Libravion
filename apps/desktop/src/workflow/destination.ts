@@ -60,7 +60,7 @@ export function destinations(scope: Scope): SessionChoice[] {
     let unavailable = scope.blocked(row) ||
       (row.status === 'running' || row.status === 'needs_human' || row.lifecycle?.blocked
         ? '请先核对这段会话中未完成的操作。' : '') ||
-      (manifest?.availability !== 'ready' || !manifest.capabilities.plainTextChat
+      (manifest?.executionScope !== 'local' || manifest.availability !== 'ready' || !manifest.capabilities.plainTextChat
         ? manifest?.blockReasonUserCopy || '请先核对该 Agent 的连接、账户和权限。' : '')
     let target: Destination | null = null
     if (!unavailable && agent === 'codex') {

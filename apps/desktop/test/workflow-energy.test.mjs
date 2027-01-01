@@ -100,6 +100,53 @@ test('draft advice preserves manual choices, reserves a fresh reviewer and honor
   assert.deepEqual(run().picks, [])
 })
 
+test('recommendations keep a provider available for independent review even when two earlier model preferences conflict', () => {
+  const prefer = (agent,model) => ({ complexity:'standard',preference:'balanced',candidate:{agent,model} })
+  const definition = {policy:{maxAgentTurns:3,parallel:1},nodes:[
+    {id:'plan',kind:'agent',agent:null,role:'planner',dependsOn:[],energy:prefer('codex',cx.target.model)},
+    {id:'work',kind:'agent',agent:null,role:'executor',dependsOn:['plan'],energy:prefer('antigravity',agy.target.model)},
+    {id:'share',kind:'human',agent:null,dependsOn:['work']},
+    {id:'review',kind:'agent',agent:null,role:'auditor',dependsOn:['share']},
+  ]}
+  const advice = {projectId:4,suspended:false,projectBudget:{projectId:4,limits:null,blocked:null},
+    tasks:['plan','work','review'].map(nodeId => ({nodeId,routes:['codex','antigravity'].map(route)}))}
+  const before = structuredClone({definition,advice})
+  const proposals = () => suggestDraft(definition,advice,[cx,agy],view(),now)
+  const result = proposals()
+  assert.equal(result.problem,undefined)
+  assert.deepEqual(result.picks.map(p => [p.id,p.agent]),[['plan','codex'],['work','codex'],['review','antigravity']])
+  assert.deepEqual({definition,advice},before)
+  definition.nodes[1].agent = 'antigravity'
+  assert.deepEqual(proposals().picks.map(p => [p.id,p.agent]),[['plan','antigravity'],['review','codex']])
+  definition.nodes[1].fallback = 'codex'
+  assert.ok(proposals().problem)
+  assert.equal(proposals().picks.some(p => p.id === 'review'),false)
+})
+
+test('an explicit Codex sign-out, failed identity, or blocked allowance cannot become an unknown-quota suggestion', () => {
+  const {suggest} = setup()
+  for (const change of [
+    s => {s.account.status='signedOut'},
+    s => {s.account.type='unknown'},
+    s => {s.account.failure={reason:'login'}},
+    s => {s.quota.status='blocked'},
+    s => {s.quota.status='error';s.quota.ordinaryUsageAllowed=false},
+    s => {s.incompleteQuotaEvidence=true;s.quota.spendControlReached=true},
+    s => {s.evidence = {observed:false}},
+  ]) {
+    const s=sample()
+    change(s)
+    assert.equal(suggest(view(host(),s),[cx]),undefined)
+  }
+  const bad = host()
+  bad.previewSnapshot.agents.antigravity.quota.evidence = {observed:false}
+  assert.equal(suggest(view(bad),[agy]),undefined)
+  const auth = {agents:{codex:{auth:{status:'signedOut',checkedAt:at},flow:{state:'idle'}}}}
+  assert.equal(suggest(view(host(),null,auth),[cx]),undefined)
+  const old = {agents:{codex:{auth:{status:'signedOut',checkedAt:at-1},flow:{state:'idle'}}}}
+  assert.equal(suggest(view(host(),sample(),old),[cx]).agent,'codex')
+})
+
 test('five scoped capabilities omit private records, unsupported models, tokens and stale cancellation targets', () => {
   const f = view()
   assert.deepEqual(f.slots.map(s=>s.agent),agents)
