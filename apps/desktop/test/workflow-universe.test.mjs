@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
-import { inspect } from '../src/universe/workflowScope.ts'
+import { inspect, prepareCanvasRejection } from '../src/universe/workflowScope.ts'
 import { projectProductivity } from '../src/universe/adapters/productivity.ts'
 import { currentIntent, reviewIntent } from '../src/workflow/reviewIntent.ts'
-import { act, closeComponentServer, loadDesktopModule, React, TestRenderer, textOf } from './componentHarness.mjs'
+import { act, buttonByText, closeComponentServer, loadDesktopModule, React, TestRenderer, textOf } from './componentHarness.mjs'
 
 after(closeComponentServer)
 const now = 1800000000000
@@ -214,6 +214,184 @@ test('unmapped handoff and approval nodes keep their own evidence without creati
   assert.doesNotMatch(JSON.stringify(view.gates),/private-|allowed|"excerpt"/)
   assert.deepEqual(projectProductivity(flow,{...space,archived:true}).gates,[])
   assert.deepEqual(projectProductivity(flow,space,{...panel,projectId:10}).gates,[])
+})
+
+function reviewCard() {
+  const { flow, space, task } = sample()
+  const reason = '缺少复算结果'
+  Object.assign(task, { state:'submitted', attempt:1, decision:{kind:'pending'}, result:'初稿',
+    requestId:'one', sessionId:'7', evidence:['worktree:example'], allowed:['reject','accept'],
+    execution:{phase:'submitted',attemptOutcome:'done',instanceId:'instance-1'} })
+  const projection = structuredClone({ mode:'live', ...projectProductivity(flow,space),
+    observed:{projectId:7,id:flow.id,revision:flow.revision,state:flow.state,watch:false} })
+  const log = []
+  const scope = { projection, space, current:() => true, refresh:() => log.push('refresh') }
+  const saved = structuredClone(flow)
+  const after = saved.nodes[0]
+  saved.revision++
+  Object.assign(after,{state:'failed',result:'',allowed:[],detail:reason,decision:{kind:'rejected',reason}})
+  after.execution.phase='failed'
+  saved.events.push({seq:6,nodeId:'t',attempt:1,state:'failed',requestId:'one',sessionId:'7',
+    agent:'codex',rejectionReason:reason})
+  const host = {
+    read: async (project,id) => {
+      assert.deepEqual([project,id],[7,4])
+      log.push('read')
+      return structuredClone(flow)
+    },
+    change: async (project,cmd) => {
+      log.push('change')
+      assert.deepEqual([project,cmd],[7,{op:'node',flow:{id:4,revision:9},nodeId:'t',
+        action:'reject',text:reason,evidence:[],agent:null}])
+      return saved
+    },
+  }
+  return {host,scope,flow,task,saved,log,reason,prepare: (value = reason) =>
+    prepareCanvasRejection(scope,7,'p',value,host)}
+}
+
+test('in-place rejection is explicit, version-bound and one-use, with a matching committed decision', async () => {
+  const { log, reason, prepare, saved } = reviewCard()
+  const ready = await prepare('  '+reason+'  ')
+  assert.equal(ready.nodeId,'t')
+  assert.equal(ready.attempt,1)
+  assert.equal(ready.reason,reason)
+  assert.deepEqual(log,['read'])
+  assert.doesNotMatch(JSON.stringify(ready),/初稿|worktree:|instance-1/)
+  const first = ready.confirm(() => true)
+  await assert.rejects(ready.confirm(() => true))
+  assert.deepEqual(await first,saved)
+  assert.deepEqual(log,['read','read','change','refresh'])
+})
+
+test('the space cannot reject a stale, altered, unverifiable or no-longer visible submission', async () => {
+  for (const bad of ['', '  ', 'a'.repeat(513), 'abc\u202Edef', undefined]) {
+    const {scope,host,log} = reviewCard()
+    await assert.rejects(prepareCanvasRejection(scope,7,'p',bad,host))
+    assert.ok(!log.includes('change'))
+  }
+  for (const change of [
+    ({scope}) => { scope.current=() => false },
+    ({scope}) => { scope.space.id='other' },
+    ({scope}) => { scope.projection.mode='fixture' },
+    ({scope}) => { scope.projection.details.p.allowed=[] },
+    ({scope}) => { scope.projection.details.p.outputs[0].label='异文' },
+    ({flow}) => { flow.revision++ },
+    ({flow}) => { flow.definition.nodes[0].title='另一个目标' },
+    ({flow}) => { flow.projectId++ },
+    ({flow}) => { flow.executionUnavailable=true },
+    ({task}) => { task.requestId='other' },
+    ({task}) => { task.sessionId='other' },
+    ({task}) => { task.attempt++ },
+    ({task}) => { task.allowed=[] },
+    ({task}) => { task.decision=undefined },
+    ({task}) => { task.execution=undefined },
+    ({task}) => { task.execution.instanceId='other' },
+    ({task}) => { task.execution.attemptOutcome='unknown' },
+    ({task}) => { task.evidence=[] },
+    ({task}) => { task.result='异文' },
+    ({scope,task}) => { scope.projection.details.p.outputs[0].label=task.result='同时替换' },
+  ]) {
+    const ctx = reviewCard()
+    const ready = await ctx.prepare()
+    change(ctx)
+    await assert.rejects(ready.confirm(() => true))
+    assert.ok(!ctx.log.includes('change'))
+  }
+  const ctx = reviewCard()
+  const ready = await ctx.prepare()
+  let current = true
+  const submitting = ready.confirm(() => current)
+  current=false
+  await assert.rejects(submitting)
+  await assert.rejects(ready.confirm(() => true))
+  assert.deepEqual(ctx.log,['read','read'])
+})
+
+test('the real Inspector collects a reason without writing, then the bound confirmation writes once', async t => {
+  const { Inspector } = await loadDesktopModule('/src/universe/Inspector.tsx')
+  const { ConfirmAction } = await loadDesktopModule('/src/universe/ConfirmAction.tsx')
+  const { host, scope, log, reason } = reviewCard()
+  const { projection, space } = scope
+  const original = globalThis.window
+  globalThis.window = globalThis
+  let root, preparing, writing
+  t.after(async () => {
+    await act(async () => root?.unmount())
+    if (original === undefined) delete globalThis.window
+    else globalThis.window = original
+  })
+  await act(async () => {
+    root = TestRenderer.create(React.createElement(Inspector, {
+      runtime: {document:{version:1,spaces:[space],activeSpaceId:space.id},selectedPlanetId:'p',selectedRouteId:null},
+      space,projectId:7,statuses:projection.planets,routeStatuses:projection.routes,nodes:projection.nodes,
+      flows:[],choices:projection.choices,details:projection.details,controls:projection.controls,readOnly:true,
+      actionVersion:'fixture-v9',
+      onRequestAction: (planetId, action, _unused, message) => {
+        assert.equal(action,'reject')
+        preparing = prepareCanvasRejection(scope,7,planetId,message,host)
+      },
+    }))
+  })
+  const click = label => act(async () => buttonByText(root.root,label).props.onClick())
+  await click('驳回')
+  assert.ok(buttonByText(root.root,'确认').props.disabled)
+  await act(async () => root.root.findByProps({'aria-label':'原因'}).props.onChange({target:{value:reason}}))
+  assert.deepEqual(log,[])
+  await click('确认')
+  const ready = await preparing
+  assert.equal(ready.reason,reason)
+  assert.deepEqual(log,['read'])
+  // Sample host binding for C. Only an explicit, separate decision commits.
+  await act(async () => root.update(React.createElement(ConfirmAction, {
+    label:'提交驳回',question:ready.title+' · '+ready.reason,
+    onConfirm:() => { writing=ready.confirm(() => true) },
+  })))
+  await click('提交驳回')
+  assert.match(textOf(root.root),/缺少复算结果/)
+  assert.deepEqual(log,['read'])
+  await click('确认')
+  assert.equal((await writing).nodes[0].decision.reason,reason)
+  assert.deepEqual(log,['read','read','change','refresh'])
+})
+
+test('leaving a card discards its one-use confirmation even if the user returns', async () => {
+  for (const cancel of [true,false]) {
+    const {prepare,log} = reviewCard()
+    const card = await prepare()
+    if (cancel) card.cancel()
+    else await assert.rejects(card.confirm(() => false))
+    await assert.rejects(card.confirm(() => true))
+    assert.deepEqual(log,['read'])
+  }
+})
+
+test('cancelling while the current submission is being reread suppresses the write', async () => {
+  const {prepare,log} = reviewCard()
+  const card = await prepare()
+  const sending = card.confirm(() => true)
+  card.cancel()
+  await assert.rejects(sending)
+  assert.deepEqual(log,['read','read'])
+})
+
+test('a lost or inconsistent rejection receipt refreshes the current view once without resending', async () => {
+  for (const alter of [
+    ({host,log}) => { host.change=async () => { log.push('change'); throw new Error('lost') } },
+    ({saved}) => { saved.nodes[0].decision.reason='other' },
+    ({saved}) => { saved.nodes[0].execution.instanceId='other' },
+    ({saved}) => { saved.nodes[0].sessionId='other' },
+    ({saved}) => { saved.revision-- },
+    ({saved}) => { saved.events.pop() },
+    ({saved}) => { saved.events[1].attempt++ },
+  ]) {
+    const ctx = reviewCard()
+    const ready = await ctx.prepare()
+    alter(ctx)
+    await assert.rejects(ready.confirm(() => true),/未核对到驳回回执/)
+    await assert.rejects(ready.confirm(() => true))
+    assert.deepEqual(ctx.log,['read','read','change','refresh'])
+  }
 })
 
 test('a proposed decision cannot follow another revision, identity, action or node', () => {

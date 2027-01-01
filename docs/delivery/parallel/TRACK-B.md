@@ -34,8 +34,9 @@
 | [√] B 消费 D 的恢复警告 | 在 `workflow/destination.ts` 接受 `macConnectionWarning` 的否决。与 D `e4929f71` 的独立合成验证通过 1 种正常及 9 种连接漂移情况。先前状态词冲突已在 D 修正并复验 |
 | [√] D 测试请求 | D `e4929f71` 单独运行 `node --test --test-name-pattern="DSH result gate" test/desktop-connection.test.mjs` 可复现新会话失败，B 加 D 连续三次失败，B 单独三次通过。`previewAgent` 保留 `jobActive: null, hello: null`，模拟的连接不足以证明已启动。D 本地 `40f0d9e2` 已修正合成数据，含 C `4bfbf261` 和 B `f385f1ed` 的独立目录内 1,203 项前端及 3 项桌面结构检查和构建均通过。含修正的远端 CI 待验 |
 | [√] 浏览器回放 | 基于 `f385f1ed` 扩展隔离用例。真实浏览器操作覆盖三种计划与方法复用，两个本地程序应答。`--productivity` 不启用订阅。 |
-| [ ] C 接口请求 | `4bfbf261` 提出的当前项目摘录状态已提供给 `projectProductivity`。请 C 使用 `publicationSummary` 并保持单条来源与聚合数量分开。画布确认驳回接口推进中，保留撤销的单独确认 |
+| [ ] C 接口请求 | `4bfbf261` 提出的当前项目摘录状态已提供给 `projectProductivity`。请 C 使用 `publicationSummary` 并保持单条来源与聚合数量分开。画布驳回已提供独立的准备和确认接口。请 C 保留撤销单独确认以及任务面板的回退路径 |
 | [√] 成果可见性 | 接续 `d130b2fe`。`project_context/publications.rs` 仅读取本次尝试在当前项目的原始版本和最新状态，`workflow/{contract,host}.ts` 仅补充可选的 `publicationSummary` 与复核。区分修订、删除和源流程撤销，不改变使用或删除权限。无迁移与依赖变化 |
+| [√] 画布驳回 | 在 `a404a25c` 上增补 `workflowScope.prepareCanvasRejection`。本人明确确认前只读。二次读取时可以取消，发出后只核对同一请求的持久化决定，不自动重发。`test/workflow-universe.test.mjs` 使用现有组件验证原因和确认，详见[宿主契约](../MULTI-AGENT-FRONTEND-CONTRACT.md)。请 C 在原地确认控件绑定。 |
 | [ ] 验收 | 两家真实订阅的交接、独立复核与人工验收由 Human 暂停。离线的两次传输确认与程序复核不等同于真实模型复核或计费验证 |
 
 ## #91 历史工作树与基线

@@ -354,7 +354,13 @@ impl<'a> Lab<'a> {
         assert_eq!(paused["state"], "paused");
         assert_eq!(paused["nodes"][3]["result"], "Hello world");
         let flow = self.control(&paused, "resume")?;
-        let failed = self.act(&flow, "produce", "reject", REASON)?;
+        // The space shows the resumed task, then reads it once when opening
+        // the rejection card and again at the human's explicit confirmation.
+        let opened = self.read()?;
+        let checked = self.read()?;
+        assert_eq!(key(&flow), key(&opened));
+        assert_eq!(key(&opened), key(&checked));
+        let failed = self.act(&checked, "produce", "reject", REASON)?;
         assert_eq!(failed["nodes"][3]["execution"]["attemptOutcome"], "done");
         assert_eq!(failed["nodes"][3]["decision"]["kind"], "rejected");
         let changed = self.act(

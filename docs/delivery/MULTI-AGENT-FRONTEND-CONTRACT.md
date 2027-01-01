@@ -12,6 +12,14 @@
 
 　　共享接线需保留 C 的视觉与宿主增量。在 `hostWorkflow.view` 调用本投影，传入经项目校验的面板观察值。在 `workflowScope.inspect` 复读时核对同一动作集。在 `DesktopUniverse` 把核验后的 `page.action`、`page.reason` 经 `requestedAction`、`requestedReason` 传给 `Run`。只有驳回或撤销原因可编辑预填，项目、版本、节点、尝试、请求、会话及实例变化时弃用。不会自动审批。
 
+### 画布原地驳回
+
+　　`universe/workflowScope.ts` 的 `await prepareCanvasRejection(scope, projectId, planetId, reason, host)` 供 C 的实例卡片使用。`host` 是原有 `workflow/host.ts` 的 `read`、`change`。只有已提交、待人核对、能核实本次执行身份和完整可见成果的 Agent 节点可走此接口。先核对展示状态和原生复读，只返回临时确认对象。原因去首尾空白，限 1 至 512 字符。原因不进工作流输入、模型或空间存储。
+
+　　卡片显示 `title`、`attempt` 和 `reason`。本人明确确认驳回后调用一次 `await card.confirm(current)`。`current` 须同步检查原卡片仍打开、项目及原因未变。关闭、更换或编辑时调用 `card.cancel()`，包括复读期间。再次核对版本、指派、证据、请求、会话和实例后才用原 `node/reject` 写入。仅在下一版本的决定、事件及原请求结算相符时确认成功。若收到 `rejectionUnconfirmed`，刷新核对结果，禁止自动重发。写入发出后的取消不能撤销结果。
+
+　　`onRequestAction(planetId, action, scope, reason?)` 仍是导航意图，不能凭原因已填写直接写入。请在 C 的明确确认环节使用上述接口，或继续传给 `Run` 供本人编辑和确认。非 Agent 的人工驳回、批准、撤销以及改派仍走原面板。该扩展没有新增 IPC 或改动视觉文件。
+
 ### 本项目成果摘录
 
 　　`NodeRun.publicationSummary?` 对应当前项目、流程、节点与尝试。`projectId` 必须匹配，`visibility: 'project'` 表示仅在当前项目资料中可见，不自动发给 Agent。`sourceState` 由源流程与节点的验收状态得出。`accepted` 仍需核验原会话、原文和前置引用。`invalidated` 表示源流程已失去验收，即使资料尚在也不能用于新交接。

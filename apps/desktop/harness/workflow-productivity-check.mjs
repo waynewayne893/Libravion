@@ -33,8 +33,8 @@ function validate(id,{receipt:r,files}) {
   assert.equal(r.synthetic,true)
   assert.deepEqual(r.boundaries, {codex:'synthetic turn rows',acp:'local DSH and Antigravity fixture acknowledgements',
     review:'separate offline computation',human:'simulated',liveProviderRequests:0})
-  assert.deepEqual(r.projection,{validated:43,mapped:29,previews:5,
-    verified:['approval','locked','published','reassigned','rejected','reused','shared']})
+  assert.deepEqual(r.projection,{validated:45,mapped:31,previews:5,
+    verified:['approval','canvasRejection','locked','published','reassigned','rejected','reused','shared']})
   for (const key of ['scope','goal','plan','acceptance']) assert.equal(r[key],input[key])
   assert.equal(r.state,'done')
   assert.equal(r.coldReopens,2)
@@ -142,7 +142,7 @@ function generate(parent) {
     '# Libravion · 三类生产力任务（合成数据验证）','',
     '　　[软件补丁](software/change.diff) · [金融样本及结果](empirical/result.json) · [研究论证](research/argument.md)','',
     '　　每个目录中的 delivery.md 是交付说明，review.json 是独立程序的复核，verification.json 是产物实跑结果，receipt.json 是工作流回执。五轮中包括一次被驳回的首轮执行。请求结束与人工验收分别记录。','',
-    '　　projection 按时间重放每条已接受的合成命令与响应，核对前端命令、工作流、Universe 投影和关键组件。它不证明安装版已经接入。','',
+    '　　projection 按时间重放每条已接受的合成命令与响应，核对前端命令、工作流、Universe 投影和关键组件。画布驳回检查使用两次实际读取的响应，核对原请求、原因和持久化决定。它不证明安装版已经接入。','',
     '　　仅使用合成样本、模拟人工操作、Codex 测试账本和本地 ACP 程序。回执里的 Agent 名称只标识被测试的接口。复算由单独脚本完成。未发起真实厂商请求，未验证真实订阅计费。','',
     '　　在 source.json 对应的源码根目录，用 node apps/desktop/harness/workflow-productivity-check.mjs --verify 后接本目录路径，复验校验和、事件顺序、文件及结果。去掉 --verify 和路径可从头重跑三套任务。需要 Node、Git 与项目已缓存的 Rust 依赖。','',
   ].join('\n'))

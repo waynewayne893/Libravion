@@ -11,6 +11,7 @@ const checkpoints = await json(process.stdin)
 globalThis.window = globalThis
 const host = await loadDesktopModule('/src/workflow/host.ts')
 const { projectProductivity } = await loadDesktopModule('/src/universe/adapters/productivity.ts')
+const { prepareCanvasRejection } = await loadDesktopModule('/src/universe/workflowScope.ts')
 const { workflowLayout } = await loadDesktopModule('/src/universe/workflowLayout.ts')
 const { emptyCounters } = await loadDesktopModule('/src/universe/model.ts')
 const { NodeDetail } = await loadDesktopModule('/src/workflow/NodeDetail.tsx')
@@ -23,6 +24,37 @@ const detail = (flow,id) => render(NodeDetail, {
   flow, node:flow.definition.nodes.find(n => n.id === id), run:flow.nodes.find(n => n.id === id),
   disabled:true, pending:false, sessions:[],
 })
+
+// Use the display and the two subsequent SQLite reads already validated
+// through host.read. Only host.change can consume the recorded write reply.
+const recent = []
+async function rejectFromCanvas(project,cmd) {
+  const [{flow,space:shown}, ...reads] = recent
+  const planet = shown.planets.find(p => p.nodeId === cmd.nodeId)
+  const projection = {mode:'live',note:null,...projectProductivity(flow,shown),
+    observed:{projectId:project,id:flow.id,revision:flow.revision,state:flow.state,watch:true}}
+  let refreshes = 0
+  const scope = {space:shown,projection,current:() => true,refresh:() => refreshes++}
+  const ready = await prepareCanvasRejection(scope,project,planet.id,cmd.text,{
+    read: async (p,id) => {
+      const record = reads.shift()
+      assert.equal(record.op,'read')
+      assert.equal(record.flow.projectId,p)
+      assert.equal(record.flow.id,id)
+      return record.flow
+    },
+    change:host.change,
+  })
+  assert.equal(ready.reason,cmd.text)
+  assert.equal(ready.nodeId,cmd.nodeId)
+  assert.equal(refreshes,0)
+  const saved = await ready.confirm(() => true)
+  assert.equal(reads.length,0)
+  assert.equal(refreshes,1)
+  await assert.rejects(ready.confirm(() => true))
+  seen.add('canvasRejection')
+  return saved
+}
 
 async function throughHost({project,cmd,reply}) {
   const {op,action} = cmd
@@ -53,7 +85,10 @@ async function throughHost({project,cmd,reply}) {
         previews++
         break
       }
-      case 'control': case 'node': case 'publish': case 'handoff': return await host.change(project,cmd)
+      case 'node':
+        if (action === 'reject') return await rejectFromCanvas(project,cmd)
+        return await host.change(project,cmd)
+      case 'control': case 'publish': case 'handoff': return await host.change(project,cmd)
       case 'methods':
         switch (action.kind) {
           case 'prepare': preview = await host.methodPreview(project,action.flow); break
@@ -175,13 +210,17 @@ try {
   for (const [index,step] of checkpoints.entries()) {
     try {
       const flow = await throughHost(step)
-      if (flow) observe(flow)
+      if (flow) {
+        observe(flow)
+        recent.push({op:step.cmd.op,flow,space})
+        if (recent.length > 3) recent.shift()
+      }
     } catch (err) {
       console.error('Workflow check',index,step.cmd.op,step.cmd.nodeId || '',step.reply.state || '')
       throw err
     }
   }
-  assert.deepEqual([...seen].sort(),['approval','locked','published','reassigned','rejected','reused','shared'])
+  assert.deepEqual([...seen].sort(),['approval','canvasRejection','locked','published','reassigned','rejected','reused','shared'])
   assert.equal(previews,5)
   assert.ok(submitted >= 5)
   console.log(JSON.stringify({validated:checkpoints.length, mapped, previews, verified:[...seen].sort()}))
