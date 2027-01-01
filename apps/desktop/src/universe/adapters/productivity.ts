@@ -50,7 +50,16 @@ export function projectProductivity(flow: Flow | null, space: Space, panel?: Pan
       if (!task || !detail) continue
       const gateIds = gates.filter(g => g.dependsOn.includes(node.id) || task.fields.dependsOn.includes(g.id)).map(g => g.id)
       nodes[planet] = { ...node, ...task.fields, gateIds }
-      details[planet] = { ...detail, allowed: task.allowed }
+      // Keep the layout's stable material ids. Stamps are integrity tokens,
+      // not labels or proof that a selected note is an accepted publication.
+      const inputs = detail.inputs.map(input => {
+        if (input.kind !== 'note') return input
+        const note = task.fields.inputReferences.find(r => 'note-'+r.id === input.id)
+        const label = note ? (note.mode === 'full' ? '全文 ' : '首句摘录 ') +
+          note.id.slice(0,8) + ' · 版本 ' + note.version : '资料版本未核对'
+        return {...input,label}
+      })
+      details[planet] = { ...detail, inputs, allowed: task.allowed }
     }
   }
   return {

@@ -191,6 +191,43 @@ pub(crate) fn inputs(
     project: i64,
     picks: &[Pick],
 ) -> Result<(Vec<Value>, Vec<publications::Link>)> {
+    resolve(store, project, picks, |_, _| {})
+}
+
+// Inspect only inputs already selected on a saved node. Keep this response
+// separate from the provider payload. A summary may draw on several approved
+// excerpts. A manual note or a shared method has no such source to disclose.
+pub(crate) fn sources(
+    store: &Store,
+    host: Option<&Host>,
+    project: i64,
+    picks: &[Pick],
+) -> Result<Vec<Value>> {
+    let mut items = Vec::new();
+    let (_, links) = resolve(store, project, picks, |pick, links| {
+        let sources: Vec<_> = links
+            .iter()
+            .map(|p| {
+                json!({
+                    "entryId":p.entry.id, "version":p.entry.version,
+                    "flowId":p.flow, "nodeId":p.node, "attempt":p.attempt
+                })
+            })
+            .collect();
+        items.push(json!({
+            "id":pick.id, "version":pick.version, "mode":pick.mode, "sources":sources
+        }));
+    })?;
+    crate::workflow::verify_publications(store, host, project, links)?;
+    Ok(items)
+}
+
+fn resolve(
+    store: &Store,
+    project: i64,
+    picks: &[Pick],
+    mut report: impl FnMut(&Pick, &[publications::Link]),
+) -> Result<(Vec<Value>, Vec<publications::Link>)> {
     validate(picks)?;
     let mut links = vec![];
     let mut result = vec![];
@@ -199,6 +236,7 @@ pub(crate) fn inputs(
         // is read here, even just before crossing a provider boundary.
         if let Some(method) = crate::workflow::methods::input(&store.0, project,
             &p.id, p.version, &p.stamp, p.mode == Mode::Full)? {
+            report(p, &[]);
             result.push(method);
             continue;
         }
@@ -215,6 +253,7 @@ pub(crate) fn inputs(
         if m.stamp != p.stamp {
             return Err(CHANGED.into());
         }
+        report(p, &m.links);
         links.extend(m.links);
         let (mode, body) = match p.mode {
             Mode::Full => ("全文", row.body),

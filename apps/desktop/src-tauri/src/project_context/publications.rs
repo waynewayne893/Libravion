@@ -19,6 +19,7 @@ CREATE INDEX IF NOT EXISTS workflow_published_node_v1 ON workflow_publications_v
 
 #[derive(Clone)]
 pub(crate) struct Link {
+    pub(super) entry: Reference,
     pub serial: i64,
     pub flow: i64,
     pub node: String,
@@ -30,12 +31,12 @@ pub(crate) struct Link {
 }
 
 impl Link {
-    fn seal_for(&self, project: i64, id: &str, version: i64) -> Result<String> {
+    fn seal_for(&self, project: i64) -> Result<String> {
         crate::workflow::hash((
             "approved-result/v1",
             project,
-            id,
-            version,
+            &self.entry.id,
+            self.entry.version,
             self.serial,
             self.flow,
             &self.node,
@@ -142,6 +143,10 @@ fn checked_link(project: i64, row: &Entry, saved: StoredPublication) -> Result<L
         return Err(SOURCE_CHANGED.into());
     };
     let link = Link {
+        entry: Reference {
+            id: row.id.clone(),
+            version: row.version,
+        },
         serial,
         flow,
         node,
@@ -155,7 +160,7 @@ fn checked_link(project: i64, row: &Entry, saved: StoredPublication) -> Result<L
         || row.category != "result"
         || source.side != Side::Agent
         || link.serial <= 0
-        || link.seal_for(project, &row.id, row.version)? != link.seal
+        || link.seal_for(project)? != link.seal
     {
         return Err(SOURCE_CHANGED.into());
     }
@@ -241,6 +246,10 @@ pub(crate) fn publish(
         |r| r.get::<_, i64>(0),
     )?;
     let seal = Link {
+        entry: Reference {
+            id: item.id.clone(),
+            version: item.version,
+        },
         serial,
         flow,
         node: node.into(),
@@ -250,7 +259,7 @@ pub(crate) fn publish(
         source,
         excerpt: excerpt.into(),
     }
-    .seal_for(project, &item.id, item.version)?;
+    .seal_for(project)?;
     db.execute("INSERT INTO workflow_publications_v1(serial,project,entry,version,flow,node,attempt,request,seal)
         VALUES(?,?,?,?,?,?,?,?,?)", params![serial,project,item.id,item.version,flow,node,attempt,request,seal])?;
     revoke(db, host, project)?;

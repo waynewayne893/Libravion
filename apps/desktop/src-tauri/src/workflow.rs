@@ -63,6 +63,18 @@ fn execute(
         Methods { action } => methods::execute(store, host, project, action, now)?,
         ProjectBudget {} => serde_json::to_value(budget::read(&tx, project)?)?,
         SetBudget { stamp, change } => budget::change(&tx, project, &stamp, change, now)?,
+        InputSources { flow, node_id } => {
+            let current = Flow::current(&tx, project, flow, now)?;
+            let node = &current.data.definition.nodes[current.index(&node_id)?];
+            if node.kind != model::Kind::Agent || node.project_notes.is_empty() {
+                return Err(ledger::STALE.into());
+            }
+            let items = crate::project_context::node_inputs::sources(
+                store, host, project, &node.project_notes,
+            )?;
+            serde_json::json!({"projectId":project, "flow":flow, "nodeId":node_id,
+                "checkedAt":now, "items":items})
+        }
         ReadNote { item } => {
             let (rendered, links) = crate::project_context::node_inputs::inputs(
                 store,

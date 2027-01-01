@@ -8,7 +8,7 @@ import { matchesPage, nodeStates, runStates } from './events.ts'
 import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodParameter, MethodOrigin, MethodPattern } from './contract.ts'
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
-  type Advice, type Domain, type EventPage, type WorkflowEvent, type NodeSpec, type Route, type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
+  type Advice, type Domain, type EventPage, type InputReference, type InputSourceCheck, type WorkflowEvent, type NodeSpec, type Route, type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { emptyDraft, isCollaboration, matchesShape, parameterPeer, parameterStep, type CollaborationTemplate } from './collaboration.ts'
 import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes, validOutputs } from './model.ts'
 
@@ -376,6 +376,43 @@ export async function change(projectId: number, request: Mutation) {
   }
   check(result && result.revision >= request.flow.revision)
   return checked(result, projectId, request.flow.id)
+}
+
+// Only the saved node identifies the inputs. The display's list is a
+// cross-check, never a caller-selected set of records to read.
+export async function inputSources(projectId: number, flow: Ref, nodeId: string, expected: readonly InputReference[]) {
+  const positive = (n: number) => int(n) && n > 0
+  const node = (s: string) => text(s) && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(s)
+  const entry = (s: string) => text(s) && /^[a-f0-9]{32}$/.test(s)
+  check(positive(projectId) && validRef(flow) && node(nodeId) && expected.length > 0 && expected.length <= 8)
+  const {id,revision} = flow
+  const refs = expected.map(({id,version,mode}) => ({id,version,mode}))
+  check(refs.every(r=>entry(r.id) && positive(r.version) && ['full','extract'].includes(r.mode)) &&
+    new Set(refs.map(r=>r.id)).size === refs.length)
+  const result = await ask<InputSourceCheck>(projectId,{op:'inputSources',flow:{id,revision},nodeId})
+  check(result?.projectId === projectId && Object.keys(result).length === 5 && result.nodeId === nodeId &&
+    result.flow?.id === id && result.flow.revision === revision && Object.keys(result.flow).length === 2 &&
+    positive(result.checkedAt) && Array.isArray(result.items) && result.items.length === refs.length)
+  const versions = new Map(refs.map(r => [r.id,r.version]))
+  const origins = new Map<string,string>()
+  for (const [i,item] of result.items.entries()) {
+    const ref = refs[i]!
+    check(item && Object.keys(item).length === 4 && item.id === ref.id && item.version === ref.version &&
+      item.mode === ref.mode && Array.isArray(item.sources) && item.sources.length <= 24)
+    const seen = new Set<string>()
+    for (const s of item.sources) {
+      check(s && Object.keys(s).length === 5 && entry(s.entryId) && positive(s.version) &&
+        !seen.has(s.entryId) && (!versions.has(s.entryId) || versions.get(s.entryId) === s.version) &&
+        (s.entryId !== ref.id || item.sources.length === 1) && positive(s.flowId) && s.flowId !== id &&
+        node(s.nodeId) && positive(s.attempt) && s.attempt <= 4)
+      seen.add(s.entryId)
+      versions.set(s.entryId,s.version)
+      const origin = JSON.stringify([s.flowId,s.nodeId,s.attempt])
+      check(!origins.has(s.entryId) || origins.get(s.entryId) === origin)
+      origins.set(s.entryId,origin)
+    }
+  }
+  return result
 }
 
 export async function readNotes(projectId: number, item: NotePick) {

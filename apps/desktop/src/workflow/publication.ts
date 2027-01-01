@@ -39,7 +39,7 @@ export function validPublication(flow: Flow, run: NodeRun) {
 export function publicationView(flow: Flow, spec: NodeSpec, run: NodeRun) {
   const reported = validPublication(flow, run)
   const p = reported ? run.publicationSummary : undefined
-  const sole = p?.count === 1 ? p.items.find(i => i.state === 'current') : undefined
+  const sole = p?.sourceState === 'accepted' && p.count === 1 ? p.items.find(i => i.state === 'current') : undefined
   return {
     publicationCount: reported ? run.publicationCount : undefined,
     publicationSummary: p && {
@@ -49,6 +49,7 @@ export function publicationView(flow: Flow, spec: NodeSpec, run: NodeRun) {
     // multiple excerpts or pass a stamp, replacement text or private body.
     publication: sole && {
       count: 1, entryId: sole.entryId, version: sole.version,
+      flowId: flow.id, nodeId: spec.id, attempt: run.attempt,
       source: conversationText(spec.title) + ' · 第 ' + run.attempt + ' 次',
     },
   }

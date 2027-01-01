@@ -262,6 +262,23 @@ test('publishing opens a picker only after acceptance and cannot survive suspens
   assert.deepEqual(view.details.p.allowed,['revoke'])
 })
 
+test('the space lists selected input versions without treating a picker or a matching note id as verified provenance', () => {
+  const {flow,space,panel,spec}=sample()
+  const input={id:'c'.repeat(32),version:3,mode:'extract',stamp:'f'.repeat(64)}
+  spec.projectNotes=[input]
+  spec.links=['README.md']
+  const view=projectProductivity(flow,space,panel,now)
+  assert.deepEqual(view.nodes.p.inputReferences,[{id:input.id,version:3,mode:'extract'}])
+  assert.equal(view.details.p.inputs[0].id,'note-'+input.id)
+  assert.match(view.details.p.inputs[0].label,/首句摘录.*版本 3/)
+  assert.equal(view.details.p.inputs[1].label,'README.md')
+  assert.doesNotMatch(JSON.stringify(view),/ffffffffffffffff|private-/)
+  assert.equal(view.nodes.p.publication,undefined)
+  input.version=4
+  assert.equal(view.nodes.p.inputReferences[0].version,3)
+  assert.equal(projectProductivity(flow,space,panel,now).nodes.p.inputReferences[0].version,4)
+})
+
 test('the canvas receives project metadata, never bodies, stale counts or replacement revisions', () => {
   const {flow, space, panel, task} = sample()
   const current = () => projectProductivity(flow,space,panel,now).nodes.p
@@ -276,6 +293,13 @@ test('the canvas receives project metadata, never bodies, stale counts or replac
   assert.equal(visible.entryId,id)
   assert.equal(visible.version,1)
   assert.equal(visible.source,'核对 · 第 2 次')
+  assert.deepEqual([visible.flowId,visible.nodeId,visible.attempt],[flow.id,'t',2])
+  flow.state='stopped'
+  record.sourceState='invalidated'
+  assert.equal(current().publication,undefined)
+  assert.equal(current().publicationSummary.sourceState,'invalidated')
+  flow.state='done'
+  record.sourceState='accepted'
   assert.equal(current().publicationSummary.canWithdraw,true)
   item.excerpt='不得带入'
   assert.equal(current().publication,undefined)

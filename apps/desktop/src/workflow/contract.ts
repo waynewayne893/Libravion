@@ -12,6 +12,13 @@ export type NodeKind = 'human' | 'approval' | 'agent' | 'checkpoint'
 export type NodeState = 'pending' | 'running' | 'submitted' | 'waiting' | 'done' | 'failed' | 'blocked' | 'unknown' | 'stopped'
 export type RunState = 'draft' | 'active' | 'paused' | 'stopping' | 'stopped' | 'done' | 'failed' | 'unknown'
 export type NotePick = { id: string; version: number; stamp: string; mode: 'full' | 'extract' }
+export type InputReference = Pick<NotePick,'id' | 'version' | 'mode'>
+export type InputSourceCheck = {
+  projectId: number; flow: Ref; nodeId: string; checkedAt: number
+  items: Array<InputReference & {
+    sources: Array<{ entryId: string; version: number; flowId: number; nodeId: string; attempt: number }>
+  }>
+}
 export type NoteOption = Omit<NotePick, 'mode'> & {
   category: string; source: string; updatedAt?: number; body: string; extract: string
 }
@@ -175,6 +182,7 @@ export type Command =
   | { op: 'methods'; action: MethodAction }
   | { op: 'projectBudget' }
   | { op: 'setBudget'; stamp: string; change: BudgetChange }
+  | { op: 'inputSources'; flow: Ref; nodeId: string }
   | { op: 'readNote'; item: NotePick }
   | { op: 'projectNotes'; query: string; offset: number }
   | { op: 'read'; id: number }

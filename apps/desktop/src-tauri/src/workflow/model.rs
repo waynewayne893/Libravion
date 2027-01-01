@@ -262,6 +262,10 @@ pub(crate) enum Command {
         stamp: String,
         change: super::budget::Change,
     },
+    InputSources {
+        flow: Ref,
+        node_id: String,
+    },
     ReadNote {
         item: crate::project_context::node_inputs::Pick,
     },

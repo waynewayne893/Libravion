@@ -339,6 +339,11 @@ fn explicit_publication_is_scoped_to_the_recipient_and_withdrawal_closes_open_an
         modified["stamp"] = json!("0".repeat(64));
         assert!(read(2, &modified).is_err());
         let (target, preview) = preview_recipient(&st, &p)?;
+        let inspect = json!({"op":"inputSources","nodeId":"task","flow":key(&target)});
+        let lineage = request(&st, 2, inspect.clone())?;
+        assert_eq!(lineage["items"], json!([{
+            "id":p["id"], "version":1, "mode":"full", "sources":[]
+        }]));
         let mut b = binding(&target, "task", &preview)?;
         b.project_id = 2;
         assert!(reserve(&st, &b, &preview, "3", OTHER, T + 300).is_err());
@@ -357,6 +362,7 @@ fn explicit_publication_is_scoped_to_the_recipient_and_withdrawal_closes_open_an
         select(&st, 2)?;
         assert_eq!(browse(&st, 2)?["items"], json!([]));
         assert!(read(2, &p).is_err());
+        assert!(request(&st, 2, inspect).is_err());
         if let Some(ticket) = ticket {
             assert!(ticket.active(&st, T + 300).is_err());
         } else {

@@ -2314,6 +2314,46 @@ test('approval offers scoped follow-up only on a host-supplied choice, without s
   assert.ok(!ui.button('批准').props.disabled)
 })
 
+test('a user can check a saved input and its originating flow without reading or sending the selected text', async t => {
+  let flow=single()
+  const id='4'.repeat(32), published='8'.repeat(32)
+  flow.definition.nodes[0].projectNotes=[{id,version:2,mode:'full',stamp:'b'.repeat(64)}]
+  const source={entryId:published,version:1,flowId:2,nodeId:'origin',attempt:3}
+  const ref={id:9,revision:3}
+  const item={id,version:2,mode:'full',sources:[source]}
+  const valid={projectId:7,flow:ref,nodeId:'prepare',checkedAt:time,items:[item]}
+  let answer=valid
+  const ui=await mount(t,req=>req.op==='read' ? flow : answer,{
+    visible:true,id:9,initial:flow,selectedNode:'prepare',
+  },Run)
+  assert.doesNotMatch(ui.text(),/流程 #2/)
+  await ui.click('核对引用来源')
+  assert.deepEqual(ui.calls.at(-1).request,{op:'inputSources',flow:ref,nodeId:'prepare'})
+  assert.match(ui.text(),/流程 #2.*origin.*第 3 次/)
+  assert.match(ui.text(),/88888888.*版本 1/)
+  for (const delta of [{projectId:8},{flow:{...ref,revision:2}},{nodeId:'foreign'},{checkedAt:0},{items:[]},
+    {items:[{...item,version:3}]},{items:[{...item,mode:'extract'}]},{items:[{...item,id:published}]},
+    {items:[{...item,sources:[source,source]}]},
+    ...[{flowId:9},{nodeId:'<hidden>'},{attempt:0},{entryId:id},{version:0},{body:'private-result'}].map(change=>
+      ({items:[{...item,sources:[{...source,...change}]}]}))]) {
+    answer={...valid,...delta}
+    await ui.click('核对引用来源')
+    assert.match(ui.text(),/无法核对引用来源/)
+    assert.doesNotMatch(ui.text(),/流程 #2|private-result/)
+  }
+  answer={...valid,items:[{...item,sources:[]}]}
+  await ui.click('核对引用来源')
+  assert.match(ui.text(),/未关联本项目的工作流摘录/)
+  let release
+  answer=new Promise(r=>{release=r})
+  await ui.click('核对引用来源')
+  flow={...flow,revision:4}
+  await ui.click('刷新状态')
+  await act(async()=>release(valid))
+  assert.doesNotMatch(ui.text(),/流程 #2|未关联本项目的工作流摘录|无法核对引用来源/)
+  assert.ok(ui.calls.every(c=>['inputSources','read'].includes(c.request.op)))
+})
+
 test('a root task sharing project notes also needs the explicit digest-bound input review', async t => {
   const flow = single()
   flow.definition.nodes[0].projectNotes = [{ id: '4'.repeat(32), version: 1, stamp: 'b'.repeat(64), mode: 'full' }]

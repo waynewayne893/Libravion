@@ -58,6 +58,51 @@ fn original(st: &Store) -> Result<Value> {
 }
 
 #[test]
+fn selected_input_sources_are_versioned_scoped_and_do_not_consume_the_preview() -> Result<()> {
+    let st = fixture()?;
+    let pick = original(&st)?;
+    project_notes::note(&st, 7, 1, "not-an-excerpt")?;
+    let manual = project_notes::pick(&st, "not-an-excerpt", "extract")?;
+    let mut n = task(None);
+    n["projectNotes"] = json!([manual, pick]);
+    let f = start(&st, vec![n])?;
+    let p = preview(&st, &f, "task", "2")?;
+    let mut b = binding(&f, "task", &p)?;
+    b.reviewed_inputs = Some(b.digest.clone());
+    let request = json!({"op":"inputSources","flow":key(&f),"nodeId":"task"});
+    let expected = json!({
+        "projectId":1, "flow":key(&f), "nodeId":"task", "checkedAt":T+300,
+        "items":[{"id":manual["id"],"version":1,"mode":"extract","sources":[]},
+            {"id":pick["id"],"version":1,"mode":"full","sources":[{
+            "entryId":pick["id"],"version":1,"flowId":1,"nodeId":"task","attempt":1
+        }]}]
+    });
+    assert_eq!(send(&st, request.clone(), T + 300)?, expected);
+    assert!(execute(
+        &st,
+        None,
+        2,
+        serde_json::from_value(request.clone())?,
+        T + 300
+    )
+    .is_err());
+    for (k, v) in [
+        ("nodeId", json!("foreign")),
+        ("flow", json!({"id":f["id"],"revision":1})),
+        ("item", pick.clone()),
+    ] {
+        let mut other = request.clone();
+        other[k] = v;
+        assert!(send(&st, other, T + 300).is_err());
+    }
+    assert_eq!(read(&st, &f)?, f);
+    assert!(!p["prompt"].as_str().unwrap().contains("flowId"));
+    reserve(&st, &b, &p, "2", OTHER, T + 300)?;
+    assert!(send(&st, request, T + 300).is_err());
+    Ok(())
+}
+
+#[test]
 fn publishing_requires_final_acceptance_and_exact_human_selection_in_current_flow() -> Result<()> {
     let st = fixture()?;
     let f = submit(&st, None, REQUEST, PRIVATE)?;
@@ -271,6 +316,8 @@ fn tampered_or_removed_source_blocks_picks_preview_and_reservation_without_spend
             send(&st, json!({"op":"readNote","item":pick}), T + 300).is_err(),
             "{sql}"
         );
+        let check = json!({"op":"inputSources","flow":key(&f),"nodeId":"task"});
+        assert!(send(&st, check, T + 300).is_err(), "{sql}");
         assert!(save(&st, graph(vec![node])).is_err(), "{sql}");
         assert!(preview(&st, &f, "task", "2").is_err(), "{sql}");
         assert!(reserve(&st, &b, &p, "2", OTHER, T + 300).is_err(), "{sql}");
@@ -318,11 +365,18 @@ fn a_summary_of_an_accepted_result_is_bound_to_the_original_turn() -> Result<()>
     )?;
     let summary = project_notes::pick(&st, "Agent 成果 ·", "full")?;
     let f = start(&st, vec![task(Some(&summary))])?;
+    let check = json!({"op":"inputSources","flow":key(&f),"nodeId":"task"});
+    let lineage = send(&st, check.clone(), T + 300)?;
+    assert_eq!(lineage["items"], json!([{
+        "id":summary["id"], "version":1, "mode":"full",
+        "sources":[{"entryId":first["id"],"version":1,"flowId":1,"nodeId":"task","attempt":1}]
+    }]));
     let p = preview(&st, &f, "task", "2")?;
     assert_eq!(p["reviewInputs"], true);
     st.0.execute_batch("INSERT INTO session_lifecycle VALUES(1,1,1)")?;
     assert!(preview(&st, &f, "task", "2").is_err());
     assert!(send(&st, json!({"op":"readNote","item":summary}), T + 300).is_err());
+    assert!(send(&st, check, T + 300).is_err());
     Ok(())
 }
 

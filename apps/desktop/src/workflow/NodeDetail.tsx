@@ -6,7 +6,7 @@ import type { Action, Agent, Citation, Flow, HandoffMaterial, NodeRun, NodeSpec,
 import { roleNames, outputNames } from './contract'
 import { FollowUp, Replanning } from './Governance'
 import { RequirementLine, RouteOptions } from './EnergyPanel'
-import { SelectionList } from './ProjectNotes'
+import { InputSources, SelectionList } from './ProjectNotes'
 import { Handoff } from './Handoff'
 import { CitedText, MaterialDetails, SelectCitations, SelectMaterial } from './Materials'
 import { citationsMatch, originalLines, selectedText, validMaterial } from './material'
@@ -279,7 +279,11 @@ export function NodeDetail(props: Args) {
     {(node.context || node.links.length > 0 || !!node.projectNotes?.length) && <details>
       <summary>上下文与工程引用</summary>
       {node.context && <p className="wf-text">{conversationText(node.context)}</p>}
-      {node.projectNotes?.length ? <SelectionList projectId={flow.projectId} items={node.projectNotes} /> : null}
+      {node.projectNotes?.length ? <div key={materialScope} className="wf-stack">
+        <SelectionList projectId={flow.projectId} items={node.projectNotes} />
+        <InputSources projectId={flow.projectId} flow={reference(flow)} nodeId={node.id}
+          items={node.projectNotes} disabled={props.disabled || props.pending} />
+      </div> : null}
       {node.links.length > 0 && <Evidence items={node.links} />}
     </details>}
     {node.dependsOn.length > 0 && <section>

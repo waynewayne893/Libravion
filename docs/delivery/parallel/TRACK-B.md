@@ -62,8 +62,10 @@
 | [√] 事件翻页 | 从 `77f5f4d8` 接续。共享 `workflow/contract.ts` 与 `workflow/host.ts` 通过原 `workflow_request` 增加只读 `earlierEvents`。工作流面板按项目、版本和序号核对，可按节点向前读取，不保存流程、不使预览失效 |
 | [ ] C · 回放 | C 本地 `d4feb603` 的 `podView.mergeTimeline` 合并每个实例最后 8 条记录。10 条事件中最后两条同毫秒，画布顺序与记录相反的样例返回 2 至 8、10、9。请 C 在 `hostWorkflow.view`、`Universe.tsx` 与 `ReplayScrubber.tsx` 接入原序号与版本，在历史视图禁用操作。B 不写这些入口 |
 | [√] B · 回放投影 | 从 `d5bd7508` 接续。`universe/adapters/replay.ts` 按原序号和版本组装只读投影，`workflow/host.ts` 共用既有状态名称。C 接 `projectProductivity.timeline` 与 `frameAt`，取代按实例末尾记录重排的做法。C 的交互与入口未改 |
-| [ ] C · 算力与引用 | C 本地 `a3e87013` 的 `EnergyCard.xrayWindow` 仅读 `energy.quota`，现有窗口在 `energy.slots[].samples`。`Inspector` 按 `entryId` 找输入，但投影用 `note-` 前缀，且缺少版本维度。B 将补充可核验的摘要与版本引用，C 负责界面消费，禁止用材料标题猜测来源 |
+| [ ] C · 算力与引用 | C 本地 `a3e87013` 的 `EnergyCard.xrayWindow` 仅读 `energy.quota`，现有窗口在 `energy.slots[].samples`。`Inspector` 按 `entryId` 找输入，但投影用 `note-` 前缀，且缺少版本维度。B 已提供单组摘要和版本引用核对，C 负责界面消费，请按接收节点读取已核验来源 |
 | [√] B · 算力透视 | 从 `bbe85b1a` 接续。`energy.quota` 兼容 C 的 `xrayWindow`，复用工作流面板的额度判据。候选、当前绑定和历史执行分开投影。多组未决时只给明细，摘要不自动优选可用组。C 仍需把实时 panel 传给投影并刷新 |
+| [√] B · 引用核对 | 从 `d7e4c150` 接续。`workflow/contract.ts` 与 `host.ts` 兼容增加只读 `inputSources`。沿用已存的节点输入、发布凭据、原会话及上游核验。`NodeDetail` 可按需读取，C 在接收节点调用同一入口。未修改数据库、交接文本或派发权限 |
+| [ ] 集成人 · C 新重叠 | C 本地 `4d44fac1` 新增改动 `harness/universe-native-check.mjs`，与 B 在 `profile` 后相邻。保留 B 的 `--productivity` 和 `--follow-up` 依赖检查，再接 C 的 `--out` 与报告命名。使用独立新目录保留历史证据。另有 `DesktopUniverse.tsx` 的编辑器会话传入。D `54d5b678` 和 E `f51bf8b9` 均与本线无路径重叠 |
 | [ ] 验收 | 两家真实订阅的交接、独立复核与人工验收由 Human 暂停。离线的两次传输确认与程序复核不等同于真实模型复核或计费验证 |
 
 ## #91 历史工作树与基线

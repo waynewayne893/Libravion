@@ -81,6 +81,7 @@ export function observeTask(flow: Flow, nodeId: string, panel?: Panel, now = Dat
     choice: nodeChoice(spec),
     fields: {
       ...publicationView(flow, spec, run),
+      inputReferences: (spec.projectNotes ?? []).map(({id,version,mode}) => ({id,version,mode})),
       followUp: run.followUp, routes: run.routes, requirement: flow.requirementsUnavailable ? undefined : spec.energy,
       decision, rejectionReason: decision?.kind === 'rejected' ? decision.reason : undefined,
       lock: requestLock(run), budget, energy: taskEnergy(flow, spec, run, panel, now),

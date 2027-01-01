@@ -48,6 +48,14 @@
 
 　　`methods.apply` 可选 `parameters: Array<{ step, text?, acceptance? }>`。`step` 从 0 开始，同一位置只可出现一次，限人工或 Agent 任务。成对复算在界面明确列出两侧，调用方须同时提供两个不同位置、相同输入与相同验收条件。不得从旧版 `input` 单边扩写。每项至少一段非空内容，输入至多 4,000 字符，验收要求至多 1,000 字符。仅一项输入时沿用 `input`，不得与非空参数列表同时使用。切换节点保留表单，清除只移除本项，复算两侧共同清除。参数只用于新项目草稿，重新分享时不带出。历史按本项目与首次事件中的完整 `origin` 核对，点击历史记录按当前项目重读。
 
+### 按当前任务核对输入来源
+
+　　`nodes[planetId].inputReferences` 为该任务已选的 `{id, version, mode}` 列表，不含正文与 `stamp`。材料显示标识仍使用 `note-` 前缀。直接发布的 `publication` 另带 `flowId, nodeId, attempt`。`source` 是可读名称，不能用于匹配。多条、来源失效或无法确定唯一当前版本时使用 `publicationSummary`，不补造单条来源。
+
+　　用户在接收节点选择核对时，调用 `await host.inputSources(projectId, {id, revision}, node.id, node.inputReferences)`。只有流程、版本与接收节点发给已有命令。Rust 重新解析保存的引用并核验来源、验收与上游。返回 `{projectId, flow, nodeId, checkedAt, items}`。每项为已选引用及 `sources[]`，每个来源仅给 `entryId, version, flowId, nodeId, attempt`。直接引用匹配条目和版本，项目摘要可以有多个不同的原始条目。人工笔记与跨项目方法没有本项目的工作流摘录来源，不显示原项目标识。
+
+　　从接收任务展示来源链，避免按当前空间反推所有引用者。发布发生在源流程完成后，引用者往往属于后续流程。显示本次核对的时间，变更项目、节点、版本或读取失败时丢弃结果。该快照不证明曾向厂商发送，也不替代预览、输入确认或派发前复核。
+
 ### 算力窗口的单行摘要
 
 　　`nodes[id].energy.quota` 只描述当前实例。`label` 为厂商额度组，`state` 与工作流面板共用判据，`observedAt` 为观测毫秒时间。`source` 只在收到已核验来源证据时出现。只有组内所有窗口明确报告相同重置时间时才返回 `resetAt`，读数过期时间不代替重置时间。
