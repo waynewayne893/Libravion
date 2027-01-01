@@ -8,7 +8,7 @@ import { FollowUp, Replanning } from './Governance'
 import { RequirementLine, RouteOptions } from './EnergyPanel'
 import { InputSources, SelectionList } from './ProjectNotes'
 import { Handoff } from './Handoff'
-import { CitedText, LocalDetails, MaterialDetails, SelectCitations, SelectLocalFiles, SelectMaterial, type LocalEvidence } from './Materials'
+import { CitedText, LocalDetails, MaterialDetails, FileReviewContext, useFileReview, SelectCitations, SelectLocalFiles, SelectMaterial, type LocalEvidence } from './Materials'
 import { citationsMatch, originalLines, selectedText, validLocalFiles, validMaterial } from './material'
 import type { Mutation } from './host'
 import type { ReviewIntent } from './reviewIntent'
@@ -87,7 +87,7 @@ function PublishResult({ flow, run, disabled, change }: Pick<Args, 'flow' | 'run
   </div>
 }
 
-function Actions({ flow, node, run, energy, disabled, pending, checkingBudget, sessions, send, change, review }: Args) {
+function Actions({ flow, node, run, energy, disabled, pending, checkingBudget, sessions, send, change, review, checkingFiles }: Args & { checkingFiles: boolean }) {
   const [note, setNote] = useState(review?.reason ?? '')
   const [declining, setDeclining] = useState(review?.action === 'reject' && node.kind === 'approval')
   const [proof, setProof] = useState('')
@@ -225,7 +225,7 @@ function Actions({ flow, node, run, energy, disabled, pending, checkingBudget, s
       <TextField label="审批证据（可选）" rows={2} value={proof} onChange={setProof} disabled={disabled} hint={linkHint} />
       {invalid && <small className="wf-error">{invalid}</small>}
       <div className="lr-toolbar">
-        <button tabIndex={0} type="button" className="wf-primary" disabled={disabled || declining || invalidNote || !allowed('approve')}
+        <button tabIndex={0} type="button" className="wf-primary" disabled={disabled || checkingFiles || declining || invalidNote || !allowed('approve')}
           onClick={() => act('approve', note.trim(), evidence)}>批准</button>
         <button tabIndex={0} type="button" className="wf-danger" disabled={disabled || invalidNote || !note.trim() || !allowed('reject')}
           onClick={() => act('reject', note.trim(), evidence)}>拒绝并记录原因</button>
@@ -273,9 +273,10 @@ export function NodeDetail(props: Args) {
   const recipients = directRecipients(flow, node.id)
   const selections = earlierSelections(flow, node)
   const localRecords = verificationFiles(flow, node)
+  const files = useFileReview(node.kind === 'approval' && run.allowed.includes('approve'))
   const materialScope = JSON.stringify([flow.projectId, flow.id, flow.revision, node.id, run.attempt])
   const { publicationSummary: publication, publicationCount } = publicationView(flow, node, run)
-  return <section className="lr-detail wf-stack" aria-label="节点详情">
+  return <FileReviewContext.Provider value={files.report}><section className="lr-detail wf-stack" aria-label="节点详情">
     <div className="wf-line">
       <strong>{node.title}</strong>
       <Status state={run.state} execution={run.execution} approval={node.kind === 'approval'} />
@@ -387,10 +388,11 @@ export function NodeDetail(props: Args) {
             此处不会发送。派发前还需逐一核对接收方与会话。</small>}
       </section>}
     <Replanning {...props} key={flow.revision + ':' + node.id} />
-    <Actions {...props} key={JSON.stringify([flow.projectId, flow.id, props.review?.binding, node.id, node.agent, run.state, run.attempt, node.kind === 'approval' || run.state === 'submitted' ? flow.revision :
+    {files.summary}
+    <Actions {...props} checkingFiles={files.busy} key={JSON.stringify([flow.projectId, flow.id, props.review?.binding, node.id, node.agent, run.state, run.attempt, node.kind === 'approval' || run.state === 'submitted' ? flow.revision :
       node.kind === 'human' ? [recipients, node.dependsOn.map(id => {
         const parent = flow.nodes.find(n => n.id === id)
         return [id, parent?.attempt, parent?.requestId]
       })] : null])} />
-  </section>
+  </section></FileReviewContext.Provider>
 }

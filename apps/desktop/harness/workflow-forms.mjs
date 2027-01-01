@@ -14,13 +14,33 @@ export function nodeForms(NodeDetail, artifacts) {
     await act(async () => control.props.onChange({target:{value,checked:value}}))
   }
   async function pick(label, name) {
-    assert.ok(Object.hasOwn(artifacts,name))
-    const file = new File([artifacts[name]],name)
-    const picker = {files:[file],value:'private'}
-    const control = field(label)
+    const control = typeof label === 'string' ? field(label) : label
+    const names = Array.isArray(name) ? name : [name]
+    const files = names.map(n => {
+      assert.ok(Object.hasOwn(artifacts,n))
+      return new File([artifacts[n]],n)
+    })
+    const picker = {files,value:'private'}
     assert.ok(!control.props.disabled)
+    if (files.length > 1) assert.ok(control.props.multiple)
     await act(async () => control.props.onChange({currentTarget:picker}))
     assert.equal(picker.value,'')
+  }
+  async function recheck(flow) {
+    const records = flow.nodes.find(n=>n.id==='verify').localFiles
+    const shared = flow.nodes.find(n=>n.id==='share').handoff.material.files
+    const summary = () => textOf(field('审批文件核对'))
+    const total = shared.length + records.length
+    assert.ok(summary().includes('未核对 ' + total))
+    // Select each group through its own file picker. Use the workspace
+    // bytes in reverse order, never a copy of the excerpt on the screen.
+    for (const [title,files] of [['本地交付文件',records],['交接材料',shared]]) {
+      const groups = renderer.root.findAllByType('details').filter(g =>
+        g.findAllByType('summary').some(s => textOf(s).startsWith(title)))
+      assert.equal(groups.length,1,title)
+      await pick(groups[0].findByProps({type:'file'}),files.map(f=>f.name).reverse())
+    }
+    assert.ok(summary().includes('一致 ' + total + ' · 未核对 0 · 核对中 0 · 异常 0'))
   }
   async function click(label) {
     const buttons = renderer.root.findAllByType('button').filter(b => textOf(b) === label)
@@ -88,6 +108,7 @@ export function nodeForms(NodeDetail, artifacts) {
       }
       case 'retry': await click('重试失败节点'); break
       case 'approve':
+        await recheck(flow)
         await fill('审批意见（拒绝时必填）',cmd.text)
         await click('批准')
         break

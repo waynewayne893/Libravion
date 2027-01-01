@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { conversationText } from '../conversationText'
 import type { Citation, Flow, NodeSpec, FileReference, LocalFile, HandoffMaterial, HandoffSelection } from './contract'
 import { inspectFile, originalLines, selectedText, validLocalFiles, verifyFiles, type FileCheck } from './material'
@@ -66,11 +66,52 @@ const fileStatus: Record<FileCheck, string> = {
   unreadable: '无法核对，请确认文件可读且不超过 16 MiB。',
 }
 
+// Count the references actually displayed at this gate. Two sources may
+// use the same filename. Each mounted picker reports its own status only.
+type Observed = FileCheck | 'unchecked' | 'checking'
+type Report = (id: string, values?: Observed[]) => void
+export const FileReviewContext = createContext<Report | undefined>(undefined)
+
+export function useFileReview(active: boolean) {
+  const [groups, setGroups] = useState(() => new Map<string, Observed[]>())
+  const report = useCallback<Report>((id, values) => {
+    setGroups(prior => {
+      const next = new Map(prior)
+      if (values) next.set(id,values)
+      else next.delete(id)
+      return next
+    })
+  },[])
+  const all = active ? [...groups.values()].flat() : []
+  const count = (state: Observed) => all.filter(item => item === state).length
+  const matched = count('matched'), waiting = count('unchecked') + count('missing'), checking = count('checking')
+  const issues = all.length - matched - waiting - checking
+  return {
+    report: active ? report : undefined,
+    busy: checking > 0,
+    summary: all.length > 0 && <div className="wf-note wf-stack" role="group" aria-label="审批文件核对">
+      <strong>本次查看 · {all.length} 条文件引用</strong>
+      <small role="status">一致 {matched} · 未核对 {waiting} · 核对中 {checking} · 异常 {issues}</small>
+      {issues > 0 && <small role="alert" className="wf-error">
+        文件核对异常，请展开上方记录检查原件，必要时要求补查或拒绝。
+      </small>}
+      <small>按来源分别统计。文件匹配只核对登记信息与所附摘录，内容仍需本人验收。</small>
+    </div>,
+  }
+}
+
 function VerifyFiles({ files }: { files: FileReference[] }) {
   const [checks, setChecks] = useState<FileCheck[]>()
   const [busy, setBusy] = useState(false)
   const version = useRef(0)
   useEffect(() => () => { version.current++ }, [])
+  const report = useContext(FileReviewContext)
+  const id = useId()
+  useEffect(() => {
+    if (!report) return
+    report(id,checks ?? Array<Observed>(files.length).fill(busy ? 'checking' : 'unchecked'))
+    return () => report(id)
+  },[report,id,files.length,checks,busy])
   const multiple = files.length > 1
   async function check(input: HTMLInputElement) {
     const candidates = Array.from(input.files ?? [])

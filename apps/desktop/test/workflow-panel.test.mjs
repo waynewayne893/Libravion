@@ -2126,6 +2126,61 @@ test('a batch recheck stays on its own handoff and clears old successes on any n
   assert.doesNotMatch(status(),/本次核对 [0-9]/)
 })
 
+test('approval groups file checks by source, retires old reads and never submits their contents', async t => {
+  const {NodeDetail} = await loadDesktopModule('/src/workflow/NodeDetail.tsx')
+  const {inspectFile} = await import('../src/workflow/material.ts')
+  const flow = pairedResults()
+  const one = new File(['41'],'same.csv'), two = new File(['42'],'same.csv')
+  const ref = async f => (await inspectFile(f)).reference
+  const share = {...flow.definition.nodes[2],id:'quote',dependsOn:['alpha']}
+  const gate = {...share,kind:'approval',id:'final',dependsOn:['quote','deliver']}
+  flow.definition.nodes.push(share,gate)
+  Object.assign(flow.nodes[2],{state:'done',attempt:1,allowed:[],result:'verification',localFiles:[await ref(two)]})
+  Object.assign(flow.nodes[3],{state:'done',attempt:1,result:'summary'})
+  flow.nodes.push({...flow.nodes[2],id:'quote',localFiles:undefined,result:'41',
+    handoff:{sourceId:'alpha',sourceAttempt:2,material:{acceptance:'check',files:[{...await ref(one),excerpt:'41'}]}}},
+    {...flow.nodes[2],id:'final',state:'waiting',result:'',attempt:0,allowed:['approve','reject'],localFiles:undefined})
+  const sent=[]
+  const props=(i=5)=>({flow,node:flow.definition.nodes[i],run:flow.nodes[i],change:r=>sent.push(r)})
+  const ui=await mount(t,()=>assert.fail('local check only'),props(),NodeDetail)
+  const summary=()=>textOf(ui.all('div').find(n=>n.props['aria-label']==='审批文件核对'))
+  const pick=i=>ui.all('input').filter(n=>n.props.type==='file')[i]
+  const check=(i,file)=>act(async()=>pick(i).props.onChange({currentTarget:{files:[file],value:''}}))
+  assert.match(summary(),/一致 0.*未核对 2/)
+  assert.ok(!ui.button('批准').props.disabled)
+  await check(0,one)
+  await check(1,new File(['41'],'other.csv'))
+  assert.match(summary(),/一致 1.*未核对 1.*异常 0/)
+  await check(1,one)
+  assert.match(summary(),/一致 1.*未核对 0.*异常 1/)
+  assert.match(summary(),/核对异常/)
+  await check(1,two)
+  assert.match(summary(),/一致 2.*未核对 0.*异常 0/)
+  await ui.input('审批意见（拒绝时必填）','人工判断')
+  let finish, task
+  const pending=new Promise(resolve=>{finish=resolve})
+  await act(async()=>{task=pick(0).props.onChange({currentTarget:{
+    files:[{size:2,name:one.name,arrayBuffer:()=>pending}],value:''}})})
+  assert.match(summary(),/一致 1.*核对中 1/)
+  assert.ok(ui.button('批准').props.disabled)
+  assert.ok(!ui.button('拒绝并记录原因').props.disabled)
+  flow.revision++
+  await ui.update(props())
+  await act(async()=>{finish(await one.arrayBuffer()); await task})
+  assert.match(summary(),/一致 0.*未核对 2/)
+  await check(0,one)
+  await ui.update(props(3))
+  assert.equal(summary(),'')
+  await ui.update(props())
+  assert.match(summary(),/一致 0.*未核对 2/)
+  assert.equal(ui.calls.length,0)
+  assert.deepEqual(sent,[])
+  await ui.input('审批意见（拒绝时必填）','人工判断')
+  await ui.click('批准')
+  assert.deepEqual(sent,[{op:'node',action:'approve',flow:{id:9,revision:2},nodeId:'final',
+    text:'人工判断',evidence:[],agent:null}])
+})
+
 test('a final approval can recheck only its own upstream selections without sharing extra input', async t => {
   const plan = single().definition
   const source = plan.nodes[0]

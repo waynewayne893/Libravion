@@ -235,8 +235,12 @@ async function takeOverJob({click,fill,visibleText,until,capture,evidence,js}) {
   const field = '复核 复验记录.csv'
   await chooseSynthetic({until,js},field,original.replace('41','40'))
   await visibleText('不一致，请检查原始文件')
+  await visibleText('文件核对异常')
+  await visibleText('一致 0 · 未核对 0 · 核对中 0 · 异常 1')
   await chooseSynthetic({until,js},field,original)
   await visibleText('本次文件名、大小和 SHA-256 一致')
+  await visibleText('一致 1 · 未核对 0 · 核对中 0 · 异常 0')
+  assert.ok(await js('!document.body.textContent.includes("文件核对异常")'))
   assert.ok(await js('!document.body.textContent.includes("SYNTHETIC_PRIVATE_ROW")'))
   await centerField(js,'.workflow-panel [aria-label="节点详情"] input[aria-label="复核 复验记录.csv"]')
   await capture('07-local-verification')
