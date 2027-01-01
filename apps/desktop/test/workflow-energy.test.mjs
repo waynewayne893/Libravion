@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseCodexSnapshot } from '../src/agentAccountModel.ts'
 import { agents } from '../src/workflow/contract.ts'
-import { energyFrame, matching, recommend, status } from '../src/workflow/energy.ts'
+import { energyFrame, matching, recommend, status, suggestDraft } from '../src/workflow/energy.ts'
 
 // No account, network or provider access. The fixtures deliberately disagree
 // about which family is exhausted so that accidental pooling fails loudly.
@@ -46,6 +46,47 @@ function setup() {
     definition:{nodes:[node],policy:{parallel:1,maxAgentTurns:2}}}
   return {node,run,flow,suggest:(f=view(),sessions=[cx, agy, alt, mm],t=now) => recommend(flow,node,run,sessions,f,t).suggestion}
 }
+
+test('draft advice preserves manual choices, reserves a fresh reviewer and honors both budgets', () => {
+  const definition = {
+    nodes: [
+      { id: 'plan', kind: 'agent', role: 'planner', dependsOn: [], agent: 'codex' },
+      { id: 'work', kind: 'agent', role: 'executor', dependsOn: ['plan'], agent: null },
+      { id: 'share', kind: 'human', dependsOn: ['work'], agent: null },
+      { id: 'check', kind: 'agent', role: 'auditor', dependsOn: ['share'], agent: null },
+    ],
+    policy: { maxAgentTurns: 3, parallel: 1 },
+  }
+  const advice = { projectId: 4, suspended: false,
+    projectBudget: { projectId: 4, limits: { maxAgentTurns: 5, parallel: 1 }, usedAgentTurns: 2, blocked: null },
+    tasks: ['plan', 'work', 'check'].map(nodeId => ({
+      nodeId, routes: ['codex', 'antigravity', 'minimax-code'].map(route),
+    })),
+  }
+  const choices = [cx, agy, alt, mm]
+  const original = structuredClone(definition)
+  const run = (a = advice, f = view(), s = choices, t = now) => suggestDraft(definition, a, s, f, t)
+  const picks = run().picks
+  assert.deepEqual(picks.map(p => [p.id, p.agent, p.checked]),
+    [['work','codex',true], ['check','antigravity',true]])
+  assert.deepEqual(definition, original)
+  assert.equal(run(advice, view(), [cx, { ...agy, empty:false }]).picks.some(p => p.id === 'check'), false)
+  assert.equal(run(advice, view(), [cx, agy, agy]).picks.some(p => p.id === 'check'), false)
+  const fallback = run(advice, view(), [cx, mm]).picks.find(p => p.id === 'check')
+  assert.equal(fallback.agent, 'minimax-code')
+  assert.equal(fallback.checked, false)
+  for (const patch of [{ suspended:true }, { projectId:77 }, { tasks:advice.tasks.toReversed() },
+    { projectBudget: { ...advice.projectBudget, blocked:'closed' } },
+    { projectBudget: { ...advice.projectBudget, usedAgentTurns:3 } }]) {
+    assert.deepEqual(run({ ...advice, ...patch }).picks, [])
+  }
+  assert.equal(run(advice, view(), [cx, agy], now + 61000).picks.length, 0)
+  assert.equal(run(advice, { ...view(), projectId:9 }).picks.length, 0)
+  advice.tasks[2].routes[1].unknown = 1
+  assert.equal(run(advice, view(), [cx, agy]).picks.some(p => p.id === 'check'), false)
+  definition.policy.maxAgentTurns = 2
+  assert.deepEqual(run().picks, [])
+})
 
 test('five scoped capabilities omit private records, unsupported models, tokens and stale cancellation targets', () => {
   const f = view()

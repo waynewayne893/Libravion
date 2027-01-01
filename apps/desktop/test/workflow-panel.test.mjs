@@ -180,6 +180,66 @@ test('a human picks only the approved excerpt and explicit references', async t 
   assert.doesNotMatch(JSON.stringify(ui.calls), /私人附录/)
 })
 
+test('workflow planning accepts only scoped advice and allows human edits before saving', async t => {
+  const roles = ['planner','executor','auditor','coordinator']
+  const make = (id, kind, dependsOn) => ({
+    id, title: id, kind, goal: '核对工作', acceptance: '复核证据', agent: null,
+    priority: 5, links: [], context: '', dependsOn,
+  })
+  const def = {
+    name: '分工交付', goal: '软件研发',
+    policy: { parallel:1, maxAgentTurns:4, maxRetries:1, ttlMinutes:240, maxDepth:14, delegation:false },
+    nodes: roles.flatMap((role, i) => [
+      make('input' + i, 'human', i ? [roles[i-1]] : []),
+      { ...make(role, 'agent', ['input'+i]), role, outputs: ['report'] },
+    ]).concat(make('confirm', 'approval', ['coordinator'])),
+  }
+  const routes = ['codex', 'antigravity'].map(agent => ({ agent, blocked:null, active:0, replies:0,
+    failures:0, unknown:0, meanMs:null, preferred:false, protocol:agent === 'codex' ? 'app-server' : 'acp' }))
+  const budget = { projectId:7, revision:0, updatedAt:null, stamp:'a'.repeat(64), limits:null,
+    usedAgentTurns:0, outstanding:0, unknown:0, blocked:null }
+  const sessions = [{ ...session, empty:true }, { ...session, id:'p', agent:'antigravity', empty:true,
+    target: { model:'gemini-test', effort:null, runtimeId:'acp', catalogEpoch:null } }]
+  const energy = { projectId:7, slots: sessions.map(s => ({ agent:s.agent, ready:true, models:[s.target.model],
+    samples:[], stoppable:0, resume:null, runtimeId:s.target.runtimeId, catalogEpoch:s.target.catalogEpoch })) }
+  let saved, wrong = true
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return []
+    if (req.op === 'proposeProductivity') {
+      if (!req.domain) throw '无法唯一判断场景，请手动新建。'
+      return { domain:'software', definition:def, reasons:['核对每份交接'] }
+    }
+    if (req.op === 'advise') {
+      assert.equal(req.definition.goal, '软件研发')
+      return { projectId:wrong ? 8 : 7, projectBudget:budget, suspended:false, tasks:roles.map(nodeId => ({nodeId, routes})) }
+    }
+    if (req.op === 'save') return (saved = fixture(req.definition))
+    if (req.op === 'read') return saved
+    assert.fail(req.op)
+  }, { energy, sessions })
+  await ui.click(/^工作流/)
+  await ui.input('想完成什么？','软件研发')
+  await ui.click('生成分工与复核计划')
+  assert.match(ui.text(), /手动新建/)
+  await ui.input('生产力场景','software')
+  await ui.click('生成分工与复核计划')
+  assert.deepEqual(ui.calls.at(-1).request, { op:'proposeProductivity', domain:'software', goal:'软件研发' })
+  await ui.click('按当前会话建议分工')
+  assert.doesNotMatch(ui.text(), /填入 4 项建议/)
+  wrong = false
+  await ui.click('按当前会话建议分工')
+  assert.match(ui.text(), /额度未知/)
+  await ui.click('填入 4 项建议')
+  await ui.input('工作流名称', '人工修订')
+  assert.equal(saved, undefined)
+  await ui.click('保存草稿')
+  assert.equal(saved.name, '人工修订')
+  assert.deepEqual(saved.definition.nodes.filter(n => n.kind === 'agent').map(n => n.agent),
+    ['codex','codex','antigravity','codex'])
+  assert.equal(saved.state, 'draft')
+  assert.equal(saved.usedAgentTurns, 0)
+})
+
 test('goal planning comes from the host and starting an underfunded graph remains disabled', async t => {
   let stored
   const ui = await mount(t, req => {

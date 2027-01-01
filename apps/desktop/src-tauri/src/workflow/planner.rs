@@ -54,6 +54,128 @@ pub(super) fn review(goal: String) -> Result<Value> {
     ]}))
 }
 
+fn external(lower: &str) -> bool {
+    [
+        "发布", "删除", "付款", "支付", "账号", "登录", "推送", "凭据", "账户", "deploy", "push",
+        "delete", "release",
+    ].iter().any(|word| lower.contains(word))
+}
+
+#[derive(Clone, Copy, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Domain {
+    Software,
+    Empirical,
+    Research,
+}
+
+impl Domain {
+    // Match explicit subject terms, not generic words like "test" or
+    // "result". A mixed brief needs a choice, not a guessed discipline.
+    fn recognize(goal: &str) -> Result<Self> {
+        let groups: [(Self, &[&str]); 3] = [
+            (Self::Software, &["软件", "代码", "缺陷", "修复", "重构", "回归测试", "补丁",
+                "software", "bug fix", "refactor", "patch", "pull request", "unit test"]),
+            (Self::Empirical, &["实证", "金融", "收益率", "回测", "面板数据", "样本数据",
+                "empirical", "financial", "returns", "backtest", "panel data"]),
+            (Self::Research, &["学术", "文献", "论文", "命题", "逻辑推导", "数学推导",
+                "literature", "theorem", "research question", "academic", "logical proof"]),
+        ];
+        let mut matches = groups.into_iter()
+            .filter(|(_, keys)| keys.iter().any(|key| goal.contains(key)));
+        match (matches.next(), matches.next()) {
+            (Some((only, _)), None) => Ok(only),
+            _ => Err("无法唯一判断场景。请选择软件研发、金融实证或学术研究，也可手动新建。".into()),
+        }
+    }
+}
+
+/// A local draft for an artifact-producing task. All provider-to-provider
+/// edges go through an explicit Human selection. The final gate can inspect
+/// all original work, while the coordinator sees only verified material.
+pub(super) fn productivity(goal: String, domain: Option<Domain>) -> Result<Value> {
+    use Output::*;
+    text(&goal, 2000, false)?;
+    let lower = goal.to_lowercase();
+    let domain = match domain {
+        Some(d) => d,
+        None => Domain::recognize(&lower)?,
+    };
+    let (name, input, question, work, expected, review, verify, delivery) = match domain {
+        Domain::Software => (
+            "软件研发", "提供允许使用的需求、基线与复现条件，标明可修改范围。",
+            "分析需求，列出最小改动、边界用例和测试步骤。",
+            "按核定范围实现修改，给出可应用的 Diff、变更位置与复现步骤。",
+            vec![Diff], "独立检查差异、回归风险与反例，区分已运行和建议执行的测试。",
+            "对照原始代码应用差异并运行测试。核对退出状态、变更范围及未覆盖行为。",
+            "交付 Diff、基线、验证记录和回滚方法。"),
+        Domain::Empirical => (
+            "金融实证", "核对数据来源、期间、单位、缺失值和使用权限，只提供允许共享的输入。",
+            "定义样本、变量、计算口径和检验方案，列出可能偏差。",
+            "编写可复算脚本，报告样本筛选与结果表。缺失值不补零，不外推到其他样本。",
+            vec![Script, Dataset], "独立复算关键统计量，检查分母、时间顺序、缺失值和结论边界。",
+            "在隔离数据上执行脚本，对照独立复算，核对行数、数值和结果文件。",
+            "交付脚本、结果文件、统计口径、证据类型和局限。"),
+        Domain::Research => (
+            "学术研究", "核对资料出处、可引用片段与研究范围，保留待验证项。",
+            "整理资料，提炼可检验的研究问题、假设和论证标准。",
+            "逐步给出数学或逻辑推导，注明引文、前提及没有证明的部分。",
+            vec![References, Argument], "独立复核每一步推导，寻找反例、遗漏的条件与来源错误。",
+            "核对原始资料、推导和反例，明确局部验证与一般结论的边界。",
+            "交付研究成果、出处、推导、复核记录与开放问题。"),
+    };
+    let mut nodes = vec![task("scope", "确认范围与输入", Kind::Human, input,
+        "仅限已核准材料，确认目标、边界、基线和交付位置。", &[])];
+    let risky = external(&lower);
+    if risky {
+        nodes.push(task("permission", "确认外部操作边界", Kind::Approval,
+            "列出不得执行的操作，涉及账户、费用或发布时另行审批。",
+            "仅批准规划范围。此决定不授予任何外部权限。", &["scope"]));
+    }
+    let mut plan = task("plan", "制定方案", Kind::Agent, question,
+        "列出可复现的步骤、输入和预期结果，标出未知项。",
+        if risky { &["scope", "permission"] } else { &["scope"] });
+    plan.role = Some(Role::Planner);
+    plan.outputs = vec![Plan];
+    let select = task("brief", "核定执行输入", Kind::Human,
+        "选取方案原文，或只整理执行者需要的要求和引用。",
+        "确认执行范围，不带入未授权材料。", &["plan"]);
+    let mut produce = task("produce", "完成核心任务", Kind::Agent, work,
+        delivery, &["brief"]);
+    produce.role = Some(Role::Executor);
+    produce.outputs = expected;
+    let share = task("share", "核对复核材料", Kind::Human,
+        "只交接复核所需的原文、文件引用和验收要求，检查敏感信息。",
+        "摘录与本次交付一致，可独立核验。", &["produce"]);
+    let mut audit = task("review", "独立复核", Kind::Agent, review,
+        "列出独立证据、具体差异和仍需补充的材料。", &["share"]);
+    audit.role = Some(Role::Auditor);
+    audit.outputs = vec![Verification];
+    let mut check = task("verify", "验证实际产物", Kind::Human, verify,
+        "记录实际操作、证据、差异和限制。只整理可提供给协调者的内容。", &["produce", "review"]);
+    check.outputs = vec![Verification];
+    let mut summarize = task("deliver", "汇总交付说明", Kind::Agent,
+        "根据已核对的事实整理交付清单，标记仍需人工确认的内容。不得声称已运行未执行的操作。",
+        delivery, &["verify"]);
+    summarize.role = Some(Role::Coordinator);
+    summarize.outputs = vec![Report];
+    let gate = task("accept", "人工最终验收", Kind::Approval,
+        "逐项对照原始成果、独立复核意见和可打开的交付物。证据不足时驳回并说明原因。",
+        delivery, &["produce", "review", "verify", "deliver"]);
+    nodes.extend([plan, select, produce, share, audit, check, summarize, gate]);
+    let definition = Definition {
+        name: format!("{name} · 独立复核与交付"), goal, nodes,
+        policy: Policy { parallel: 1, max_agent_turns: 4, max_retries: 1,
+            ttl_minutes: 240, max_depth: 14, delegation: false },
+    };
+    validate(&definition)?;
+    Ok(json!({"definition":definition, "domain":domain, "reasons":[
+        format!("本地规则识别或采用了「{name}」场景。请校订计划。未访问模型和文件。"),
+        "每个 Agent 都会收到总目标。其他成果先由你核对摘录。复核者须使用不同于上游的新会话与服务。",
+        "四个 Agent 节点逐轮确认。自动重发关闭，未额外预留轮次。重试会占用原总预算。"
+    ]}))
+}
+
 // Split only explicit, bounded lists. Normal punctuation in a single
 // instruction is not a safe boundary between independently delegated jobs.
 fn step(line: &str) -> Option<&str> {
@@ -104,10 +226,7 @@ pub(super) fn propose(goal: String) -> Result<Value> {
         "review literature",
     ]);
     let content = has(&["撰写", "文章", "文案", "编辑", "写作", "publish", "article"]);
-    let risky = has(&[
-        "发布", "删除", "付款", "支付", "账号", "登录", "推送", "凭据", "账户", "deploy", "push",
-        "delete", "release",
-    ]);
+    let risky = external(&lower);
     let listed = steps(&goal);
     // Free text (including quotes and constraints later in the goal) cannot
     // grant independence. Offer an editable alternative, never remove an

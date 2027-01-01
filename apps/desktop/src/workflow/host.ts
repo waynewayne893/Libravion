@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { conversationText } from '../conversationText.ts'
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
-  type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
+  type Advice, type Domain, type Route, type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { emptyDraft, isCollaboration, matchesShape, type CollaborationTemplate } from './collaboration.ts'
 import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes, validOutputs } from './model.ts'
 
@@ -78,6 +78,16 @@ function checkDefinition(def: Definition) {
       (node.fallback == null || agent(node.fallback)) && (node.blindPeer == null || text(node.blindPeer)))
   }
   check(layers(def.nodes))
+}
+
+function checkedRoutes(routes: Route[]) {
+  check(Array.isArray(routes) && routes.length <= agents.length &&
+    new Set(routes.map(r => r.agent)).size === routes.length)
+  for (const r of routes) check(r && routable(r.agent) && r.protocol === (r.agent === 'codex' ? 'app-server' : 'acp') &&
+    [r.active, r.unknown, r.replies, r.failures].every(int) && r.replies + r.failures <= 32 &&
+    ((r.accepted === undefined && r.reviewed === undefined) || (r.accepted !== undefined && r.reviewed !== undefined &&
+      int(r.accepted) && int(r.reviewed) && r.accepted <= r.reviewed && r.reviewed <= r.replies)) &&
+    (r.meanMs === null || int(r.meanMs)) && typeof r.preferred === 'boolean' && (r.blocked === null || text(r.blocked)))
 }
 
 // The IPC type alone cannot bind a receipt to its project, workflow and node.
@@ -159,15 +169,7 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
           node.state === 'done' ? x.phase === 'accepted' :
             ['submitted','unknown','stopped','failed'].includes(x.phase) && x.phase === node.state))
     }
-    if (node.routes !== undefined) {
-      check(Array.isArray(node.routes) && node.routes.length <= agents.length &&
-        new Set(node.routes.map(r => r.agent)).size === node.routes.length)
-      for (const r of node.routes) check(r && agents.includes(r.agent) && ['acp','app-server'].includes(r.protocol) &&
-        [r.active, r.unknown, r.replies, r.failures].every(int) && r.replies + r.failures <= 32 &&
-        ((r.accepted === undefined && r.reviewed === undefined) || (r.accepted !== undefined && r.reviewed !== undefined &&
-          int(r.accepted) && int(r.reviewed) && r.accepted <= r.reviewed && r.reviewed <= r.replies)) &&
-        (r.meanMs === null || int(r.meanMs)) && typeof r.preferred === 'boolean' && (r.blocked === null || text(r.blocked)))
-    }
+    if (node.routes !== undefined) checkedRoutes(node.routes)
     if (node.rework !== undefined) check(Array.isArray(node.rework) && node.rework.every(r => text(r.source) &&
       texts(r.affected) && r.affected.includes(r.source) && r.affected.includes(node.id)))
     if (node.proposals !== undefined) check(Array.isArray(node.proposals) && node.proposals.every(p =>
@@ -217,6 +219,35 @@ export async function propose(projectId: number, goal: string, review = false) {
   return proposal
 }
 
+export async function proposeProductivity(projectId: number, goal: string, domain: Domain | null): Promise<Proposal> {
+  const p = await ask<Proposal & { domain: Domain }>(projectId, { op: 'proposeProductivity', goal, domain })
+  check(p && texts(p.reasons) && ['software', 'empirical', 'research'].includes(p.domain) && (!domain || p.domain === domain))
+  checkDefinition(p.definition)
+  const { policy, nodes } = p.definition
+  check(p.definition.goal === goal && policy.maxAgentTurns === 4 && policy.parallel === 1 && !policy.delegation &&
+    nodes.every(n => !n.agent && !n.fallback && !n.context && !n.links.length && !n.projectNotes?.length && !n.energy) &&
+    nodes.filter(n => n.kind === 'agent').map(n => n.role).join() === 'planner,executor,auditor,coordinator' &&
+    nodes.at(-1)?.kind === 'approval')
+  return { definition: p.definition, reasons: p.reasons }
+}
+
+function plainDefinition(definition: Definition) {
+  return { ...definition, nodes: definition.nodes.map(({ energy: _, ...node }) => node) }
+}
+
+export async function advise(projectId: number, definition: Definition) {
+  const a = await ask<Advice>(projectId, { op: 'advise', definition: plainDefinition(definition) })
+  const expected = definition.nodes.filter(n => n.kind === 'agent')
+  check(a && a.projectId === projectId && typeof a.suspended === 'boolean' &&
+    Array.isArray(a.tasks) && a.tasks.length === expected.length)
+  checkedBudget(a.projectBudget, projectId)
+  a.tasks.forEach((row, i) => {
+    check(row?.nodeId === expected[i]!.id)
+    checkedRoutes(row.routes)
+  })
+  return a
+}
+
 export async function captureTemplate(projectId: number, flow: Flow) {
   check(flow.projectId === projectId && flow.state === 'done')
   const ref = { id:flow.id, revision:flow.revision }
@@ -237,8 +268,7 @@ export async function proposeTemplate(projectId: number, template: Collaboration
 
 export async function save(projectId: number, prior: Ref | null, definition: Definition) {
   const requirements = definition.nodes.flatMap(n => n.energy ? [{ nodeId: n.id, ...n.energy }] : [])
-  const nodes = definition.nodes.map(({ energy: _, ...n }) => n)
-  const flow = checked(await ask<Flow>(projectId, { op: 'save', prior, definition: { ...definition, nodes },
+  const flow = checked(await ask<Flow>(projectId, { op: 'save', prior, definition: plainDefinition(definition),
     ...(requirements.length ? { requirements } : {}) }), projectId, prior?.id)
   check(!flow.requirementsUnavailable && flow.definition.nodes.filter(n => n.energy).length === requirements.length &&
     requirements.every(req => {

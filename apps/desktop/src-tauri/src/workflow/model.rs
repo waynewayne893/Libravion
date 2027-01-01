@@ -271,6 +271,13 @@ pub(crate) enum Command {
     ProposeReview {
         goal: String,
     },
+    ProposeProductivity {
+        goal: String,
+        domain: Option<super::planner::Domain>,
+    },
+    Advise {
+        definition: Definition,
+    },
     CaptureTemplate {
         flow: Ref,
     },

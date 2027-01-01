@@ -124,6 +124,11 @@ export type Flow = Summary & {
   controls: Array<'start' | 'pause' | 'resume' | 'stop' | 'delete'>
 }
 export type Ref = { id: number; revision: number }
+export type Domain = 'software' | 'empirical' | 'research'
+export type Advice = {
+  projectId: number; projectBudget: ProjectBudget; suspended: boolean
+  tasks: { nodeId: string; routes: Route[] }[]
+}
 export type Proposal = { definition: Definition; reasons: string[]; parallelItems?: string[] }
 export type Destination = { runtimeId: string; model: string; effort: string | null; catalogEpoch: number | null }
 export type WorkflowBinding = { projectId: number; flow: Ref; nodeId: string; digest: string; reviewedInputs?: string }
@@ -138,6 +143,8 @@ export type Command =
   | { op: 'projectNotes'; query: string; offset: number }
   | { op: 'read'; id: number }
   | { op: 'propose' | 'proposeReview'; goal: string }
+  | { op: 'proposeProductivity'; goal: string; domain: Domain | null }
+  | { op: 'advise'; definition: Definition }
   | { op: 'captureTemplate'; flow: Ref }
   | { op: 'proposeTemplate'; template: import('./collaboration').CollaborationTemplate; goal: string }
   | { op: 'followUp'; flow: Ref; nodeId: string; sourceId: string; mode: 'human' | 'auditor'; question: string; excerpt: string }

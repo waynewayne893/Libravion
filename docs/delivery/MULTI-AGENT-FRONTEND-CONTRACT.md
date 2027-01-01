@@ -2,6 +2,12 @@
 
 ## #97 增量 · 任务与交付
 
+### 目标与分工
+
+　　`proposeProductivity { goal, domain }` 读取自然语言，`domain` 可空或为 `software / empirical / research`。本地规则有歧义时提示手选。规划者、执行者、复核者、协调者经人工选择资料再接续。`advise { definition }` 复用项目预算与原生排序，返回本项目的 `tasks[].routes`。编辑器按当前会话、账户、运行时、独立性和额度筛选，最多显示一分钟。只在明确选择后填入空缺 Agent，保留已有指派。未知额度须另核，不带入模型切换、工具或费用权限。
+
+### 声明与决定
+
 　　`NodeSpec.outputs?` 是可编辑的预期类型列表，取值见 `workflow/contract.ts` 的 `outputNames`。它与目标、直接输入和验收条件共同绑定到预览和决定。只有人工或 Agent 任务可以声明，留空沿用旧版摘要。文件真实性仍需核验。
 
 　　`NodeRun.state` 表示任务，`execution.phase` 保留旧显示阶段，`execution.attemptOutcome?` 是该请求的持久记录（`running / unknown / done / failed`）。例如厂商已回复但人驳回时，分别为 `failed / failed / done`。`decision?.kind` 区分待核对、验收、批准、驳回和撤销，后两者带 `reason`。重试清除本次关联，原 `WorkflowEvent.rejectionReason` 随原请求和尝试保留。缺字段不推断通过。动作仍以最新 `allowed` 和原生复核为准。

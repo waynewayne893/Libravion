@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { formatPercent } from '../agentAccountModel'
 import { conversationText } from '../conversationText'
-import type { Agent, Flow, NodeRun, NodeSpec, Requirement, SessionChoice } from './contract'
-import { recommend, status, type EnergyFrame, type EnergySlot } from './energy'
+import type { Advice, Agent, Definition, Flow, NodeRun, NodeSpec, Requirement, SessionChoice } from './contract'
+import { recommend, status, suggestDraft, type EnergyFrame, type EnergySlot } from './energy'
 import { agentName } from './model'
 import { Stamp } from './Parts'
+import { advise, problem } from './host'
 
 type Snapshot = { energy?: EnergyFrame | undefined }
 const complexity = { routine: '简单', standard: '常规', complex: '复杂' }
@@ -105,6 +106,61 @@ export function EnergyPanel({ energy, projectId }: Snapshot & { projectId: numbe
       <small>工作流只提交文本。取消和恢复须在对应会话核对，成功以宿主回执为准。无工具、写入或额外计费授权。</small>
     </div>
   </details>
+}
+
+export function DraftAssignments({ projectId, definition, sessions, energy, apply }: Snapshot & {
+  projectId: number; definition: Definition; sessions: readonly SessionChoice[]; apply: (nodes: NodeSpec[]) => void
+}) {
+  const [snapshot, setSnapshot] = useState<{ source: Definition; advice: Advice; until: number }>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const active = snapshot?.source === definition && snapshot.advice.projectId === projectId ? snapshot : undefined
+  const now = useObservedTime(energy, active?.until)
+  const current = active && now < active.until && now >= active.until - 60_000
+  const result = current ? suggestDraft(definition, active.advice, sessions, energy, now) : undefined
+  async function inspect() {
+    setBusy(true)
+    setError('')
+    setSnapshot(undefined)
+    try {
+      const until = Date.now() + 60_000
+      const advice = await advise(projectId, definition)
+      setSnapshot({ source: definition, advice, until })
+    } catch (e) {
+      setError(problem(e, '无法核对当前项目。可继续编辑或手动指派。'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  function accept() {
+    if (!active || !result) return
+    const time = Date.now()
+    const next = suggestDraft(definition, active.advice, sessions, energy, time)
+    if (time >= active.until || time < active.until - 60_000 || JSON.stringify(next) !== JSON.stringify(result)) {
+      setError('分工依据已变化，请重新核对。')
+      setSnapshot(undefined)
+      return
+    }
+    setSnapshot(undefined)
+    apply(definition.nodes.map(node => {
+      const pick = next.picks.find(p => p.id === node.id)
+      return pick && !node.agent ? { ...node, agent: pick.agent } : node
+    }))
+  }
+  return <div className="wf-stack">
+    <button tabIndex={0} type="button" disabled={busy} onClick={inspect}>{busy ? '核对中…' : '按当前会话建议分工'}</button>
+    {error && <small role="alert">{error}</small>}
+    {active && !current && <small>建议已过期，请重新核对。</small>}
+    {result && <div className="wf-note wf-stack">
+      {result.picks.map(p => <small key={p.id}>{definition.nodes.find(n => n.id === p.id)?.title}
+        {' · '}{agentName(p.agent)} / {p.model} · {p.checked ? '额度有可用读数' : '额度未知，需核对套餐'}</small>)}
+      {result.problem && <small role="status">{result.problem}</small>}
+      {result.picks.length > 0 && <>
+        <small>仅按连接、模型目录、独立性、项目历史与额度排序。保留已有指派，不切换模型。实际发送前须重新核对。</small>
+        <button tabIndex={0} type="button" onClick={accept}>填入 {result.picks.length} 项建议</button>
+      </>}
+    </div>}
+  </div>
 }
 
 export function RouteOptions({ flow, node, run, sessions, disabled, select, energy }: Snapshot & {

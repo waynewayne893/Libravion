@@ -6,8 +6,8 @@ import { currentAccount, LIVE_MS, measured, type QuotaHost } from '../quotaModel
 import { codexOrdinaryQuota, parseQuotaEvidence, windowLabel, type AgentAuthSnapshot,
   type CodexAccountSnapshot } from '../agentAccountModel.ts'
 import { conversationText } from '../conversationText.ts'
-import { agents, type Agent, type Destination, type Flow, type NodeRun, type NodeSpec, type SessionChoice } from './contract.ts'
-import { flashModel, routable, validDestination } from './model.ts'
+import { agents, type Advice, type Definition, type Route, type Requirement, type Agent, type Destination, type Flow, type NodeRun, type NodeSpec, type SessionChoice } from './contract.ts'
+import { flashModel, incompatible, routable, validDestination } from './model.ts'
 import type { UnifiedSession } from '../unifiedSession'
 
 type Reading = { name: string; remaining: number | null; reset: number | null }
@@ -158,13 +158,21 @@ export function recommend(flow: Flow, node: NodeSpec, run: NodeRun, sessions: re
     flow.nodes.filter(n => n.state === 'running' || n.state === 'unknown').length >= policy.parallel
   const fresh = node.role === 'auditor' || flow.definition.nodes.some(n => n.blindPeer === node.id)
   const chosen = !flow.requirementsUnavailable ? node.energy?.candidate : undefined
+  const { options, ranked } = rank(run.routes ?? [], sessions, frame?.projectId === flow.projectId ? frame : undefined,
+    now, chosen, fresh, global)
+  return { options, ranked, suggestion: ranked[0], fresh, global }
+}
+
+function rank(routes: Route[], sessions: readonly SessionChoice[], frame: EnergyFrame | undefined, now: number,
+  chosen: Requirement['candidate'], fresh: boolean, global: boolean) {
   const counts = new Map<string, number>()
   for (const choice of sessions) {
     const key = choice.agent + ':' + choice.id
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
-  const options = (run.routes ?? []).map(route => {
-    const slot = frame?.projectId === flow.projectId ? frame.slots.find(s => s.agent === route.agent) : undefined
+  const options = routes.map(route => {
+    const slots = frame?.slots.filter(s => s.agent === route.agent)
+    const slot = slots?.length === 1 ? slots[0] : undefined
     const models = new Map<string, ReturnType<typeof status>>()
     for (const choice of sessions) {
       const t = choice.target
@@ -183,7 +191,49 @@ export function recommend(flow: Flow, node: NodeSpec, run: NodeRun, sessions: re
   })
   // Stable sort preserves native independence, fallback and project history
   // ordering within each group. No cross-vendor conversion or inferred prices.
-  const suggestion = options.filter(o => o.ready).sort((a, b) =>
-    Number(b.checked) - Number(a.checked) || Number(b.matches) - Number(a.matches))[0]
-  return { options, suggestion, fresh, global }
+  const ranked = options.filter(o => o.ready).sort((a, b) =>
+    Number(b.checked) - Number(a.checked) || Number(b.matches) - Number(a.matches))
+  return { options, ranked }
+}
+
+type Pick = { id: string; agent: Agent; model: string; checked: boolean }
+type Assignment = { picks: Pick[]; problem?: string }
+
+// The editor may suggest identities, never select a session, reserve a turn,
+// or change an existing choice. Recheck peer constraints after every pick.
+export function suggestDraft(def: Definition, advice: Advice, sessions: readonly SessionChoice[],
+  frame: EnergyFrame | undefined, now: number): Assignment {
+  const budget = advice.projectBudget
+  const tasks = def.nodes.filter(n => n.kind === 'agent')
+  if (!frame || advice.projectId !== frame.projectId || budget.projectId !== advice.projectId ||
+      !Number.isFinite(now) || advice.suspended || advice.tasks.length !== tasks.length ||
+      tasks.some((node, i) => node.id !== advice.tasks[i]?.nodeId)) {
+    return { picks: [], problem: '当前项目未提供可核对的连接或分工依据。请刷新后重试。' }
+  }
+  if (tasks.length > def.policy.maxAgentTurns || budget.blocked ||
+      (budget.limits && tasks.length > budget.limits.maxAgentTurns - budget.usedAgentTurns)) {
+    return { picks: [], problem: '当前轮次或项目并发预算不足。请核对用量，或改为人工交付。' }
+  }
+  const nodes = def.nodes.map(n => ({ ...n }))
+  const todo = tasks.flatMap((task, i) => {
+    if (task.agent) return []
+    const fresh = task.role === 'auditor' || tasks.some(n => n.blindPeer === task.id)
+    const { ranked } = rank(advice.tasks[i]!.routes, sessions, frame, now, task.energy?.candidate, fresh, false)
+    const choices = ranked.filter(r => routable(r.agent) && r.agent !== task.fallback)
+    return [{ task, choices }]
+  })
+  // Start with scarce options (e.g. only one fresh session). This is a
+  // suggestion, not a proof of feasibility. Leave conflicts unassigned.
+  todo.sort((a, b) => a.choices.length - b.choices.length)
+  const picks: Pick[] = []
+  for (const { task, choices } of todo) {
+    const current = nodes.find(n => n.id === task.id)!
+    const excluded = incompatible(nodes, current)
+    const best = choices.find(r => !excluded.includes(r.agent))
+    if (!best?.model) continue
+    current.agent = best.agent
+    picks.push({ id: current.id, agent: best.agent, model: best.model, checked: best.checked })
+  }
+  if (picks.length < todo.length) return { picks, problem: '部分节点缺少可用或独立的会话，请核对后手动指派。' }
+  return { picks }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Workflow } from 'lucide-react'
-import type { Flow, Summary, WorkflowPanelProps } from './workflow/contract'
+import type { Domain, Flow, Summary, WorkflowPanelProps } from './workflow/contract'
 import { Editor, type Draft } from './workflow/Editor'
 import { layers, lengthOf, limits } from './workflow/model'
 import { Stamp, Status, TextField } from './workflow/Parts'
@@ -27,6 +27,7 @@ function Library({ projectId, visible, navigate, energy }: Pick<WorkflowPanelPro
   const [version, setVersion] = useState(0)
   const [loading, setLoading] = useState(false)
   const [goal, setGoal] = useState('')
+  const [domain, setDomain] = useState<Domain | ''>('')
   const [planning, setPlanning] = useState(false)
   const [queue, setQueue] = useState(false)
   const [error, setError] = useState('')
@@ -46,13 +47,15 @@ function Library({ projectId, visible, navigate, energy }: Pick<WorkflowPanelPro
     return () => { current = false }
   }, [projectId, version, visible])
 
-  async function plan(review = false) {
+  async function plan(review: boolean | 'productivity' = false) {
     if (planningRef.current || !goal.trim() || lengthOf(goal) > limits.goal) return
     planningRef.current = true
     setPlanning(true)
     setPlanError('')
     try {
-      const proposal = await host.propose(projectId, goal.trim(), review)
+      const proposal = review === 'productivity'
+        ? await host.proposeProductivity(projectId, goal.trim(), domain || null)
+        : await host.propose(projectId, goal.trim(), review)
       navigate({ view: 'edit', draft: { ...proposal, prior: null } })
     } catch (e) {
       setPlanError(host.problem(e, '暂时无法生成建议，可直接手动创建。'))
@@ -83,6 +86,18 @@ function Library({ projectId, visible, navigate, energy }: Pick<WorkflowPanelPro
         <button tabIndex={0} type="button" disabled={planning || !goal.trim() || lengthOf(goal) > limits.goal}
           onClick={() => plan(true)}>双 Agent 交接与复核</button>
         <button tabIndex={0} type="button" disabled={planning} onClick={() => create()}>手动新建</button>
+      </div>
+      <div className="lr-toolbar">
+        <label>生产力场景
+          <select aria-label="生产力场景" disabled={planning} value={domain} onChange={e => setDomain(e.target.value as Domain | '')}>
+            <option value="">从目标识别</option>
+            <option value="software">软件研发</option>
+            <option value="empirical">金融实证</option>
+            <option value="research">学术研究</option>
+          </select>
+        </label>
+        <button tabIndex={0} type="button" disabled={planning || !goal.trim() || lengthOf(goal) > limits.goal}
+          onClick={() => plan('productivity')}>生成分工与复核计划</button>
       </div>
       {planError && <p className="wf-error" role="alert">{planError}</p>}
     </div>
@@ -147,7 +162,7 @@ function ProjectWorkflows(props: WorkflowPanelProps) {
     <div id={id} className="lr-page" hidden={!open}>
       {page.view === 'list' && <Library energy={props.energy} projectId={props.projectId} visible={open} navigate={setPage} />}
       {open && page.view === 'relay' && <Relay projectId={props.projectId} back={home} />}
-      {page.view === 'edit' && <Editor energy={props.energy} projectId={props.projectId} draft={page.draft}
+      {page.view === 'edit' && <Editor sessions={props.sessions} energy={props.energy} projectId={props.projectId} draft={page.draft}
         onSaved={flow => setPage({ view: 'run', id: flow.id, initial: flow })}
         onCancel={() => page.draft.prior ? setPage({ view: 'run', id: page.draft.prior.id }) : home()} />}
       {page.view === 'run' && <Run {...props} visible={open} id={page.id} selectedNode={page.node} initial={page.initial}

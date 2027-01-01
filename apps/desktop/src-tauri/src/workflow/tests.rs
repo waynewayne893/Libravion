@@ -935,6 +935,7 @@ fn personal_subscription_relay() -> Result<()> {
     review::subscription()
 }
 mod collaboration;
+mod productivity;
 mod dependencies;
 
 pub(crate) fn synthetic_codex_admission(

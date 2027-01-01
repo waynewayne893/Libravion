@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
-import { outputNames, roleNames, type Output, type Role, type Definition, type Flow, type NodeKind, type NodeSpec, type Proposal, type Ref } from './contract'
+import { outputNames, roleNames, type Output, type SessionChoice, type Role, type Definition, type Flow, type NodeKind, type NodeSpec, type Proposal, type Ref } from './contract'
 import * as host from './host'
-import { TaskEnergy } from './EnergyPanel'
+import { DraftAssignments, TaskEnergy } from './EnergyPanel'
 import type { EnergyFrame } from './energy'
 import { ProjectNotes } from './ProjectNotes'
 import { estimate } from './estimate'
@@ -11,6 +11,7 @@ import { AgentSelect, InputScope, NodePicker, TextField } from './Parts'
 export type Draft = Proposal & { prior: Ref | null }
 
 type EditorProps = {
+  sessions?: readonly SessionChoice[]
   energy?: EnergyFrame | undefined
   projectId: number
   draft: Draft
@@ -135,7 +136,7 @@ function independentList({ prior, definition, parallelItems }: Draft): Definitio
   return { ...definition, nodes, policy: { ...definition.policy, parallel: 2 } }
 }
 
-export function Editor({ projectId, energy, draft, onSaved, onCancel }: EditorProps) {
+export function Editor({ projectId, sessions = [], energy, draft, onSaved, onCancel }: EditorProps) {
   const [independent] = useState(() => independentList(draft))
   const [def, setDef] = useState(draft.definition)
   const [selected, setSelected] = useState(def.nodes[0]!.id)
@@ -261,6 +262,8 @@ export function Editor({ projectId, energy, draft, onSaved, onCancel }: EditorPr
           {policy.maxAgentTurns === 0 ? '零轮次可保存草稿，启动前需调整预算或改为人工交付。' : '当前轮次不足，增加预算后才能启动。'}
         </p>}
       </section>
+      {!validation && plan && plan.unassigned > 0 && <DraftAssignments projectId={projectId} definition={def}
+        sessions={sessions} energy={energy} apply={nodes => patch({ nodes })} />}
       <div className="wf-line">
         <strong>节点与依赖 · {nodes.length} / {limits.nodes}</strong>
         <button tabIndex={0} type="button" disabled={nodes.length >= limits.nodes} onClick={add}>添加后续节点</button>

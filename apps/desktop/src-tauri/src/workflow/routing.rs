@@ -263,11 +263,35 @@ pub(super) fn catalog(db: &Connection, project: i64) -> Result<Vec<Candidate>> {
     Ok(items)
 }
 
+// A draft inspection has no durable ID, reservations, account reads or
+// authority. Runtime availability is joined with this project-local snapshot
+// by the same client filter used during explicit assignment.
+pub(super) fn advise(
+    db: &Connection,
+    project: i64,
+    definition: Definition,
+) -> Result<serde_json::Value> {
+    let draft = Flow::draft(project, definition)?;
+    let routes = catalog(db, project)?;
+    let mut tasks = Vec::new();
+    for (i, n) in draft.data.definition.nodes.iter().enumerate() {
+        if n.kind == Kind::Agent {
+            tasks.push(json!({"nodeId":n.id, "routes":draft.candidates(i, &[], &routes)}));
+        }
+    }
+    Ok(json!({
+        "projectId":project,
+        "suspended":super::interlock::open(db).is_err(),
+        "projectBudget":super::budget::read(db, project)?,
+        "tasks":tasks
+    }))
+}
+
 impl Flow {
     pub(super) fn candidates(
         &self,
         index: usize,
-        history: &History,
+        history: &[(String, Provider)],
         catalog: &[Candidate],
     ) -> Vec<Candidate> {
         let mut def = self.data.definition.clone();

@@ -86,6 +86,8 @@ fn execute(
         Relay { request } => relay::execute(&tx, project, now, request)?,
         Propose { goal } => planner::propose(goal)?,
         ProposeReview { goal } => planner::review(goal)?,
+        ProposeProductivity { goal, domain } => planner::productivity(goal, domain)?,
+        Advise { definition } => routing::advise(&tx, project, definition)?,
         CaptureTemplate { flow } => constellation::capture(store, host, project, flow, now)?,
         ProposeTemplate { template, goal } => template.propose(project, goal)?,
         FollowUp { flow, node_id, source_id, mode, question, excerpt } => {
