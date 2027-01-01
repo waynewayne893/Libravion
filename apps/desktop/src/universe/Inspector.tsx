@@ -34,6 +34,7 @@ import {
   followUpLabel,
   hasEnergyEvidence,
   isStructuralRoute,
+  readEnergyEvidence,
   lockLabel,
   lockedBranch,
   nodeKindLabel,
@@ -274,10 +275,15 @@ export function Inspector({
   // The energy evidence, when the host reported any. The node carries it —
   // the command centre reads it from there — and the details are the
   // fallback for a host that reports it per instance.
+  //
+  // An explicit null on the node wins: the host said there is none, so the
+  // view must not fall back to the details and show evidence the node
+  // projection denies.
+  const nodeEnergy = (node as { energy?: EnergyEvidence | null } | undefined)?.energy
   const energy =
-    (node as { energy?: EnergyEvidence | null } | undefined)?.energy ??
-    (detail as DetailedPlanet | undefined)?.energy ??
-    null
+    nodeEnergy !== undefined
+      ? readEnergyEvidence(node)
+      : (detail as DetailedPlanet | undefined)?.energy ?? null
   // The shared rule, so both surfaces agree on what counts as evidence.
   const hasEnergy = hasEnergyEvidence(energy)
   // A result that waits for a human: the excerpt, the evidence and the
