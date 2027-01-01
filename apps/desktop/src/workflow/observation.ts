@@ -2,7 +2,7 @@
 // supplies choices in memory. Nothing here selects a session or writes a plan.
 import type { Flow, NodeRun, NodeSpec, WorkflowPanelProps } from './contract.ts'
 import { publicationView, validPublication } from './publication.ts'
-import { currentSlot, recommend, status } from './energy.ts'
+import { currentSlot, quotaSummary, recommend, status } from './energy.ts'
 import { conversationText } from '../conversationText.ts'
 
 type Panel = Pick<WorkflowPanelProps, 'projectId' | 'sessions' | 'energy'>
@@ -61,7 +61,8 @@ function taskEnergy(flow: Flow, spec: NodeSpec, run: NodeRun, panel: Panel | und
         windows: windows.map(({ name, remaining, reset }) => ({ name, remaining, reset })) })),
   })) : []
   if (!slots.length && !candidates.length && !run.execution) return
-  return { evaluatedAt: now, model: run.execution?.model, slots, candidates, suggestion: candidates[0] }
+  const quota = !flow.executionUnavailable && matching.length === 1 ? quotaSummary(matching[0],run,now) : undefined
+  return { evaluatedAt: now, model: run.execution?.model, quota, slots, candidates, suggestion: candidates[0] }
 }
 
 // The space chooses its visual layout. A task has only direct dependencies

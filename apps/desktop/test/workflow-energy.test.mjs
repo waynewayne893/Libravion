@@ -386,6 +386,8 @@ test('a supplied receipt cannot fall back to legacy quota when malformed, stale 
     return matching(slot(view(h), 'antigravity'), agy.target)
   }
   assert.equal(status(quota(evidence('agy/usage')), now), 'available')
+  assert.equal(quota(evidence('agy/usage')).source, 'agy/usage')
+  assert.equal(matching(slot(view(),'codex'),cx.target).source, undefined)
   for (const bad of [{}, null, { observed: true }, evidence('codex/account/read'),
     { ...evidence('agy/usage'), account: { status: 'signedOut' } },
     { ...evidence('agy/usage'), quota: { source: 'agy/usage', status: 'stale', evidence: 'measured' } },

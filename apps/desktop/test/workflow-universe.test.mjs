@@ -145,6 +145,59 @@ test('a live pod shows scoped quota evidence and preserves the host candidate or
   assert.equal(projectProductivity(flow, space, {...panel,energy:{...panel.energy,projectId:8}}, now).nodes.p.energy, undefined)
 })
 
+test('the quota summary uses the bound model group, never the candidate or a different runtime', () => {
+  const {flow,space,panel,spec,task}=sample()
+  const slot=panel.energy.slots[1]
+  const signal=()=>projectProductivity(flow,space,panel,now).nodes.p.energy
+  spec.agent=space.planets[0].agent=slot.agent
+  slot.models=['gemini-test','claude-synthetic']
+  slot.samples=[
+    {group:'Gemini Models',sampledAt:now,allowed:false,expires:now+10,windows:[{name:'周',remaining:0,reset:now+40}]},
+    {group:'Claude and GPT models',sampledAt:now,allowed:true,expires:now+20,windows:[
+      {name:'日',remaining:5,reset:now+30},{name:'周',remaining:25,reset:now+50}]},
+  ]
+  assert.equal(signal().suggestion.agent,'codex')
+  assert.equal(signal().quota,undefined)
+  const execution={runtimeId:slot.runtimeId,model:'gemini-test',catalogEpoch:null,effort:null}
+  Object.assign(task,{state:'submitted',allowed:[],requestId:'request',execution})
+  assert.deepEqual(signal().quota,{label:'Gemini Models',state:'受限或已用尽',observedAt:now,resetAt:now+40})
+  execution.model='claude-synthetic'
+  assert.deepEqual(signal().quota,{label:'Claude and GPT models',state:'有可用额度证据',observedAt:now})
+  execution.runtimeId='other-runtime'
+  assert.equal(signal().quota,undefined)
+  execution.runtimeId=slot.runtimeId
+  slot.samples.push({...slot.samples[1]})
+  assert.equal(signal().quota,undefined)
+  slot.samples.pop()
+  delete task.execution
+  slot.models=['gemini-test']
+  assert.equal(signal().quota,undefined)
+  task.requestId=null
+  assert.equal(signal().quota.label,'Gemini Models')
+  assert.equal(signal().model,undefined)
+  flow.executionUnavailable=true
+  assert.equal(signal().quota,undefined)
+})
+
+test('projection retains unknown, stale and zero quota distinctions and never uses evidence expiry as a reset', () => {
+  const {flow,space,panel}=sample()
+  const quota=(at=now)=>projectProductivity(flow,space,panel,at).nodes.p.energy.quota
+  const slot=panel.energy.slots[0], sampleRow=slot.samples[0]
+  assert.deepEqual(quota(),{label:'Codex 订阅',state:'有可用额度证据',observedAt:now})
+  assert.equal(quota(now+10),undefined)
+  assert.equal(quota(now-1),undefined)
+  sampleRow.allowed=null
+  assert.equal(quota().state,'额度未知')
+  sampleRow.allowed=false
+  sampleRow.windows[0].remaining=0
+  assert.equal(quota().state,'受限或已用尽')
+  sampleRow.windows[0].reset=now
+  assert.equal(quota(),undefined)
+  sampleRow.windows[0].reset=null
+  panel.energy.slots.push({...slot})
+  assert.equal(quota(),undefined)
+})
+
 test('a MiniMax slot cannot retain an expired subscription or expose the billing observation to a planet', () => {
   const {flow,space,panel,spec,task}=sample()
   const agent='minimax-code'

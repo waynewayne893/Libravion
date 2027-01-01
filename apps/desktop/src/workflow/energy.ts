@@ -15,6 +15,7 @@ import type { UnifiedSession } from '../unifiedSession'
 type Reading = { name: string; remaining: number | null; reset: number | null }
 export type Sample = {
   group: 'Codex 订阅' | 'Gemini Models' | 'Claude and GPT models'
+  source?: 'codex/account/read' | 'agy/usage'
   sampledAt: number; expires: number; allowed: boolean | null; windows: Reading[]
 }
 export type EnergySlot = {
@@ -61,7 +62,8 @@ function codexSamples(host: QuotaHost, auth: AgentAuthSnapshot | null, previous:
   // A reported zero can veto a suggestion. Positive percentages in a
   // particular window cannot stand in for ordinaryUsageAllowed.
   const allowed = windows.some(w => w.remaining === 0) || main[0]?.limitReached ? false : codexOrdinaryQuota(s, now)
-  return [{ group: 'Codex 订阅', sampledAt: s.readAt * 1000, expires, allowed, windows }]
+  return [{ group: 'Codex 订阅', sampledAt: s.readAt * 1000, expires, allowed, windows,
+    ...(s.evidence !== undefined && { source:'codex/account/read' }) }]
 }
 
 function agySamples(host: QuotaHost, auth: AgentAuthSnapshot | null): Sample[] {
@@ -81,7 +83,8 @@ function agySamples(host: QuotaHost, auth: AgentAuthSnapshot | null): Sample[] {
     if (!windows.length) continue
     const sampledAt = time * 1000
     const expires = Math.min(sampledAt + LIVE_MS, ...windows.map(w => w.reset ?? Infinity))
-    samples.push({ group, sampledAt, expires, allowed: windows.every(w => w.remaining !== null && w.remaining > 0), windows })
+    samples.push({ group, sampledAt, expires, allowed: windows.every(w => w.remaining !== null && w.remaining > 0), windows,
+      ...(state.quota.evidence !== undefined && { source:'agy/usage' }) })
   }
   return samples
 }
@@ -169,12 +172,39 @@ export function status(sample: Sample | undefined, now: number) {
   return sample.allowed === true ? 'available' : sample.allowed === false ? 'restricted' : 'unknown'
 }
 
+export const signal = { unknown: '额度未知', stale: '读数过期或时钟异常', restricted: '受限或已用尽', available: '有可用额度证据' }
+
+function quotaGroup(agent: Agent, model: string) {
+  return agent === 'codex' ? 'Codex 订阅' : agent !== 'antigravity' ? null :
+    model.startsWith('gemini-') ? 'Gemini Models' :
+      model.startsWith('gpt-') || model.startsWith('claude-') ? 'Claude and GPT models' : null
+}
+
 export function matching(slot: EnergySlot | undefined, target: Destination) {
   if (!slot?.ready || !slot.models.includes(target.model) || slot.runtimeId !== target.runtimeId || slot.catalogEpoch !== target.catalogEpoch) return undefined
-  const group = slot.agent === 'codex' ? 'Codex 订阅' : slot.agent !== 'antigravity' ? null :
-    target.model.startsWith('gemini-') ? 'Gemini Models' :
-      target.model.startsWith('gpt-') || target.model.startsWith('claude-') ? 'Claude and GPT models' : null
-  return slot.samples.find(s => s.group === group)
+  return slot.samples.find(s => s.group === quotaGroup(slot.agent,target.model))
+}
+
+// One compact field can describe only one group. Prefer the actual run's
+// catalog binding. Without a run, all advertised models must agree. A
+// suggested replacement agent never supplies the current planet's quota.
+export function quotaSummary(slot: EnergySlot | undefined, run: NodeRun, now: number) {
+  if (!slot?.ready || !slot.runtimeId || (run.requestId && !run.execution)) return
+  let sample: Sample | undefined
+  if (run.execution) sample = matching(slot,run.execution)
+  else {
+    const groups = new Set(slot.models.map(model => quotaGroup(slot.agent,model)))
+    if (groups.size === 1) sample = slot.samples.find(s => groups.has(s.group))
+  }
+  if (!sample || slot.samples.filter(s => s.group === sample.group).length !== 1 ||
+      !Number.isSafeInteger(sample.sampledAt) || sample.sampledAt < 1 || !Number.isSafeInteger(sample.expires) ||
+      sample.windows.some(w => w.reset !== null && (!Number.isSafeInteger(w.reset) || w.reset <= now))) return
+  const state = status(sample,now)
+  if (state === 'stale') return
+  const reset = sample.windows[0]?.reset
+  return {label:sample.group,state:signal[state],observedAt:sample.sampledAt,
+    ...(sample.source && {source:sample.source}),
+    ...(reset != null && sample.windows.every(w => w.reset === reset) && {resetAt:reset})}
 }
 
 export function recommend(flow: Flow, node: NodeSpec, run: NodeRun, sessions: readonly SessionChoice[],

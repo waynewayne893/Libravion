@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { formatPercent } from '../agentAccountModel'
 import { conversationText } from '../conversationText'
 import type { Advice, Agent, Definition, Flow, NodeRun, NodeSpec, Requirement, SessionChoice } from './contract'
-import { currentSlot, recommend, status, suggestDraft, type EnergyFrame, type EnergySlot } from './energy'
+import { currentSlot, recommend, signal, status, suggestDraft, type EnergyFrame, type EnergySlot } from './energy'
 import { agentName } from './model'
 import { Stamp } from './Parts'
 import { advise, problem } from './host'
@@ -10,7 +10,6 @@ import { advise, problem } from './host'
 type Snapshot = { energy?: EnergyFrame | undefined }
 const complexity = { routine: '简单', standard: '常规', complex: '复杂' }
 const preference = { balanced: '不限', planning: '旗舰规划', economy: '低成本执行' }
-const signal = { unknown: '额度未知', stale: '读数过期或时钟异常', restricted: '受限或已用尽', available: '有可用额度证据' }
 
 export function RequirementLine({ value }: { value: Requirement }) {
   return <small>任务复杂度 · {complexity[value.complexity]} · 模型偏好 · {preference[value.preference]}
