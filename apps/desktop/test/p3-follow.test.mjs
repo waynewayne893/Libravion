@@ -36,17 +36,31 @@ async function lane(t, id, height, extra = {}) {
     get scrollTop() { return top },
     set scrollTop(x) { top = Math.max(0, Math.min(x, this.scrollHeight - this.clientHeight)) },
   }
-  const element = text => React.createElement(UnifiedSessionView, {
-    ...base, ...extra, sessionKey: id, streamingText: text,
+  const element = (text, live = true) => React.createElement(UnifiedSessionView, {
+    ...base, ...extra, sessionKey: id, streamingText: text, streaming: live,
   })
   await act(async () => {
     root = TestRenderer.create(element('first'), {
-      createNodeMock: e => e.props['aria-label'] === '会话记录' ? pane : null,
+      createNodeMock: e => {
+        if (e.props['aria-label'] === '会话记录') return pane
+        if (e.type === 'div' && !e.props.className && !e.props.children) {
+          return { scrollIntoView() { pane.scrollTop = pane.scrollHeight } }
+        }
+        return null
+      },
     })
   })
   t.after(() => act(async () => root.unmount()))
   return {
     pane,
+    finish: () => act(async () => root.update(element('final answer', false))),
+    key: key => act(async () => {
+      let handled = false
+      root.root.findByProps({ 'aria-label': '会话记录' }).props.onKeyDown({
+        target: pane, currentTarget: pane, key, preventDefault: () => { handled = true },
+      })
+      assert.ok(handled)
+    }),
     grow: async amount => {
       pane.scrollHeight += amount
       await act(async () => root.update(element('first ' + pane.scrollHeight)))
@@ -96,4 +110,58 @@ test('each root owns its scroll target and an intervening manual scroll wins', a
   await a.grow(180)
   next()
   assert.equal(a.pane.scrollTop, a.pane.scrollHeight - a.pane.clientHeight)
+})
+
+test('a manual offset change before the next scroll event cancels only its pending frame', async t => {
+  const next = clock(t)
+  const a = await lane(t, 'read-during-frame', 984)
+  const b = await lane(t, 'follow-during-frame', 984)
+  next()
+  await a.scroll()
+  await b.scroll()
+  await a.grow(180)
+  await b.grow(180)
+  a.pane.scrollTop = 300
+  // The DOM has moved but WebKit has not dispatched scroll yet.
+  next()
+  assert.equal(a.pane.scrollTop, 300)
+  assert.equal(b.pane.scrollTop, 980)
+  await a.scroll()
+  await a.grow(180)
+  next()
+  assert.equal(a.pane.scrollTop, 300)
+  await a.key('End')
+  await a.scroll()
+  await a.grow(90)
+  next()
+  assert.equal(a.pane.scrollTop, 1250)
+})
+
+test('PageUp in the same frame as the final commit preserves the reading position', async t => {
+  const next = clock(t)
+  const a = await lane(t, 'read-before-terminal', 984)
+  const b = await lane(t, 'follow-through-terminal', 984)
+  next()
+  await a.grow(100)
+  await b.grow(100)
+  await a.key('PageUp')
+  assert.equal(a.pane.scrollTop, 616)
+  await a.finish()
+  await b.finish()
+  next()
+  assert.equal(a.pane.scrollTop, 616)
+  assert.equal(b.pane.scrollTop, 900)
+})
+
+test('a shorter correction clamps to its real bottom without disabling later following', async t => {
+  const next = clock(t)
+  const a = await lane(t, 'clamp-and-resume', 984)
+  next()
+  await a.grow(-500)
+  a.pane.scrollTop = a.pane.scrollHeight
+  next()
+  assert.equal(a.pane.scrollTop, 300)
+  await a.grow(1200)
+  next()
+  assert.equal(a.pane.scrollTop, 1500)
 })

@@ -8,33 +8,48 @@ const step = size / 2
 type Tail = {
   pane: RefObject<HTMLDivElement | null>
   follow: RefObject<boolean>
-  written: RefObject<number | null>
+  followed: RefObject<number | null>
 }
 const tails = new Set<Tail>()
 let nextFrame: number | undefined
 
+// Scroll events can arrive after both an input and our queued frame. A
+// smaller offset away from the bottom is already a user move. Growth
+// alone leaves scrollTop unchanged, and a shrink can clamp it to limit.
+export function tailMovedUp(top: number, limit: number, previous: number | null) {
+  return previous !== null && top < previous - 1 && limit - top >= 64
+}
+
 // Separate layout reads from scroll writes even when several roots commit
 // independently. Never take the reader back to a tail they have left.
-export function followOnFrame(pane: Tail['pane'], follow: Tail['follow'], written: Tail['written']) {
-  const task = { pane, follow, written }
+export function followOnFrame(pane: Tail['pane'], follow: Tail['follow'], followed: Tail['followed']) {
+  const task = { pane, follow, followed }
   tails.add(task)
   nextFrame ??= requestAnimationFrame(() => {
     nextFrame = undefined
     const pending = Array.from(tails)
     tails.clear()
-    const positions = pending.map(({ pane, follow }) => {
+    const positions = pending.map(({ pane, follow, followed }) => {
       const node = pane.current
       if (!node || !follow.current) return null
       const top = node.scrollHeight
       const limit = Math.max(0, top - node.clientHeight)
-      return limit === node.scrollTop ? null : { node, top, limit }
+      const current = node.scrollTop
+      if (tailMovedUp(current, limit, followed.current)) {
+        follow.current = false
+        followed.current = null
+        return null
+      }
+      if (current !== limit) return { node, top, limit }
+      followed.current = current
+      return null
     })
     positions.forEach((target, index) => {
       const view = pending[index]!
       if (target && view.pane.current === target.node && view.follow.current) {
         // WebKit reports the clamped offset asynchronously. Another batch
         // may have enlarged the scroll range by the time the event arrives.
-        view.written.current = target.limit
+        view.followed.current = target.limit
         target.node.scrollTop = target.top
       }
     })

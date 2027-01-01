@@ -14,7 +14,7 @@ import { ComposerShortcutHint } from './ComposerShortcutHint'
 import { ExecutionVisibilityPanel } from './ExecutionVisibilityPanel'
 import { conversationText } from './conversationText'
 import { useStreamDisplay } from './useStreamDisplay'
-import { followOnFrame, useTranscriptWindow } from './useTranscriptWindow'
+import { followOnFrame, tailMovedUp, useTranscriptWindow } from './useTranscriptWindow'
 import { useHistoryPages, type HistoryPages } from './useHistoryPages'
 import { measureLocal, sessionMounted, watchFrames } from './performanceMetrics'
 import type { ConversationExecution } from './workbenchActivity'
@@ -350,7 +350,7 @@ const SessionSurface = memo(function SessionSurface({
   }, [streaming, lastMessage, stage, unknownOutcome, processExit, cancelPending])
 
   const follow = useRef(true)
-  const writtenTop = useRef<number | null>(null)
+  const followedTop = useRef<number | null>(null)
   const find = useConversationFind(messages, () => history.edge(true))
   const view = useTranscriptWindow(messages, sessionKey, find.selected, stream, follow)
   const history = useHistoryPages(sessionKey, messages, find.open, controls, view)
@@ -428,7 +428,10 @@ const SessionSurface = memo(function SessionSurface({
     match.current?.scrollIntoView?.({ block: 'start' })
   }, [find.selected, matchId])
   const request = execution?.request ?? null
-  useLayoutEffect(() => { sessionMounted(sessionKey) }, [sessionKey])
+  useLayoutEffect(() => {
+    followedTop.current = null
+    sessionMounted(sessionKey)
+  }, [sessionKey])
   const observed = useRef<{ sessionKey: string; request: string | null; start: number | null } | null>(null)
   const hasText = !!answer.trim()
   useLayoutEffect(() => {
@@ -445,12 +448,23 @@ const SessionSurface = memo(function SessionSurface({
     }
   }, [streaming, hasText, request, sessionKey])
   useLayoutEffect(() => {
-    if (find.open || history.restoring || !follow.current) return
+    if (find.open || history.restoring || !follow.current) {
+      followedTop.current = null
+      return
+    }
     // Multiple streams can commit in one frame. Read layout once the frame
     // is ready, and scroll only this pane. Keep entry/terminal positioning
     // synchronous, and don't override an intervening manual scroll.
     if (streaming && answer && stream.current && typeof requestAnimationFrame === 'function') {
-      return followOnFrame(stream, follow, writtenTop)
+      return followOnFrame(stream, follow, followedTop)
+    }
+    // A terminal commit may also precede the reader's scroll event.
+    const pane = stream.current
+    const previous = followedTop.current
+    followedTop.current = null
+    if (previous !== null && pane && tailMovedUp(pane.scrollTop, pane.scrollHeight - pane.clientHeight, previous)) {
+      follow.current = false
+      return
     }
     const anchor = end.current as { scrollIntoView?: (arg: unknown) => void } | null
     if (anchor && typeof anchor.scrollIntoView === 'function') {
@@ -477,15 +491,15 @@ const SessionSurface = memo(function SessionSurface({
         role="region"
         aria-label="会话记录"
         onScroll={({ currentTarget }) => {
-          const expected = writtenTop.current
-          writtenTop.current = null
           if (history.restoring) return
+          const expected = followedTop.current
           const remaining = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight
           // A delayed acknowledgement of this pane's previous bottom is
           // not a scroll back. A different position always takes precedence.
           if (streaming && follow.current && !find.open && !view.later && remaining >= 64 &&
               expected !== null && Math.abs(expected - currentTarget.scrollTop) <= 1) return
           const atBottom = !view.later && remaining < 64
+          followedTop.current = streaming && atBottom && !find.open ? currentTarget.scrollTop : null
           follow.current = atBottom
           view.track(atBottom)
           if (currentTarget.scrollTop < 96 && remaining > 96) history.previous(true)
