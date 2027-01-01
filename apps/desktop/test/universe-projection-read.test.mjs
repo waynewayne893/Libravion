@@ -188,6 +188,52 @@ test('a budget in the core s own shape still shows only what the view reads', as
   assert.doesNotMatch(text, /stamp-1/, 'the capsule does not show the bookkeeping the view does not read')
 })
 
+test('a node that says it has no energy is not overruled by the details', async () => {
+  // The host said the node carries no evidence. The details may still hold
+  // some, but the view must not show it: the host was explicit.
+  const { Inspector } = await loadDesktopModule('/src/universe/Inspector.tsx')
+  const root = await render(Inspector, {
+    runtime: runtime(),
+    space: space(),
+    projectId: 1,
+    statuses: { 'planet-1': 'running' },
+    routeStatuses: {},
+    nodes: {
+      'planet-1': {
+        agent: 'codex',
+        id: 'node-1',
+        title: '资料取证',
+        kind: 'agent',
+        state: 'running',
+        detail: '',
+        sessionId: null,
+        energy: null,
+      },
+    },
+    flows: [],
+    choices: [],
+    onBindNode: () => {},
+    details: {
+      'planet-1': {
+        inputs: [],
+        outputs: [],
+        events: [],
+        allowed: [],
+        energy: { budget: BUDGET },
+      },
+    },
+    controls: [],
+    onBindWorkflow: () => {},
+    onRenamePlanet: () => {},
+    onSetRole: () => {},
+    onSetGoal: () => {},
+    onSetWorkingDirectory: () => {},
+    onRemovePlanet: () => {},
+    onRemoveRoute: () => {},
+  })
+  assert.doesNotMatch(textOf(root), /轮次预算/, 'the details do not overrule the node')
+})
+
 test('the energy frame the core sends shows the slots and says the rest is unreported', async () => {
   // The core s EnergyFrame is project scoped: projectId and slots. The
   // card shows the five products; the rows the frame does not carry have
