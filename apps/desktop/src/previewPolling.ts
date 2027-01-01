@@ -28,7 +28,9 @@ function sameReferencedRow(previous: PreviewSession, row: Row): boolean {
   if (keys.length + Number(!!previous.historyOffset) !== Object.keys(previous).length) return false
   for (const key of keys) {
     if (key === 'historyUnchanged') continue
-    if (!Object.hasOwn(previous, key) || !sameProjection(previous[key], row[key])) return false
+    if (!Object.hasOwn(previous, key)) return false
+    const value = previous[key]
+    if (!Object.is(value, row[key]) && !sameProjection(value, row[key])) return false
   }
   return true
 }
@@ -37,28 +39,39 @@ function sameReferencedRow(previous: PreviewSession, row: Row): boolean {
 // or confuse omitted history with a newly empty transcript.
 export function resolvePoll(base: PreviewSnapshot, input: unknown): PreviewSnapshot | null {
   if (!input || typeof input !== 'object' || !('sessions' in input) || !Array.isArray(input.sessions)) return null
-  const old = new Map<string, PreviewSession>()
+  // A null entry is an already consumed ID, including one new to this poll.
+  const old = new Map<string, PreviewSession | null>()
   for (const previous of base.sessions) {
     if (old.has(previous.id)) return null
     old.set(previous.id, previous)
   }
-  const seen = new Set<string>()
-  const sessions: Row[] = []
-  for (const row of input.sessions as Row[]) {
-    if (!row || typeof row.id !== 'string' || seen.has(row.id)) return null
-    seen.add(row.id)
+  const incoming = input.sessions as Row[]
+  // Only allocate a replacement list on the first different row. Agent
+  // changes still produce a fresh snapshot and all tails are revalidated.
+  let sessions: Row[] = incoming.length === base.sessions.length ? base.sessions : []
+  for (let i = 0; i < incoming.length; i++) {
+    const row = incoming[i]
+    if (!row || typeof row.id !== 'string') return null
+    const previous = old.get(row.id)
+    if (previous === null) return null
+    old.set(row.id, null)
     if (!('historyUnchanged' in row)) {
       if (!Array.isArray(row.history)) return null
+      if (sessions === base.sessions) sessions = sessions.slice(0, i)
       sessions.push(row)
       continue
     }
-    const previous = old.get(row.id)
     if (row.historyUnchanged !== true || 'history' in row || 'historyOffset' in row || !previous || base.storeError ||
         ('storeError' in input && input.storeError) || row.locked !== false || previous.locked !== false ||
         !previous.historyTag || row.historyTag !== previous.historyTag ||
         row.agent !== previous.agent || row.nativeSessionId !== previous.nativeSessionId ||
         row.projectId !== previous.projectId || row.lifecycleRevision !== previous.lifecycleRevision) return null
-    if (sameReferencedRow(previous, row)) {
+    const same = sameReferencedRow(previous, row)
+    if (sessions === base.sessions) {
+      if (same && previous === sessions[i]) continue
+      sessions = sessions.slice(0, i)
+    }
+    if (same) {
       sessions.push(previous)
       continue
     }
@@ -70,6 +83,7 @@ export function resolvePoll(base: PreviewSnapshot, input: unknown): PreviewSnaps
   if (!isPreviewSnapshot(result)) return null
   // Offset is appended locally, so its key order may differ from the first
   // snapshot. Only compare metadata after verifying shared or empty histories.
+  if (result.sessions === base.sessions) return sameProjection(base, result) ? base : result
   if (result.sessions.length === base.sessions.length &&
       result.sessions.every((s, i) => s.history === base.sessions[i]?.history ||
         (!s.history.length && base.sessions[i]?.history.length === 0)) &&

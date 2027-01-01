@@ -4,7 +4,6 @@
 use super::{SessionRecord, TurnRecord};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::fmt::Write;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
@@ -54,6 +53,16 @@ impl DerefMut for History {
     }
 }
 
+fn hex_tag(digest: [u8; 32]) -> String {
+    const HEX: &[u8] = b"0123456789abcdef";
+    let mut tag = String::with_capacity(64);
+    for byte in digest {
+        tag.push(HEX[(byte >> 4) as usize] as char);
+        tag.push(HEX[(byte & 15) as usize] as char);
+    }
+    tag
+}
+
 impl SessionRecord {
     /// No prompt, reply, on-disk stamp or hidden outcome enters the tag.
     /// Bind every input to visible_outcome, plus local identity and ownership.
@@ -75,17 +84,23 @@ impl SessionRecord {
             self.project_id,
             self.lifecycle().revision,
         );
-        let mut tag = String::with_capacity(64);
-        for byte in Sha256::digest(serde_json::to_vec(&binding).ok()?) {
-            write!(tag, "{byte:02x}").ok()?;
-        }
-        Some(tag)
+        let digest = Sha256::digest(serde_json::to_vec(&binding).ok()?);
+        Some(hex_tag(digest.into()))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tag_encoding_preserves_two_lowercase_digits_for_every_byte() {
+        for start in (0..=224).step_by(32) {
+            let digest = std::array::from_fn(|i| (start + i) as u8);
+            let expected: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+            assert_eq!(hex_tag(digest), expected);
+        }
+    }
 
     #[test]
     fn revision_is_transient_and_mutable_borrows_only_invalidate_their_own_clone() {
