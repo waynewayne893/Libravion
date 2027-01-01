@@ -6,7 +6,7 @@ import { conversationText } from '../conversationText.ts'
 import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodParameter, MethodOrigin, MethodPattern } from './contract.ts'
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
-  type Advice, type Domain, type Route, type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
+  type Advice, type Domain, type NodeSpec, type Route, type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { emptyDraft, isCollaboration, matchesShape, parameterPeer, parameterStep, type CollaborationTemplate } from './collaboration.ts'
 import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes, validOutputs } from './model.ts'
 
@@ -227,19 +227,53 @@ export async function propose(projectId: number, goal: string, review = false) {
       tasks.every((node, i) => node.id === items[i] && !node.blindPeer &&
         (i === 0 || node.dependsOn.includes(items[i - 1]!))))
   }
-  return proposal
+  const { definition, reasons, parallelItems } = proposal
+  return parallelItems ? { definition, reasons, parallelItems } : { definition, reasons }
 }
 
-export async function proposeProductivity(projectId: number, goal: string, domain: Domain | null): Promise<Proposal> {
-  const p = await ask<Proposal & { domain: Domain }>(projectId, { op: 'proposeProductivity', goal, domain })
+// Validate the exact handover edges before offering a one-click change
+// to dependency order. The default plan has one producer. Only the explicit
+// itemized request may add turns and one selection gate per extra item.
+export async function proposeProductivity(projectId: number, goal: string, domain: Domain | null, splitItems = false): Promise<Proposal> {
+  const p = await ask<Proposal & { domain: Domain }>(projectId, {
+    op: 'proposeProductivity', goal, domain, ...(splitItems ? { splitItems:true } : {}),
+  })
   check(p && texts(p.reasons) && ['software', 'empirical', 'research'].includes(p.domain) && (!domain || p.domain === domain))
   checkDefinition(p.definition)
   const { policy, nodes } = p.definition
-  check(p.definition.goal === goal && policy.maxAgentTurns === 4 && policy.parallel === 1 && !policy.delegation &&
-    nodes.every(n => !n.agent && !n.fallback && !n.context && !n.links.length && !n.projectNotes?.length && !n.energy) &&
-    nodes.filter(n => n.kind === 'agent').map(n => n.role).join() === 'planner,executor,auditor,coordinator' &&
-    nodes.at(-1)?.kind === 'approval')
-  return { definition: p.definition, reasons: p.reasons }
+  const count = nodes.filter(n => n.role === 'executor').length
+  check(p.definition.goal === goal && (splitItems ? count >= 2 && count <= 4 : count === 1) &&
+    policy.maxAgentTurns === count + 3 && policy.parallel === 1 && !policy.delegation &&
+    nodes.every(n => !n.agent && !n.fallback && !n.blindPeer && !n.context && !n.links.length && !n.projectNotes?.length && !n.energy))
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((v,i) => v === b[i])
+  let index = 0
+  function expect(id: string, kind: NodeSpec['kind'], inputs: string[], role?: NodeSpec['role']) {
+    const n = nodes[index++]
+    check(n && n.id === id && n.kind === kind && n.role === role && same(n.dependsOn, inputs))
+  }
+  const permission = nodes[1]?.id === 'permission'
+  expect('scope','human',[])
+  if (permission) expect('permission','approval',['scope'])
+  expect('plan','agent',permission ? ['scope','permission'] : ['scope'],'planner')
+  expect('brief','human',['plan'])
+  const producers: string[] = [], selections: string[] = []
+  for (let i = 0; i < count; i++) {
+    const suffix = splitItems ? '-' + (i + 1) : ''
+    const job = 'produce' + suffix, share = 'share' + suffix
+    expect(job,'agent',i ? ['brief',selections[i-1]!] : ['brief'],'executor')
+    expect(share,'human',[job])
+    producers.push(job)
+    selections.push(share)
+  }
+  expect('review','agent',selections,'auditor')
+  expect('verify','human',[...producers,'review'])
+  expect('deliver','agent',['verify'],'coordinator')
+  expect('accept','approval',[...producers,'review','verify','deliver'])
+  check(index === nodes.length)
+  const draft = { definition:p.definition, reasons:p.reasons }
+  if (p.parallelItems === undefined) return draft
+  check(splitItems && !permission && p.domain !== 'software' && texts(p.parallelItems) && same(p.parallelItems,producers))
+  return { ...draft, parallelItems:producers, parallelSources:selections }
 }
 
 function plainDefinition(definition: Definition) {

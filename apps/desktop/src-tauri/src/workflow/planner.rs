@@ -93,7 +93,7 @@ impl Domain {
 /// A local draft for an artifact-producing task. All provider-to-provider
 /// edges go through an explicit Human selection. The final gate can inspect
 /// all original work, while the coordinator sees only verified material.
-pub(super) fn productivity(goal: String, domain: Option<Domain>) -> Result<Value> {
+pub(super) fn productivity(goal: String, domain: Option<Domain>, split_items: bool) -> Result<Value> {
     use Output::*;
     text(&goal, 2000, false)?;
     let lower = goal.to_lowercase();
@@ -159,21 +159,92 @@ pub(super) fn productivity(goal: String, domain: Option<Domain>) -> Result<Value
         delivery, &["verify"]);
     summarize.role = Some(Role::Coordinator);
     summarize.outputs = vec![Report];
-    let gate = task("accept", "人工最终验收", Kind::Approval,
+    let mut gate = task("accept", "人工最终验收", Kind::Approval,
         "逐项对照原始成果、独立复核意见和可打开的交付物。证据不足时驳回并说明原因。",
         delivery, &["produce", "review", "verify", "deliver"]);
-    nodes.extend([plan, select, produce, share, audit, check, summarize, gate]);
+    nodes.extend([plan, select]);
+    let mut reasons = vec![
+        format!("本地规则识别或采用了「{name}」场景。请校订计划。未访问模型和文件。"),
+        "每个 Agent 都会收到总目标。其他成果先由你核对摘录。复核者须使用不同于上游的新会话与服务。"
+            .to_string(),
+    ];
+    let mut parallel_items = None;
+    let turns = if split_items {
+        let items = delivery_items(&goal)?;
+        let mut producers = Vec::new();
+        let mut shares: Vec<String> = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            let number = i + 1;
+            let mut worker = produce.clone();
+            worker.id = format!("produce-{number}");
+            worker.title = format!("{number} · {}", item.chars().take(50).collect::<String>());
+            worker.goal = format!("本项交付要求为「{item}」。\n{work}");
+            if let Some(previous) = shares.last() {
+                worker.depends_on.push(previous.clone());
+            }
+            let mut gate = share.clone();
+            gate.id = format!("share-{number}");
+            gate.title = format!("核对第 {number} 项的交接材料");
+            gate.depends_on = vec![worker.id.clone()];
+            gate.goal = "只选取可同时交给直接下游执行者和复核者的材料，核对接收范围。".into();
+            producers.push(worker.id.clone());
+            shares.push(gate.id.clone());
+            nodes.extend([worker, gate]);
+        }
+        audit.depends_on = shares;
+        check.depends_on = producers.clone();
+        check.depends_on.push(audit.id.clone());
+        gate.depends_on = check.depends_on.clone();
+        gate.depends_on
+            .extend([check.id.clone(), summarize.id.clone()]);
+        if !risky
+            && !matches!(domain, Domain::Software)
+            && !engineering_goal(&lower)
+            && parallel_intent(&lower)
+            && ![
+                "上一步",
+                "前一项",
+                "第一项",
+                "依赖",
+                "完成后",
+                "previous",
+                "depends on",
+                "step 1",
+            ]
+            .iter()
+            .any(|word| lower.contains(word))
+        {
+            parallel_items = Some(producers);
+        }
+        reasons.push(format!("逐项拆为 {} 项，默认按顺序执行。每项交接会发给独立复核者，串行时也发给下一项执行者。所有原件留待人工核对。", items.len()));
+        items.len() as u8 + 3
+    } else {
+        nodes.extend([produce, share]);
+        4
+    };
+    nodes.extend([audit, check, summarize, gate]);
     let definition = Definition {
-        name: format!("{name} · 独立复核与交付"), goal, nodes,
-        policy: Policy { parallel: 1, max_agent_turns: 4, max_retries: 1,
-            ttl_minutes: 240, max_depth: 14, delegation: false },
+        name: format!("{name} · 独立复核与交付"),
+        goal,
+        nodes,
+        policy: Policy {
+            parallel: 1,
+            max_agent_turns: turns,
+            max_retries: 1,
+            ttl_minutes: 240,
+            max_depth: if split_items { 16 } else { 14 },
+            delegation: false,
+        },
     };
     validate(&definition)?;
-    Ok(json!({"definition":definition, "domain":domain, "reasons":[
-        format!("本地规则识别或采用了「{name}」场景。请校订计划。未访问模型和文件。"),
-        "每个 Agent 都会收到总目标。其他成果先由你核对摘录。复核者须使用不同于上游的新会话与服务。",
-        "四个 Agent 节点逐轮确认。自动重发关闭，未额外预留轮次。重试会占用原总预算。"
-    ]}))
+    reasons.push(format!(
+        "共 {turns} 个 Agent 节点，逐轮确认。自动重发关闭，未额外预留轮次。重试会占用原总预算。"
+    ));
+    let mut proposal = json!({"definition":definition, "domain":domain, "reasons":reasons});
+    if let Some(ids) = parallel_items {
+        proposal["parallelItems"] = json!(ids);
+    }
+    Ok(proposal)
 }
 
 // Split only explicit, bounded lists. Normal punctuation in a single
@@ -200,11 +271,38 @@ fn steps(goal: &str) -> Vec<&str> {
     }
 }
 
-pub(super) fn propose(goal: String) -> Result<Value> {
-    text(&goal, 2000, false)?;
-    let lower = goal.to_lowercase();
-    let has = |items: &[&str]| items.iter().any(|s| lower.contains(s));
-    let engineering = has(&[
+// Only expand an explicitly requested, complete list. At four items the
+// longest chain (including a permission node) already uses all 16 layers.
+fn delivery_items(goal: &str) -> Result<Vec<&str>> {
+    const ERROR: &str = "请用连续编号或同一种项目符号逐行列出 2 至 4 项不同的交付任务。共同要求放在清单之前，也可取消逐项拆分。";
+    let mut items = Vec::new();
+    let mut style = None;
+    for line in goal.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+        let marker = line[digits..].starts_with(['.', ')', '、']) && digits > 0;
+        let bullet = line.starts_with(['-', '*']);
+        if !marker && !bullet && items.is_empty() {
+            continue;
+        }
+        let item = step(line).ok_or(ERROR)?;
+        let kind = if marker { b'1' } else { line.as_bytes()[0] };
+        if style.replace(kind).is_some_and(|previous| previous != kind)
+            || (marker && line[..digits] != (items.len() + 1).to_string())
+            || items.contains(&item)
+            || items.len() == 4
+        {
+            return Err(ERROR.into());
+        }
+        items.push(item);
+    }
+    if items.len() < 2 {
+        return Err(ERROR.into());
+    }
+    Ok(items)
+}
+
+fn engineering_goal(lower: &str) -> bool {
+    [
         "修复",
         "重构",
         "测试",
@@ -215,7 +313,43 @@ pub(super) fn propose(goal: String) -> Result<Value> {
         "refactor",
         "commit",
         "pull request",
-    ]);
+    ]
+    .iter()
+    .any(|key| lower.contains(key))
+}
+
+fn parallel_intent(lower: &str) -> bool {
+    // Free text (including quotes and constraints later in the goal) cannot
+    // grant independence. Offer an editable alternative, never remove an
+    // edge in the draft returned to old or new clients.
+    lower.lines().next().is_some_and(|line| {
+        line.split(['，', ',', '。', ':', '：']).any(|part| {
+            matches!(
+                part.trim(),
+                "分别并行" | "并行处理" | "并行完成" | "in parallel" | "run in parallel"
+            )
+        })
+    }) && ![
+        "不要并行",
+        "禁止并行",
+        "不并行",
+        "不得并行",
+        "不可并行",
+        "不要同时",
+        "顺序",
+        "依次",
+        "sequential",
+        "not in parallel",
+    ]
+    .iter()
+    .any(|term| lower.contains(term))
+}
+
+pub(super) fn propose(goal: String) -> Result<Value> {
+    text(&goal, 2000, false)?;
+    let lower = goal.to_lowercase();
+    let has = |items: &[&str]| items.iter().any(|s| lower.contains(s));
+    let engineering = engineering_goal(&lower);
     let research = has(&[
         "研究",
         "资料",
@@ -228,29 +362,7 @@ pub(super) fn propose(goal: String) -> Result<Value> {
     let content = has(&["撰写", "文章", "文案", "编辑", "写作", "publish", "article"]);
     let risky = external(&lower);
     let listed = steps(&goal);
-    // Free text (including quotes and constraints later in the goal) cannot
-    // grant independence. Offer an editable alternative, never remove an
-    // edge in the draft returned to old or new clients.
-    let offer_parallel = !listed.is_empty()
-        && lower.lines().next().is_some_and(|line| {
-            line.split(['，', ',', '。', ':', '：']).any(|part| matches!(
-                part.trim(), "分别并行" | "并行处理" | "并行完成" | "in parallel" | "run in parallel"
-            ))
-        })
-        && !has(&[
-            "不要并行",
-            "禁止并行",
-            "不并行",
-            "不得并行",
-            "不可并行",
-            "不要同时",
-            "顺序",
-            "依次",
-            "sequential",
-            "not in parallel",
-        ])
-        && !engineering
-        && !risky;
+    let offer_parallel = !listed.is_empty() && !engineering && !risky && parallel_intent(&lower);
     let complex = !listed.is_empty()
         || engineering
         || risky

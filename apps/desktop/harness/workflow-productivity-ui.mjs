@@ -35,8 +35,38 @@ export async function planJobs({click,fill,visibleText,until,capture,evidence,js
     await until(goal)
     plans.push({id,nodes:labels.length,reviewSeparate:true})
   }
+  const split = 'input[aria-label="按清单逐项交付"]'
+  const parallel = 'input[aria-label="确认清单各项互不依赖"]'
+  await fill(goal,'学术研究，分别并行\n1. 整理材料甲的前提\n2. 核对材料乙的假设')
+  await click('',split)
+  await click('生成分工与复核计划')
+  await visibleText('逐项拆为 2 项')
+  await visibleText('5 轮请求')
+  const layers = async count => assert.ok(await js('document.querySelector(\'section[aria-label="权限与预算"]\').textContent.includes("按依赖排列有 ' + count + ' 层")'))
+  await layers(11)
+  await click('',parallel)
+  await layers(9)
+  await capture('00-itemized-review')
+  await click('',parallel)
+  await layers(11)
+  await click('',parallel)
+  await click('按当前会话建议分工')
+  await click('填入 5 项建议')
+  // The picker groups nodes by depth. Its stable display numbers, not DOM
+  // order, identify the two authors, their human selections and the review.
+  const assigned = await js(`Object.fromEntries([...document.querySelectorAll('nav[aria-label="节点与依赖"] button')].map(b =>
+    [parseInt(b.querySelector('strong').innerText,10), b.querySelector('small').innerText.split(' · 依赖 ')]))`)
+  assert.equal(Object.keys(assigned).length,11)
+  for (const i of [2,4,6,8,10]) assert.ok(['Codex','Antigravity'].includes(assigned[i][0]))
+  for (const i of [2,4,6]) assert.notEqual(assigned[i][0],assigned[8][0])
+  assert.deepEqual([4,6,5,7,8,9,10,11].map(i => assigned[i][1]),['3','3','4','6','5、7','4、6、8','9','4、6、8、9、10'])
+  await click('取消编辑')
+  await click('放弃修改')
+  await until(goal)
+  await click('',split)
+  evidence.itemized = { nodes:11, turns:5, serialLayers:11, parallelLayers:9, reviewSeparate:true }
   const reads = evidence.requests.slice(start)
-  for (const op of ['proposeProductivity','advise']) assert.equal(reads.filter(r => r.op === op && !r.failed).length,3)
+  for (const op of ['proposeProductivity','advise']) assert.equal(reads.filter(r => r.op === op && !r.failed).length,4)
   assert.ok(reads.every(r => ['list','projectBudget','advise','proposeProductivity'].includes(r.op)))
   evidence.plans = plans
   await click('回到空间')

@@ -161,7 +161,7 @@ export type Advice = {
   projectId: number; projectBudget: ProjectBudget; suspended: boolean
   tasks: { nodeId: string; routes: Route[] }[]
 }
-export type Proposal = { origin?: MethodOrigin; definition: Definition; reasons: string[]; parallelItems?: string[] }
+export type Proposal = { origin?: MethodOrigin; definition: Definition; reasons: string[]; parallelItems?: string[]; parallelSources?: string[] }
 export type Destination = { runtimeId: string; model: string; effort: string | null; catalogEpoch: number | null }
 export type WorkflowBinding = { projectId: number; flow: Ref; nodeId: string; digest: string; reviewedInputs?: string }
 export type SessionChoice = { id: string; agent: Agent; title: string; available: boolean; empty?: boolean; reason: string; target?: Destination }
@@ -175,7 +175,7 @@ export type Command =
   | { op: 'projectNotes'; query: string; offset: number }
   | { op: 'read'; id: number }
   | { op: 'propose' | 'proposeReview'; goal: string }
-  | { op: 'proposeProductivity'; goal: string; domain: Domain | null }
+  | { op: 'proposeProductivity'; goal: string; domain: Domain | null; splitItems?: boolean }
   | { op: 'advise'; definition: Definition }
   | { op: 'captureTemplate'; flow: Ref }
   | { op: 'proposeTemplate'; template: import('./collaboration').CollaborationTemplate; goal: string }

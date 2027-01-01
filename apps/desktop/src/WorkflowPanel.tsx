@@ -29,6 +29,7 @@ function Library({ projectId, visible, navigate, energy }: Pick<WorkflowPanelPro
   const [loading, setLoading] = useState(false)
   const [goal, setGoal] = useState('')
   const [domain, setDomain] = useState<Domain | ''>('')
+  const [splitItems, setSplitItems] = useState(false)
   const [planning, setPlanning] = useState(false)
   const [queue, setQueue] = useState(false)
   const [error, setError] = useState('')
@@ -55,7 +56,7 @@ function Library({ projectId, visible, navigate, energy }: Pick<WorkflowPanelPro
     setPlanError('')
     try {
       const proposal = review === 'productivity'
-        ? await host.proposeProductivity(projectId, goal.trim(), domain || null)
+        ? await host.proposeProductivity(projectId, goal.trim(), domain || null, splitItems)
         : await host.propose(projectId, goal.trim(), review)
       navigate({ view: 'edit', draft: { ...proposal, prior: null } })
     } catch (e) {
@@ -97,9 +98,15 @@ function Library({ projectId, visible, navigate, energy }: Pick<WorkflowPanelPro
             <option value="research">学术研究</option>
           </select>
         </label>
+        <label className="wf-check">
+          <input type="checkbox" aria-label="按清单逐项交付" disabled={planning} checked={splitItems}
+            onChange={e => setSplitItems(e.target.checked)} />
+          按清单逐项交付
+        </label>
         <button tabIndex={0} type="button" disabled={planning || !goal.trim() || lengthOf(goal) > limits.goal}
           onClick={() => plan('productivity')}>生成分工与复核计划</button>
       </div>
+      {splitItems && <small>共同要求写在前面，再用连续编号或同一种项目符号逐行列出 2 至 4 项。每项单独执行和人工交接，计划共需 5 至 7 轮。所有 Agent 都会看到总目标。</small>}
       {planError && <p className="wf-error" role="alert">{planError}</p>}
     </div>
     <div className="wf-line">

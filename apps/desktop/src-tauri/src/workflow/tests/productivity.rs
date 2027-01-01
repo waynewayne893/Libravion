@@ -51,6 +51,109 @@ fn local_plans_have_selective_inputs_products_and_a_human_gate() -> Result<()> {
 }
 
 #[test]
+fn itemized_productivity_keeps_serial_selections_and_a_single_independent_review() -> Result<()> {
+    let st = fixture()?;
+    let split = |goal: &str| {
+        send(
+            &st,
+            json!({"op":"proposeProductivity","goal":goal,"splitItems":true}),
+            T,
+        )
+    };
+    let goal = "学术研究，分别并行\n1. 列出甲的前提\n2) 找出乙的反例\n3、分类丙的证据";
+    let original = propose(&st, goal)?;
+    assert_eq!(original["definition"]["policy"]["maxAgentTurns"], 4);
+    assert!(original.get("parallelItems").is_none());
+    let proposal = split(goal)?;
+    assert_eq!(
+        proposal["parallelItems"],
+        json!(["produce-1", "produce-2", "produce-3"])
+    );
+    let mut d: Definition = serde_json::from_value(proposal["definition"].clone())?;
+    assert_eq!(d.goal, goal);
+    assert_eq!(d.policy.parallel, 1);
+    assert_eq!(d.policy.max_agent_turns, 6);
+    assert!(!d.policy.delegation);
+    assert_eq!(d.nodes.len(), 13);
+    let node = |id: &str| d.nodes.iter().find(|n| n.id == id).unwrap();
+    assert_eq!(node("produce-1").depends_on, ["brief"]);
+    assert_eq!(node("produce-2").depends_on, ["brief", "share-1"]);
+    assert_eq!(node("produce-3").depends_on, ["brief", "share-2"]);
+    assert!(node("produce-2").goal.contains("找出乙的反例"));
+    assert!(!node("produce-2").goal.contains("列出甲的前提"));
+    assert_eq!(node("share-3").depends_on, ["produce-3"]);
+    assert_eq!(node("review").depends_on, ["share-1", "share-2", "share-3"]);
+    assert_eq!(
+        node("verify").depends_on,
+        ["produce-1", "produce-2", "produce-3", "review"]
+    );
+    assert_eq!(node("deliver").depends_on, ["verify"]);
+    assert_eq!(
+        node("accept").depends_on,
+        [
+            "produce-1",
+            "produce-2",
+            "produce-3",
+            "review",
+            "verify",
+            "deliver"
+        ]
+    );
+    for n in &d.nodes {
+        assert!(n.agent.is_none() && n.fallback.is_none() && n.blind_peer.is_none());
+        if n.kind == model::Kind::Agent {
+            assert!(n
+                .depends_on
+                .iter()
+                .all(|id| node(id).kind == model::Kind::Human));
+        }
+    }
+    validation::validate(&d)?;
+    for n in d
+        .nodes
+        .iter_mut()
+        .filter(|n| n.role == Some(model::Role::Executor))
+    {
+        n.depends_on.retain(|id| id == "brief");
+    }
+    d.policy.parallel = 2;
+    validation::validate(&d)?;
+    let mut parallel = serde_json::to_value(&d)?;
+    parallel["nodes"][5]["agent"] = json!("codex");
+    parallel["nodes"][9]["agent"] = json!("codex");
+    assert!(send(&st, json!({"op":"advise","definition":parallel}), T).is_err());
+
+    for (title, expect_parallel) in [
+        ("金融实证，分别并行", true),
+        ("并行处理，修复代码", false),
+        ("学术研究，分别并行，必须按顺序", false),
+        ("金融实证，分别并行，之后发布", false),
+        ("学术论文", false),
+    ] {
+        let p = split(&format!("{title}\n- 输入甲\n- 输入乙\n- 输入丙\n- 输入丁"))?;
+        assert_eq!(p.get("parallelItems").is_some(), expect_parallel);
+        assert_eq!(p["definition"]["policy"]["maxAgentTurns"], 7);
+        assert_eq!(p["definition"]["policy"]["parallel"], 1);
+        if title.contains("发布") {
+            assert_eq!(p["definition"]["nodes"][1]["kind"], "approval");
+        }
+    }
+    for bad in [
+        "代码",
+        "代码\n- 只有一条",
+        "软件\n1. 任务甲\n3. 任务乙",
+        "软件\n- 甲\n- 乙\n- 丙\n- 丁\n- 戊",
+        "软件\n- 甲\n- 甲",
+        "学术\n1. 甲\n2. 乙\n3. ",
+        "论文\n- 甲\n2. 乙",
+    ] {
+        assert!(split(bad).is_err(), "{bad}");
+    }
+    assert_eq!(send(&st, json!({"op":"list"}), T)?, json!([]));
+    Ok(())
+}
+
+#[test]
 fn advice_uses_real_budget_and_existing_independence_without_creating_a_flow() -> Result<()> {
     let st = fixture()?;
     let b = send(&st, json!({"op":"projectBudget"}), T)?;

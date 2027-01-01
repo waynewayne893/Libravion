@@ -264,7 +264,7 @@ test('material selection forwards only approved lines and clears the additions o
 })
 
 test('workflow planning accepts only scoped advice and allows human edits before saving', async t => {
-  const roles = ['planner','executor','auditor','coordinator']
+  const jobs = ['plan','produce','review','deliver']
   const make = (id, kind, dependsOn) => ({
     id, title: id, kind, goal: '核对工作', acceptance: '复核证据', agent: null,
     priority: 5, links: [], context: '', dependsOn,
@@ -272,10 +272,17 @@ test('workflow planning accepts only scoped advice and allows human edits before
   const def = {
     name: '分工交付', goal: '软件研发',
     policy: { parallel:1, maxAgentTurns:4, maxRetries:1, ttlMinutes:240, maxDepth:14, delegation:false },
-    nodes: roles.flatMap((role, i) => [
-      make('input' + i, 'human', i ? [roles[i-1]] : []),
-      { ...make(role, 'agent', ['input'+i]), role, outputs: ['report'] },
-    ]).concat(make('confirm', 'approval', ['coordinator'])),
+    nodes: [
+      make('scope','human',[]),
+      { ...make('plan','agent',['scope']), role:'planner', outputs:['plan'] },
+      make('brief','human',['plan']),
+      { ...make('produce','agent',['brief']), role:'executor', outputs:['diff'] },
+      make('share','human',['produce']),
+      { ...make('review','agent',['share']), role:'auditor', outputs:['verification'] },
+      { ...make('verify','human',['produce','review']), outputs:['verification'] },
+      { ...make('deliver','agent',['verify']), role:'coordinator', outputs:['report'] },
+      make('accept','approval',['produce','review','verify','deliver']),
+    ],
   }
   const routes = ['codex', 'antigravity'].map(agent => ({ agent, blocked:null, active:0, replies:0,
     failures:0, unknown:0, meanMs:null, preferred:false, protocol:agent === 'codex' ? 'app-server' : 'acp' }))
@@ -294,7 +301,7 @@ test('workflow planning accepts only scoped advice and allows human edits before
     }
     if (req.op === 'advise') {
       assert.equal(req.definition.goal, '软件研发')
-      return { projectId:wrong ? 8 : 7, projectBudget:budget, suspended:false, tasks:roles.map(nodeId => ({nodeId, routes})) }
+      return { projectId:wrong ? 8 : 7, projectBudget:budget, suspended:false, tasks:jobs.map(nodeId => ({nodeId, routes})) }
     }
     if (req.op === 'save') return (saved = fixture(req.definition))
     if (req.op === 'read') return saved
@@ -322,6 +329,72 @@ test('workflow planning accepts only scoped advice and allows human edits before
   assert.equal(saved.state, 'draft')
   assert.equal(saved.usedAgentTurns, 0)
 })
+
+for (const choice of ['serial','parallel','undo','bypass','misdirect','missing','excess','edited']) {
+  test('itemized drafts preserve human selection edges and reviewer coverage · ' + choice, async t => {
+    const goal = '学术研究，分别并行\n1. 整理样本\n2. 比较假设'
+    const make = (id,kind,dependsOn,role) => ({id,title:id,kind,goal:id,acceptance:'确认原件',
+      priority:5,links:[],agent:null,context:'',dependsOn,...(role ? {role} : {})})
+    const nodes = [
+      make('scope','human',[]), make('plan','agent',['scope'],'planner'), make('brief','human',['plan']),
+      make('produce-1','agent',['brief'],'executor'), make('share-1','human',['produce-1']),
+      make('produce-2','agent',['brief','share-1'],'executor'), make('share-2','human',['produce-2']),
+      make('review','agent',['share-1','share-2'],'auditor'), make('verify','human',['produce-1','produce-2','review']),
+      make('deliver','agent',['verify'],'coordinator'), make('accept','approval',['produce-1','produce-2','review','verify','deliver']),
+    ]
+    Object.assign(nodes[3],{goal:'整理样本',outputs:['references','argument']})
+    Object.assign(nodes[5],{goal:'比较假设',outputs:['references','argument']})
+    const policy = { parallel:1, maxAgentTurns:5, maxRetries:1, ttlMinutes:240, maxDepth:16, delegation:false }
+    const definition = {name:'逐项复核', goal, nodes, policy}
+    if (choice === 'bypass') nodes[5].dependsOn = ['brief','produce-1']
+    if (choice === 'misdirect') nodes[4].dependsOn = ['plan']
+    if (choice === 'missing') nodes[7].dependsOn = ['share-2']
+    if (choice === 'excess') policy.maxAgentTurns = 6
+    const original = structuredClone(definition)
+    let saved
+    const ui = await mount(t, req => {
+      if (req.op === 'list') return []
+      if (req.op === 'proposeProductivity') return { definition, domain:'research',
+        parallelItems:['produce-1','produce-2'], reasons:['逐项复核'] }
+      if (req.op === 'save') return (saved = fixture(req.definition))
+      if (req.op === 'read') return saved
+      assert.fail(req.op)
+    })
+    await ui.click(/^工作流/)
+    await ui.input('想完成什么？',goal)
+    await ui.input('按清单逐项交付',true)
+    await ui.click('生成分工与复核计划')
+    assert.deepEqual(ui.calls.at(-1).request,{op:'proposeProductivity',goal,domain:null,splitItems:true})
+    const label = '确认清单各项互不依赖'
+    const control = () => ui.all('input').find(n => n.props['aria-label'] === label)
+    if (['bypass','misdirect','missing','excess'].includes(choice)) {
+      assert.equal(control(),undefined)
+      assert.match(ui.text(),/暂时无法生成建议/)
+      assert.equal(ui.calls.length,2)
+      return
+    }
+    assert.equal(control().props.checked,false)
+    assert.match(ui.text(),/整理样本/)
+    if (choice === 'edited') {
+      await ui.input('工作流目标','要求按顺序研究')
+      assert.equal(control(),undefined)
+    } else if (choice !== 'serial') {
+      await ui.input(label,true)
+      if (choice === 'undo') await ui.input(label,false)
+    }
+    assert.equal(ui.calls.length,2)
+    await ui.click('保存草稿')
+    assert.equal(saved.state,'draft')
+    assert.equal(saved.usedAgentTurns,0)
+    const expected = structuredClone(original)
+    if (choice === 'parallel') {
+      expected.policy.parallel = 2
+      expected.nodes[5].dependsOn = ['brief']
+    } else if (choice === 'edited') expected.goal = '要求按顺序研究'
+    assert.deepEqual(saved.definition,expected)
+    assert.deepEqual(definition,original)
+  })
+}
 
 test('goal planning comes from the host and starting an underfunded graph remains disabled', async t => {
   let stored

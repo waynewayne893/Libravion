@@ -126,12 +126,13 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair, energy }: {
 
 // Only the original generated list can opt in. Preserve all scope,
 // approval and review edges. Edits make the one-click shortcut expire.
-function independentList({ prior, definition, parallelItems }: Draft): Definition | null {
+function independentList({ prior, definition, parallelItems, parallelSources }: Draft): Definition | null {
   if (prior || !parallelItems) return null
   const nodes = definition.nodes.map(node => {
     const index = parallelItems.indexOf(node.id)
     if (index <= 0 || node.kind !== 'agent') return node
-    return { ...node, dependsOn: node.dependsOn.filter(id => id !== parallelItems[index - 1]) }
+    const preceding = (parallelSources ?? parallelItems)[index - 1]
+    return { ...node, dependsOn: node.dependsOn.filter(id => id !== preceding) }
   })
   return { ...definition, nodes, policy: { ...definition.policy, parallel: 2 } }
 }
@@ -236,7 +237,7 @@ export function Editor({ projectId, sessions = [], energy, draft, onSaved, onCan
           我已核对清单，各项互不依赖，也不会争用同一资源
         </label>
         <small>勾选后最多并行两项，清单各项不再接收上一项成果。修改草稿后可在节点中逐项调整依赖。</small>
-        <ol>{nodes.filter(node => node.kind === 'agent').map(node => <li key={node.id}>{node.goal}</li>)}</ol>
+        <ol>{nodes.filter(node => draft.parallelItems?.includes(node.id)).map(node => <li key={node.id}>{node.goal}</li>)}</ol>
       </div>}
       <TextField label="工作流名称" value={def.name} limit={limits.name} onChange={name => patch({ name })} />
       <TextField label="工作流目标" rows={2} value={def.goal} limit={limits.goal} onChange={goal => patch({ goal })} />

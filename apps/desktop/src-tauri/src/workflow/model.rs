@@ -280,6 +280,8 @@ pub(crate) enum Command {
     ProposeProductivity {
         goal: String,
         domain: Option<super::planner::Domain>,
+        #[serde(default)]
+        split_items: bool,
     },
     Advise {
         definition: Definition,
