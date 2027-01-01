@@ -910,3 +910,54 @@ test('a current idle quota warning invalidates a pending read without reconnecti
   assert.equal(store.accountGeneration(), before + 1)
   assert.deepEqual([connectCalls, disconnectCalls, sendCalls], [old[0] + 1, old[1], old[2]])
 })
+
+// The Windows choice is made by the native owner. The renderer can request
+// a manual connection, never approve a program or retry a cancelled request.
+test('first Windows Codex confirmation stays manual, including after decline', async () => {
+  const bridge = globalThis.__TAURI_INTERNALS__
+  const invoke = bridge.invoke
+  const old = { connectCalls, sendCalls, adapterCalls, capabilityCalls, previews: previewCalls.length }
+  let attempts = 0
+  data = sessionSnapshot(1)
+  bridge.invoke = async (command, args) => {
+    const [op, payload] = transportFixture(command, args)
+    if (op === 'adapter') return { ...await invoke(command, args), requiresRuntimeConfirmation: true }
+    if (op === 'agent_auth_request') {
+      assert.equal(payload.request.op, 'status')
+      const names = ['codex', 'deepseek-harness', 'antigravity', 'minimax-code', 'cursor-agent']
+      return { schema: 1, noProviderMode: false, agents: Object.fromEntries(names.map(name => [name, {
+        auth: { status: 'unconfirmed', billingSource: 'unknown', accountLabel: null, emailMasked: null,
+          reason: 'notChecked', ideDetected: null, checkedAt: null },
+        flow: { state: 'idle', reason: null, startedAt: null, finishedAt: null },
+      }])) }
+    }
+    if (op === 'connect' && ++attempts === 1) throw '未确认运行此程序。你可以在核对安装后重新连接。'
+    return invoke(command, args)
+  }
+  try {
+    await act(async () => {
+      mounted = TestRenderer.create(React.createElement(Desktop), {
+        createNodeMock: () => ({ showModal() {}, close() {}, scrollIntoView() {} }),
+      })
+    })
+    await waitFor(() => previewCalls.slice(old.previews).includes('autoStart') &&
+      capabilityCalls > old.capabilityCalls && adapterCalls > old.adapterCalls, 'desktop startup')
+    await act(async () => { buttonByText(mounted.root, '连接 Agent').props.onClick() })
+    const target = () => mounted.root.findAll(n => n.type === 'button' && n.props.id === 'agent-account-reconnect-codex')[0]
+    await waitFor(() => target() && !target().props.disabled, 'account connect action')
+    assert.equal(textOf(target()), '重新连接运行时')
+    assert.equal(attempts, 0)
+    await act(async () => { target().props.onClick() })
+    await waitFor(() => attempts > 0 && target() && !target().props.disabled, 'retry after a declined prompt')
+    assert.equal(attempts, 1)
+    assert.equal(connectCalls, old.connectCalls)
+    assert.equal(sendCalls, old.sendCalls)
+    await act(async () => { target().props.onClick() })
+    await waitFor(() => connectCalls > old.connectCalls && textOf(mounted.root).includes('已连接'), 'confirmed retry')
+    assert.equal(attempts, 2)
+    assert.equal(connectCalls, old.connectCalls + 1)
+    assert.equal(sendCalls, old.sendCalls)
+  } finally {
+    bridge.invoke = invoke
+  }
+})

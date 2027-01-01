@@ -74,28 +74,23 @@
 
 　　只在应用数据目录写入 codex-windows-program-v1，保存配置目录、绝对路径和程序内容的 32 字节联合摘要。临时文件独占创建、同步、替换并读回。摘要仅用于本机选择匹配，不证明发布者、登录或计费资格。没有新增凭据、数据库迁移或依赖。Mac 的 4 项跨平台合成用例通过，含取消、重开、同路径替换、迁移、配置隔离、选择变更及异常文件。前端自动连接先复现失败，修复后 6 项通过。Windows 单独用未运行的测试程序副本检验文件占用和替换，弹窗及浏览器登录留给安装态验证。
 
-### 给 Track A 的最小共享接线请求
+### Windows 启动前核验
 
-　　静态核对发现 Windows 的手动连接、启动发现后的自动连接和断线恢复最终经过 native_preview/mod.rs 的 Host::open_connection。这里在 build_command 得到最终程序后可直接创建进程。仅在手动连接入口确认，不能防止自动路径启动更换过的程序。Windows Antigravity 的既有握手版本判据发生在启动后，不能代替启动前核验。
+　　Human 只授权 D 在 native_preview/mod.rs 的 Host::open_connection 内，build_command 之后、增加 start_attempts 之前加入一次 Windows 核对。相对 #97 的 1eae8b2，整文件只增加 6 行。其余共享宿主接线由 Track A 负责。沿用原有测试对端分支，生产路径没有跳过开关。
 
-　　建议在该函数内 build_command 之后、增加 start_attempts 之前增加下列局部。D 在 windows_runtime 下复用程序选择核对，返回只读文件句柄，未确认时返回错误。自动路径不得弹窗或写入选择。仅用户手动连接和已有官方登录入口可以申请确认。保留原合成对端、厂商权限、工作流、计费和真实握手判据。无需更改执行或共享数据库契约。
+　　provider_driver/windows_acp.rs 复用实际安装发现及 windows_image 的程序确认。手动连接及已有的 Antigravity、MiniMax 登录入口才可请求确认。自动启动、断线恢复和登录状态探测只读核对。程序或入口变化时不启动，账户卡提示从「重新连接运行时」进入原生确认。不在前端展示底层错误、程序路径或账号信息。
 
-```rust
-#[cfg(windows)]
-let _program = if is_test_peer {
-    None
-} else {
-    Some(crate::windows_runtime::pin_acp_launch(agent, &command)?)
-};
-```
+　　分别绑定产品、应用数据目录、启动程序、实际入口及对应文件摘要。MiniMax 核对 Node 和 cli.js，DeepSeek 也区分同一 app.asar 内的不同入口，展示完整归档摘要。启动时核对最终命令中的路径并持有只读文件句柄。每项本机选择单独保存 32 字节摘要，保留原 Codex 记录格式。核对范围不涵盖全部动态依赖，也不证明发布者、认证或订阅。Windows Antigravity 仍要求既有隔离证明，Mac 1.6.6 的证据不能通用。Grok Build 继续保留一个入口。Google 主账户由 Track E 负责，本线无控件或授权复用。
 
-　　Human 已将上面一处 Windows 核对接线授权给 D，最终仍由 A 集成。其余共享代码维持原样。
+　　Mac ARM64 在隔离数据目录用原生测试对端跑过 Rust 定向 48 项，另 2 项显式忽略。包括针对同一归档入口变化、安装位置、原生确认撤回的合成用例。Windows 目标 x86_64-pc-windows-gnu 的 cargo check --offline --locked --bin Libravion --tests 交叉检查通过。npm run typecheck、npm run build、npm test（1,172 项）及桌面命令测试（3 项）通过。真实 Desktop 组件和合成 IPC 覆盖 Codex 首次不自动连接、拒绝后手动重试、零发送。账户提示先复现误指向登录，再验证三家 ACP 的手动引导和阻断优先级。Windows 原生运行及安装态另验。
+
+### 联合回归补充
 
 　　[Windows 作业 164401248258](https://github.com/waynewayne893/Libravion/actions/runs/53090675950/job/164401248258) 的版本资源、文件句柄和程序确认测试均通过。共 690 项通过、5 项忽略、2 项失败，失败点为 D 的 session_checks.rs 第 136、363 行，都读到 jobActive 为 2，原断言为 1。process_host.rs 的 active 读取整个 Windows Job Object 的 ActiveProcesses，不能据此推断另一个进程的身份或多启动了一个 Agent。改为仍严格检查每家只启动一次、握手有效、运行时与通道不变、进程树非空且不增长、断开后不再持有活动作业。Mac 仍要求单个合成对端进程。
 
 　　[Mac 作业 164401248510](https://github.com/waynewayne893/Libravion/actions/runs/53090675950/job/164401248510) 1,119 项通过、17 项忽略、1 项失败。用同一个测试二进制和同一目录复现 session_lifecycle_tests.rs 第 279 行失败。经 /tmp 别名写入被 O_NOFOLLOW_ANY 拒绝，经 /private/tmp 路径写入通过。复用 mac_personal_lifecycle.rs 中的做法，仅让合成测试在创建临时目录前解析真实路径，保留全部生产检查和断言。
 
-　　修复后在 Mac ARM64 重新通过 /tmp 别名运行归档与并发回归。四路取消、同库三类连接检查和重启时归档保护均通过。Windows 的同一组测试仍以原生作业结果为准。
+　　修复后在 Mac ARM64 重新通过 /tmp 别名运行归档与并发回归。四路取消、同库多产品连接检查和重启时归档保护均通过。Windows 的同一组测试仍以原生作业结果为准。
 
 ## Codex 断线恢复
 
@@ -115,7 +110,7 @@ let _program = if is_test_peer {
 
 　　合成测试先复现两个漏洞。进程仍由宿主持有但握手失败时，以及重启后只剩退出记录时，旧版都允许归档。现在会话状态识别内存中的未确认退出，写入前在原有会话锁内再次检查宿主和磁盘标记。原文件保持不变，其他厂商的同名原生会话不受影响。两条用例均已通过。更新器、工作流与数据库结构不变。
 
-　　给 Track A 的可选接线建议：在 native_preview/mod.rs 的 session_status 将 lifecycleBlocked 投影与已有 self.exit_unconfirmed 对应厂商的结果合并，按厂商复用同一批观察。这样冷启动只剩磁盘记录时也可提前禁用按钮。D 先在提交动作时拒绝修改，未改共享文件。
+　　给 Track A 的可选接线建议：在 native_preview/mod.rs 的 session_status 将 lifecycleBlocked 投影与已有 self.exit_unconfirmed 对应厂商的结果合并，按厂商复用同一批观察。这样冷启动只剩磁盘记录时也可提前禁用按钮。D 已在提交动作时拒绝修改，未改 session_status。
 
 ## 四路原生合成对端与实测边界
 
@@ -151,7 +146,7 @@ let _program = if is_test_peer {
 
 ## 实施范围与检查点
 
-- [√] 继承原生驱动、账户界面、运行时发现与 P1/P2 采样器。只在本线模块、测试和脚本中做增量。
+- [√] 继承原生驱动、账户界面、运行时发现与 P1/P2 采样器。共享改动仅含获准的工作流分支配对和 Windows 启动前核对。
 - [ ] 核验接入状态、身份变化、异常退出与会话恢复。Finder 缺少 shell PATH 时也枚举既有白名单中归本人所有且不可被他人写入的目录。仅供展示，定向测试通过。
 - [√] 已完成 30 分钟四路空闲和连接退出异常恢复合成验证。
 - [√] 按 P2 原口径重测联合版本，区分实机合成数据和真实客户端。

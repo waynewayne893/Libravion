@@ -104,7 +104,11 @@ test('synchronous refusal and cancellation after stop can never trigger a second
 
 function card(fields, root = {}, which = agent) {
   const preview = { ...snapshot('current', { authState: 'verified', catalog: { models: [{ value: 'm' }] }, ...fields }), ...root }
-  if (which === 'deepseek-harness') preview.agents = { dsh: preview.agents[agent] }
+  if (which !== agent) {
+    const name = which === 'deepseek-harness' ? 'dsh' : which
+    const state = preview.agents[agent]
+    preview.agents = { [name]: { ...state, install: { ...state.install, kind: name } } }
+  }
   const nowMs = 1_800_000_000_000
   const row = buildAccountRows({ preview, nowMs }).find(item => item.id === which)
   const manifest = { agentId: which, availability: 'ready', models: [{ label: 'm' }], capabilities: { plainTextChat: true } }
@@ -220,5 +224,23 @@ test('a Windows job exit invalidates a fresh quota and blocks input without Mac-
     assert.ok(macConnectionIssue(state))
     assert.equal(macRecovery(state), null)
     assert.deepEqual(await reconnect(stopped, fresh, live), ['disconnectUnknown', []])
+  }
+})
+
+test('a first or changed Windows program has a manual path, independent of login or chat readiness', () => {
+  const stopped = { ...snapshot(null).agents[agent], macLifecycle: null, authState: 'unknown', manualDisconnect: false,
+    lastError: '本机程序尚未确认或已变更，请在「Agent 与账户」手动重新连接。', catalog: null }
+  for (const key of [agent, 'minimax-code', 'deepseek-harness']) {
+    const model = (fields = {}) => card({ ...stopped, ...fields }, {}, key)
+    const pending = model()
+    assert.match(pending.reason, /重新连接运行时.*核对程序/)
+    assert.equal(pending.lockConnection, false)
+    assert.equal(pending.connection, AGENT_STATUS_WORDS.disconnected)
+    assert.notEqual(pending.authorization, '已授权')
+    assert.notEqual(pending.run, '可运行')
+    assert.deepEqual(pending.models, [])
+    assert.doesNotMatch(model({ lastError: 'PRIVATE' }).reason, /PRIVATE|核对程序/)
+    assert.equal(model({ blocked: true }).lockConnection, true)
+    assert.doesNotMatch(model({ blocked: true }).reason, /重新连接运行时/)
   }
 })

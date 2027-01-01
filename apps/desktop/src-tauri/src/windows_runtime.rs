@@ -13,6 +13,9 @@
 
 #[path = "provider_driver/windows_image.rs"]
 mod windows_image;
+#[path = "provider_driver/windows_acp.rs"]
+mod windows_acp;
+pub(crate) use windows_acp::{confirm_acp, pin_acp_launch};
 
 use crate::agent_adapter::dsh_acp::DshInstallProbe;
 use crate::native_preview::{
@@ -103,15 +106,20 @@ fn display(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+fn local_path(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    path.is_absolute()
+        && matches!(path.components().next(), Some(Component::Prefix(d)) if matches!(d.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+        && !path.components().any(|c| matches!(c, Component::ParentDir))
+        && !path.ancestors().any(is_reparse)
+}
+
 // Match the launcher's source order, but never silently select a PATH
 // fallback when an update has left multiple versions at a higher priority.
 fn codex_choices(roots: &IsolatedRoots) -> Vec<PathBuf> {
-    use std::path::{Component, Prefix};
-    let usable = |p: &Path| p.is_absolute()
-        && matches!(p.components().next(), Some(Component::Prefix(d)) if matches!(d.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
-        && !p.components().any(|c| matches!(c, Component::ParentDir))
+    let usable = |p: &Path| local_path(p)
         && p.file_name().is_some_and(|s| s == "codex.exe")
-        && usable_file(p) && !p.ancestors().skip(1).any(is_reparse);
+        && usable_file(p);
     if let Some(path) = &roots.explicit_codex {
         return usable(path).then(|| path.clone()).into_iter().collect();
     }
@@ -157,16 +165,17 @@ fn inspect_codex(
 }
 
 fn check_profile(root: &Path) -> Result<(), String> {
-    use std::path::{Component, Prefix};
-    if !root.is_absolute()
-        || !matches!(root.components().next(), Some(Component::Prefix(d)) if matches!(d.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
-        || root.components().any(|c| matches!(c, Component::ParentDir))
-        || root.ancestors().any(is_reparse)
-        || !root.is_dir()
-    {
-        return Err("请在本机应用数据目录中核对 Codex 程序。".into());
+    if !local_path(root) || !root.is_dir() {
+        return Err("请在本机应用数据目录中核对程序。".into());
     }
     Ok(())
+}
+
+// Only user-initiated decisions use this guard. Never queue a second native
+// prompt behind a choice for a different provider or a cancelled login.
+fn choice_lock() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    static PROMPT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    PROMPT.try_lock().map_err(|_| "已有程序正在核对，请稍后重试。".to_owned())
 }
 
 /// Only inventory reads this hint. Neither a renderer response nor a
@@ -193,8 +202,8 @@ fn open_image(path: &Path) -> Result<fs::File, String> {
         .share_mode(FILE_SHARE_READ)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
         .open(path)
-        .map_err(|_| "无法核对 Codex 程序。请等待安装或更新结束后再试。")?;
-    crate::updates::single_file(&image).map_err(|_| "请核对 Codex 安装，不能运行链接或目录。")?;
+        .map_err(|_| "无法核对启动文件。请等待安装或更新结束后再试。")?;
+    crate::updates::single_file(&image).map_err(|_| "请核对安装，不能运行链接或目录。")?;
     Ok(image)
 }
 
@@ -279,7 +288,7 @@ fn ask_owner(app: &tauri::AppHandle, path: &Path, prompt: &str) -> bool {
         MessageBoxW(
             Some(HWND(owner.0)),
             PCWSTR(wide.as_ptr()),
-            w!("Libravion · 核对本机 Codex"),
+            w!("Libravion · 核对本机程序"),
             MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING,
         ) == IDYES
     }
@@ -318,6 +327,7 @@ pub(crate) fn confirm_codex(
         .codex
         .as_deref()
         .ok_or("请先确认 Codex 的安装位置。")?;
+    let _choice = choice_lock()?;
     program.authorize(
         &core.data_root,
         |prompt| ask_owner(app, path, prompt),

@@ -66,6 +66,16 @@ pub enum AuthAgent {
     CursorAgent,
 }
 
+#[cfg(windows)]
+fn login_runtime(agent: AuthAgent) -> Option<crate::native_preview::PreviewAgent> {
+    use crate::native_preview::PreviewAgent;
+    match agent {
+        AuthAgent::Antigravity => Some(PreviewAgent::Antigravity),
+        AuthAgent::MiniMaxCode => Some(PreviewAgent::MiniMaxCode),
+        _ => None,
+    }
+}
+
 pub const ALL_AUTH_AGENTS: [AuthAgent; 5] = [
     AuthAgent::Codex,
     AuthAgent::DeepSeekHarness,
@@ -579,6 +589,12 @@ impl Host {
         let mut cmd = Command::new(agy);
         cmd.args(["login", "--status"]);
         cmd.env_clear().envs(auth_env());
+        #[cfg(windows)]
+        let Ok(_files) = crate::windows_runtime::pin_acp_launch(
+            crate::native_preview::PreviewAgent::Antigravity, &cmd,
+        ) else {
+            return Ok(AuthRecord::blocked("runtimeBlocked", None));
+        };
         match run_bounded(cmd, PROBE_TIMEOUT) {
             Ok((exit_code, stdout, _)) => Ok(parse_agy_login_status(exit_code, &stdout)),
             Err(reason) => Ok(AuthRecord::unconfirmed(reason)),
@@ -592,6 +608,12 @@ impl Host {
         let mut cmd = Command::new(node_bin);
         cmd.arg(cli_js).args(["provider", "list", "--json"]);
         cmd.env_clear().envs(auth_env());
+        #[cfg(windows)]
+        let Ok(_files) = crate::windows_runtime::pin_acp_launch(
+            crate::native_preview::PreviewAgent::MiniMaxCode, &cmd,
+        ) else {
+            return Ok(AuthRecord::blocked("runtimeBlocked", None));
+        };
         match run_bounded(cmd, MINIMAX_PROBE_TIMEOUT) {
             Ok((Some(0), stdout, _)) => Ok(parse_minimax_provider_list(&stdout)),
             Ok((_code, _, _)) => Ok(AuthRecord::unconfirmed("probeFailed")),
@@ -730,6 +752,18 @@ impl Host {
         }
     }
 
+    // Keep the reviewed image and entry script pinned until spawn returns.
+    // Approval failures take the normal pre-spawn path that releases the ticket.
+    fn checked_login_command(&self, agent: AuthAgent) -> Result<(Command, Vec<std::fs::File>), String> {
+        let command = self.login_command(agent)?;
+        #[cfg(windows)]
+        if let Some(runtime) = login_runtime(agent) {
+            let held = crate::windows_runtime::pin_acp_launch(runtime, &command)?;
+            return Ok((command, held));
+        }
+        Ok((command, Vec::new()))
+    }
+
     fn start_login(&self, agent: AuthAgent) -> Result<(), String> {
         let key = agent.key().to_owned();
         let (ticket, previous_flow) = self.reserve_login(agent)?;
@@ -742,8 +776,8 @@ impl Host {
             if let Some(spawner) = custom {
                 spawner(agent).map_err(|err| (false, err))
             } else {
-                match self.login_command(agent) {
-                    Ok(mut cmd) => {
+                match self.checked_login_command(agent) {
+                    Ok((mut cmd, _files)) => {
                         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
                         crate::provider_stats::note_auth_flow_start();
                         ProcessTree::spawn(&mut cmd, |_host, _root| true)
@@ -755,8 +789,8 @@ impl Host {
             #[cfg(not(test))]
             {
                 let _ = custom;
-                match self.login_command(agent) {
-                    Ok(mut cmd) => {
+                match self.checked_login_command(agent) {
+                    Ok((mut cmd, _files)) => {
                         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
                         crate::provider_stats::note_auth_flow_start();
                         ProcessTree::spawn(&mut cmd, |host, root| {
@@ -1357,8 +1391,16 @@ pub(crate) async fn dispatch(
         });
         return host.snapshot();
     }
+    #[cfg(windows)]
+    let app = tauri::Manager::app_handle(&window).clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = guard;
+        #[cfg(windows)]
+        if let Request::StartLogin { agent } = &request {
+            if let Some(runtime) = login_runtime(*agent) {
+                crate::windows_runtime::confirm_acp(&app, runtime)?;
+            }
+        }
         host.handle(request)
     })
         .await

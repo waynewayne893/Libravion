@@ -2547,6 +2547,12 @@ impl Host {
             None
         };
         let mut command = self.build_command(agent, &workspace)?;
+        #[cfg(windows)]
+        let _program = if is_test_peer {
+            None
+        } else {
+            Some(crate::windows_runtime::pin_acp_launch(agent, &command)?)
+        };
         {
             let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
             if inner.closed {

@@ -17,7 +17,7 @@ export type AdapterSummary = {
 function pendingConfirmation(adapter: AdapterSummary) {
   return adapter.requiresRuntimeConfirmation !== undefined && adapter.requiresRuntimeConfirmation !== false
 }
-const confirmProgram = '请点「连接」核对 Codex 程序的位置和指纹。'
+const confirmProgram = '请在「Agent 与账户」中点「重新连接运行时」，核对 Codex 程序的位置和指纹。'
 
 export type CodexAutoConnectInput = {
   dataLoaded: boolean

@@ -106,6 +106,12 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     : restricted ? '受限' : busy ? '忙碌' : runnable ? '可运行' :
     connected === false || readiness.auth === 'signedOut' || readiness.quota === 'exhausted'
       ? STATUS.unavailable : '未知'
+  const locked = Boolean(offline || busy || row.loginWaiting || hostBlocked || missing || available !== true ||
+    (codex ? runtime?.blocked !== false : state?.safeToStart !== true || state.blocked !== false))
+  // Only project our exact native refusal. Never display provider errors
+  // (which can include local paths) or use an error to enable an action.
+  const needsProgram = !codex && !locked && !restricted && connected === false && !state?.macLifecycle &&
+    state?.lastError === '本机程序尚未确认或已变更，请在「Agent 与账户」手动重新连接。'
   const reason = !codex && preview?.storeError ? PREVIEW_STORAGE_NOTICE
     : offline ? null
     : !codex && !state ? '尚未取得本机检测结果。'
@@ -114,6 +120,7 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     : missing ? '入口尚未确认，请重新核对。'
     : pending ? '有未结束或结果未知的会话，请先核对结果。'
     : busy ? '正在处理任务，请稍后再操作。'
+    : needsProgram ? '本机程序首次使用或已更新。请点「重新连接运行时」，在系统窗口核对程序位置和指纹。'
     : activeSession && verifyLogin ? '当前连接仍有打开的会话，请先结束会话再核对新登录。'
     : verifyLogin ? '登录流程已结束。请手动重新连接，核对授权和可用模型。'
     : loginRequired ? '当前连接要求厂商登录。请完成官方登录，再核对账户和模型。'
@@ -141,8 +148,6 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     : '本机连接与官方登录状态'
   const sourceLabel = [source, checked, historical ? '仅供参考，请重新核对' : null].filter(Boolean).join(' · ')
   const lockProbe = Boolean(offline || busy || row.loginWaiting || preview?.closed || state?.blocked || preview?.storeError)
-  const locked = Boolean(offline || busy || row.loginWaiting || hostBlocked || missing || available !== true ||
-    (codex ? runtime?.blocked !== false : state?.safeToStart !== true || state.blocked !== false))
   return {
     installation, discovered, connection, authorization, run, reason, historical, sourceLabel,
     hasUsage: codex && codexUsageLines(snapshot).length > 0,

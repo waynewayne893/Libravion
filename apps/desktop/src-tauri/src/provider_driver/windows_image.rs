@@ -38,14 +38,103 @@ pub(super) fn machine(input: &mut (impl Read + Seek)) -> Option<&'static str> {
     }
 }
 
-// The Registry owns one program for its lifetime. Reopening the host
-// establishes a new observation, never permission to start that program.
-#[derive(PartialEq, Eq)]
+// One program choice per product and application profile. A matching program
+// is never evidence of login, subscription, model eligibility or permission
+// to send. Codex keeps its original v1 path and digest domain.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Product {
+    Codex,
+    Antigravity,
+    MiniMax,
+    DeepSeek,
+}
+
+impl Product {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Codex => "Codex",
+            Self::Antigravity => "Antigravity",
+            Self::MiniMax => "MiniMax Code",
+            Self::DeepSeek => "DeepSeek Harness",
+        }
+    }
+
+    // Cheap refusal on first startup before reading a large Electron image.
+    // This hint can never authorize a launch. Pinning compares the full digest.
+    pub(super) fn has_choice(self, root: &Path) -> Result<bool, String> {
+        Ok(read_choice(root, self)?.is_some_and(|bytes| bytes.len() == 32))
+    }
+
+    fn filename(self) -> &'static str {
+        match self {
+            Self::Codex => "codex-windows-program-v1",
+            Self::Antigravity => "antigravity-windows-program-v1",
+            Self::MiniMax => "minimax-windows-program-v1",
+            Self::DeepSeek => "deepseek-windows-program-v1",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Program {
+    product: Product,
     path: PathBuf,
+    sha256: [u8; 32],
+    payload: Option<Payload>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Payload {
+    entry: PathBuf,
+    source: PathBuf,
     sha256: [u8; 32],
 }
 
+fn digest(image: &mut (impl Read + Seek)) -> std::io::Result<[u8; 32]> {
+    image.rewind()?;
+    let mut digest = Sha256::new();
+    let mut buffer = [0; 64 * 1024];
+    loop {
+        let count = image.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        digest.update(&buffer[..count]);
+    }
+    Ok(digest.finalize().into())
+}
+
+impl Program {
+    pub(super) fn read(
+        product: Product,
+        path: &Path,
+        file: &mut (impl Read + Seek),
+    ) -> std::io::Result<Self> {
+        Ok(Self {
+            product,
+            path: path.to_owned(),
+            sha256: digest(file)?,
+            payload: None,
+        })
+    }
+
+    // Electron and Node launchers also bind the actual ASAR or entry script.
+    pub(super) fn with_payload(
+        mut self,
+        entry: &Path,
+        source: &Path,
+        file: &mut (impl Read + Seek),
+    ) -> std::io::Result<Self> {
+        self.payload = Some(Payload {
+            entry: entry.to_owned(),
+            source: source.to_owned(),
+            sha256: digest(file)?,
+        });
+        Ok(self)
+    }
+}
+
+// The Codex registry also freezes its first observation until restart.
 #[derive(Default)]
 pub(super) struct ImageBinding(OnceLock<Program>);
 
@@ -55,34 +144,17 @@ impl ImageBinding {
         path: &Path,
         image: &mut (impl Read + Seek),
     ) -> std::io::Result<Option<&Program>> {
-        image.rewind()?;
-        let mut digest = Sha256::new();
-        let mut buffer = [0; 64 * 1024];
-        loop {
-            let count = image.read(&mut buffer)?;
-            if count == 0 {
-                break;
-            }
-            digest.update(&buffer[..count]);
-        }
-        let sha256: [u8; 32] = digest.finalize().into();
-        let first = self.0.get_or_init(|| Program {
-            path: path.to_owned(),
-            sha256,
-        });
-        Ok((first.path == path && first.sha256 == sha256).then_some(first))
+        let candidate = Program::read(Product::Codex, path, image)?;
+        let first = self.0.get_or_init(|| candidate.clone());
+        Ok((first == &candidate).then_some(first))
     }
 }
 
-// The single workspace owner and the Codex registry lock serialize writers.
-// This file is a local program preference. It cannot prove publisher,
-// credentials, entitlement, account identity or permission to send a turn.
-const CHOICE: &str = "codex-windows-program-v1";
-const UNAVAILABLE: &str = "无法核对已确认的 Codex 程序，请检查本机应用数据目录后重试。";
-pub(super) const CANCELLED: &str = "未确认运行 Codex。你可以在核对安装后重新连接。";
+const UNAVAILABLE: &str = "无法核对已确认的程序，请检查本机应用数据目录后重试。";
+pub(super) const CANCELLED: &str = "未确认运行此程序。你可以在核对安装后重新连接。";
 
-fn read_choice(root: &Path) -> Result<Option<Vec<u8>>, String> {
-    let path = root.join(CHOICE);
+fn read_choice(root: &Path, product: Product) -> Result<Option<Vec<u8>>, String> {
+    let path = root.join(product.filename());
     let Some(meta) = crate::updates::regular(&path).map_err(|_| UNAVAILABLE)? else {
         return Ok(None);
     };
@@ -111,14 +183,15 @@ fn read_choice(root: &Path) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(bytes))
 }
 
-fn save_choice(root: &Path, value: &[u8; 32]) -> Result<(), String> {
+fn save_choice(root: &Path, product: Product, value: &[u8; 32]) -> Result<(), String> {
     use std::{fs, io::Write, time::SystemTime};
-    let dest = root.join(CHOICE);
+    let dest = root.join(product.filename());
     let nonce = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_err(|_| UNAVAILABLE)?;
     let tmp = root.join(format!(
-        ".{CHOICE}-{}-{}.tmp",
+        ".{}-{}-{}.tmp",
+        product.filename(),
         std::process::id(),
         nonce.as_nanos()
     ));
@@ -127,40 +200,63 @@ fn save_choice(root: &Path, value: &[u8; 32]) -> Result<(), String> {
     drop(file);
     if saved.and_then(|()| fs::rename(&tmp, &dest)).is_err() {
         let _ = fs::remove_file(&tmp);
-        return Err("无法保存本次程序确认，未启动 Codex。请检查可用空间和写入权限。".into());
+        return Err("无法保存本次程序确认，未启动程序。请检查可用空间和写入权限。".into());
     }
     crate::native_preview::sync_parent_dir(&dest).map_err(|_| UNAVAILABLE)?;
-    if read_choice(root)?.as_deref() != Some(value.as_slice()) {
+    if read_choice(root, product)?.as_deref() != Some(value.as_slice()) {
         return Err(UNAVAILABLE.into());
     }
     Ok(())
 }
 
+fn displayable(path: &Path) -> Result<&str, String> {
+    let path = path.to_str().ok_or(UNAVAILABLE)?;
+    if path.encode_utf16().count() > 1024
+        || path.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{feff}')
+        })
+    {
+        return Err("无法完整显示程序路径。请使用官方安装位置。".into());
+    }
+    Ok(path)
+}
+
+fn show_file(path: &Path, sha256: &[u8; 32]) -> String {
+    let hex: String = sha256.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{}\nSHA-256  {hex}", path.display())
+}
+
 impl Program {
     fn fingerprint(&self, root: &Path) -> Result<[u8; 32], String> {
-        let path = self.path.to_str().ok_or(UNAVAILABLE)?;
-        if path.encode_utf16().count() > 1024
-            || path.chars().any(|c| {
-                c.is_control()
-                    || matches!(c, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-                | '\u{2060}'..='\u{206f}' | '\u{feff}')
-            })
-        {
-            return Err("无法完整显示 Codex 路径。请使用官方安装位置。".into());
-        }
-        Ok(Sha256::new()
-            .chain_update(b"Libravion Windows Codex program v1\0")
+        let mut binding = Sha256::new()
+            .chain_update(format!(
+                "Libravion Windows {} program v1\0",
+                self.product.label()
+            ))
             .chain_update(root.to_str().ok_or(UNAVAILABLE)?)
             .chain_update([0])
-            .chain_update(path)
+            .chain_update(displayable(&self.path)?)
             .chain_update([0])
-            .chain_update(self.sha256)
-            .finalize()
-            .into())
+            .chain_update(self.sha256);
+        match (self.product, &self.payload) {
+            (Product::Codex | Product::Antigravity, None) => {}
+            (Product::MiniMax | Product::DeepSeek, Some(payload)) => {
+                for path in [&payload.entry, &payload.source] {
+                    binding.update([0]);
+                    binding.update(displayable(path)?);
+                }
+                binding.update([0]);
+                binding.update(payload.sha256);
+            }
+            _ => return Err("未核对完整的启动文件，连接已暂停。".into()),
+        }
+        Ok(binding.finalize().into())
     }
 
     pub(super) fn needs_confirmation(&self, root: &Path) -> Result<bool, String> {
-        Ok(read_choice(root)?.as_deref() != Some(self.fingerprint(root)?.as_slice()))
+        Ok(read_choice(root, self.product)?.as_deref() != Some(self.fingerprint(root)?.as_slice()))
     }
 
     pub(super) fn authorize(
@@ -170,28 +266,42 @@ impl Program {
         recheck: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
         let key = self.fingerprint(root)?;
-        let before = read_choice(root)?;
+        let before = read_choice(root, self.product)?;
         let changed = before.as_deref() != Some(key.as_slice());
         if changed {
             let reason = if before.is_some() {
-                "Codex 程序或位置与上次确认不符。"
+                "程序或位置与上次确认不符。"
             } else {
-                "首次使用这个 Codex 程序。"
+                "首次使用这个程序。"
             };
-            let hex: String = self.sha256.iter().map(|b| format!("{b:02x}")).collect();
-            if !confirm(&format!(
-                "{reason}请只允许你从官方渠道安装的版本。尚未核实发布者。\n\n{}\nWindows {} · SHA-256\n{hex}\n\n\
-                 允许程序以当前用户身份运行、联网并访问本机文件吗？将记住本次选择，程序和位置不变时可自动连接。\n\
+            let mut files = show_file(&self.path, &self.sha256);
+            if let Some(payload) = &self.payload {
+                if payload.entry != payload.source {
+                    files.push_str(&format!(
+                        "\n\n启动入口\n{}\n\n完整归档\n",
+                        payload.entry.display()
+                    ));
+                } else {
+                    files.push_str("\n\n启动脚本\n");
+                }
+                files.push_str(&show_file(&payload.source, &payload.sha256));
+            }
+            let prompt = format!(
+                "{} · Windows {}\n{reason}请只允许你从官方渠道安装的版本。尚未核实发布者。\n\n{files}\n\n\
+                 允许程序以当前用户身份运行、联网并访问本机文件吗？将记住本次选择，已核对的文件和位置不变时可自动连接。\n\
                  这次确认不授予发送消息或额外付费的权限。",
-                self.path.display(), std::env::consts::ARCH
-            )) { return Err(CANCELLED.into()); }
+                self.product.label(), std::env::consts::ARCH
+            );
+            if !confirm(&prompt) {
+                return Err(CANCELLED.into());
+            }
         }
         recheck()?;
-        if read_choice(root)? != before {
-            return Err("程序选择已变化，请重新核对 Codex。".into());
+        if read_choice(root, self.product)? != before {
+            return Err("程序选择已变化，请重新核对本机程序。".into());
         }
         if changed {
-            save_choice(root, &key)?;
+            save_choice(root, self.product, &key)?;
         }
         Ok(())
     }
@@ -285,7 +395,7 @@ mod tests {
                 || Ok(()),
             )
             .unwrap();
-        let stored = std::fs::read(root.join(CHOICE)).unwrap();
+        let stored = std::fs::read(root.join(Product::Codex.filename())).unwrap();
         assert_eq!(stored.len(), 32);
         let restarted = ImageBinding::default();
         let same = restarted.observe(&path, &mut reader).unwrap().unwrap();
@@ -295,7 +405,7 @@ mod tests {
             .authorize(root, |_| panic!(), || Err("cancelled".into()))
             .is_err());
         let other = tempfile::tempdir().unwrap();
-        std::fs::write(other.path().join(CHOICE), &stored).unwrap();
+        std::fs::write(other.path().join(Product::Codex.filename()), &stored).unwrap();
         assert!(same.needs_confirmation(other.path()).unwrap());
         let moved = ImageBinding::default();
         assert!(moved
@@ -311,7 +421,10 @@ mod tests {
         assert!(new
             .authorize(root, |_| true, || Err("changed".into()))
             .is_err());
-        assert_eq!(std::fs::read(root.join(CHOICE)).unwrap(), stored);
+        assert_eq!(
+            std::fs::read(root.join(Product::Codex.filename())).unwrap(),
+            stored
+        );
         new.authorize(root, |prompt| prompt.contains("上次确认"), || Ok(()))
             .unwrap();
         assert!(original.needs_confirmation(root).unwrap());
@@ -319,18 +432,109 @@ mod tests {
     }
 
     #[test]
+    fn an_acp_grant_is_specific_to_the_product_binary_and_secondary_file() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path();
+        let exe = root.join("官方 安装/program.exe");
+        let file = root.join("入口/cli.js");
+        let read = |product| Program::read(product, &exe, &mut Cursor::new(b"binary")).unwrap();
+        let agy = read(Product::Antigravity);
+        agy.authorize(root, |p| p.contains("Antigravity"), || Ok(()))
+            .unwrap();
+        assert!(!agy.needs_confirmation(root).unwrap());
+        assert!(Product::Antigravity.has_choice(root).unwrap());
+        assert!(!Product::Codex.has_choice(root).unwrap());
+        let codex = read(Product::Codex);
+        assert!(codex.needs_confirmation(root).unwrap());
+        for product in [Product::MiniMax, Product::DeepSeek] {
+            assert!(read(product).needs_confirmation(root).is_err());
+            let pair = |path: &Path, bytes: &[u8]| {
+                read(product)
+                    .with_payload(path, path, &mut Cursor::new(bytes))
+                    .unwrap()
+            };
+            let fresh = pair(&file, b"original");
+            assert!(fresh.needs_confirmation(root).unwrap());
+            fresh
+                .authorize(
+                    root,
+                    |p| {
+                        p.contains(product.label())
+                            && p.contains("cli.js")
+                            && p.matches("SHA-256").count() == 2
+                    },
+                    || Ok(()),
+                )
+                .unwrap();
+            let changed = pair(&file, b"modified");
+            assert!(changed.needs_confirmation(root).unwrap());
+            assert!(changed.authorize(root, |_| false, || panic!()).is_err());
+            assert!(!fresh.needs_confirmation(root).unwrap());
+            assert!(pair(&root.join("another/cli.js"), b"original")
+                .needs_confirmation(root)
+                .unwrap());
+            let updated = Program::read(product, &exe, &mut Cursor::new(b"new"))
+                .unwrap()
+                .with_payload(&file, &file, &mut Cursor::new(b"original"))
+                .unwrap();
+            assert!(updated.needs_confirmation(root).unwrap());
+        }
+        assert!(!agy.needs_confirmation(root).unwrap());
+    }
+
+    #[test]
+    fn electron_choice_distinguishes_entry_from_its_archive_and_displays_both() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let archive = root.join("程序 目录").join("app.asar");
+        let entry = archive.join("dsh/cli.js");
+        let choice = |entry: &Path, source: &Path| {
+            Program::read(
+                Product::DeepSeek,
+                &root.join("app.exe"),
+                &mut Cursor::new(b"app"),
+            )
+            .unwrap()
+            .with_payload(entry, source, &mut Cursor::new(b"package"))
+            .unwrap()
+        };
+        let first = choice(&entry, &archive);
+        first
+            .authorize(
+                root,
+                |s| {
+                    s.contains("完整归档")
+                        && s.contains("cli.js")
+                        && s.matches("app.asar").count() == 2
+                        && s.matches("SHA-256").count() == 2
+                },
+                || Ok(()),
+            )
+            .unwrap();
+        assert!(!first.needs_confirmation(root).unwrap());
+        assert!(choice(&entry, &entry).needs_confirmation(root).unwrap());
+        assert!(choice(&archive.join("other.js"), &archive)
+            .needs_confirmation(root)
+            .unwrap());
+    }
+
+    #[test]
     fn changed_receipt_ambiguous_display_and_links_cannot_authorize() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let receipt = root.join(CHOICE);
+        let receipt = root.join(Product::Codex.filename());
         let bad = Program {
             path: PathBuf::from("prefix\u{202e}codex.exe"),
             sha256: [1; 32],
+            product: Product::Codex,
+            payload: None,
         };
         assert!(bad.authorize(root, |_| panic!(), || panic!()).is_err());
         let image = Program {
             path: PathBuf::from("codex.exe"),
             sha256: [1; 32],
+            product: Product::Codex,
+            payload: None,
         };
         assert!(image
             .authorize(

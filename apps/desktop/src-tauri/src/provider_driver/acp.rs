@@ -95,6 +95,10 @@ impl ProviderDriver for Acp {
                 let core = app.state::<Core>();
                 let host = app.state::<native_preview::Host>();
                 match &command {
+                    #[cfg(windows)]
+                    Command::Connect { agent } => {
+                        crate::windows_runtime::confirm_acp(app, *agent)?;
+                    }
                     #[cfg(target_os = "macos")]
                     Command::Connect { agent: native_preview::PreviewAgent::Antigravity } => {
                         require_mac_antigravity_connect(&core, &host)?;
