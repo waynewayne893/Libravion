@@ -22,7 +22,7 @@ function fixture() {
     snapshot: {
       agents: { dsh: { runtime: 'peer', connected: true, blocked: false, next: 'peer-2' } },
       sessions: [{ ...current, id: 'acp', agent: 'dsh', nativeSessionId: 'local', open: true, locked: false,
-        model: flash, effort: 'medium', config: { currentModel: flash, currentEffort: 'medium',
+        model: flash, flashSelected: true, effort: 'medium', config: { modelConfigId: 'model', currentModel: flash, currentEffort: 'medium',
           models: [{ group: 'deepseek-account', value: flash, name: 'DeepSeek-V4.1-Flash' }] } }],
     },
   }
@@ -62,6 +62,9 @@ test('DeepSeek cannot switch the reviewed account group, price tier or ambiguous
   for (const mutate of [
     row => { row.model = row.config.currentModel = '["deepseek-account","deepseek-v4-pro"]' },
     row => { row.model = row.config.currentModel = '["deepseek-official","deepseek-flash"]' },
+    row => { row.flashSelected = false },
+    row => { delete row.flashSelected },
+    row => { row.config.modelConfigId = 'other' },
     row => { row.config.models[0].name = 'DeepSeek-V4-Pro' },
     row => { row.config.models[0].group = 'deepseek-official' },
     row => { row.config.models.push(row.config.models[0]) },
@@ -79,6 +82,9 @@ test('a paused, stale, changed or unauthenticated ACP session cannot be a fallba
   for (const mutate of [
     s => { s.snapshot.noProviderMode = true }, s => { s.snapshot.storeError = 'error' },
     s => { s.snapshot.agents.dsh.authState = 'needsLogin' }, s => { s.snapshot.agents.dsh.connected = false },
+    s => { s.snapshot.agents.dsh.sendBlockedReason = '连接需核对' },
+    s => { s.snapshot.agents.dsh.macLifecycle = { phase: 'recovering' } },
+    s => { s.manifests.push(s.manifests[1]) },
     s => { s.snapshot.agents.dsh.blocked = true }, s => { s.snapshot.agents.dsh.next = null },
     s => { s.snapshot.sessions[0].projectId = 2 }, s => { s.snapshot.sessions[0].locked = true },
     s => { s.snapshot.sessions[0].config.currentEffort = 'low' }, s => { s.snapshot.sessions[0].agent = 'antigravity' },

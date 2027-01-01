@@ -25,18 +25,14 @@ fn verify_model(row: &SessionRecord, agent: Provider) -> crate::Result<()> {
     if agent != Provider::DeepSeekHarness {
         return Ok(());
     }
-    // Match the ACP value, provider group and current catalog label. A
-    // similarly named pay-per-use model must never become a fallback.
-    const FLASH: &str = r#"["deepseek-account","deepseek-flash"]"#;
-    let valid = row.model.as_deref() == Some(FLASH) && row.config.as_ref().is_some_and(|c| {
-        let mut candidates = c.models.iter().filter(|m| m.value == FLASH);
-        c.current_model.as_deref() == Some(FLASH)
-            && candidates.next().is_some_and(|m|
-                m.group == "deepseek-account" && m.name == "DeepSeek-V4.1-Flash")
-            && candidates.next().is_none()
+    // Use the same live account catalog predicate as the native send.
+    // Keep the reviewed selector byte-for-byte fixed at dispatch.
+    let selected = row.model.as_deref().zip(row.config.as_ref()).is_some_and(|(model, config)| {
+        model == r#"["deepseek-account","deepseek-flash"]"#
+            && crate::provider_driver::dsh_catalog::selected(config, model)
     });
-    if !valid {
-        return Err("工作流只支持已核实的 DeepSeek Account V4.1 Flash，请核对模型。".into());
+    if !selected {
+        return Err(crate::provider_driver::dsh_catalog::UNAVAILABLE.into());
     }
     Ok(())
 }
@@ -47,13 +43,18 @@ fn only_a_unique_current_account_flash_is_eligible() -> crate::Result<()> {
     let option = json!({"group":"deepseek-account","groupName":"DeepSeek Account",
         "name":"DeepSeek-V4.1-Flash","value":flash});
     let row = json!({"id":"a","agent":"dsh","title":"A","cwd":"isolated","createdAt":1,
-        "model":flash,"turns":[],"config":{"models":[option],"efforts":[],"currentModel":flash}});
+        "model":flash,"turns":[],"config":{"modelConfigId":"model","models":[option],"efforts":[],"currentModel":flash}});
     let check = |v: Value| -> crate::Result<()> {
         verify_model(&serde_json::from_value(v)?, Provider::DeepSeekHarness)
     };
     check(row.clone())?;
     for (key, value) in [
+        ("/config/modelConfigId", json!("wrong")),
         ("/config/models", json!([option,option])),
+        ("/config/models", json!([option, {
+            "group":"deepseek-account", "groupName":"DeepSeek Account",
+            "name":"DeepSeek-V4.1-Flash", "value":"other"
+        }])),
         ("/config/models/0/group", json!("api")),
         ("/config/models/0/name", json!("DeepSeek-V4.1-Pro")),
         ("/config/currentModel", json!("unknown")),

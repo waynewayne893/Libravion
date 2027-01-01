@@ -39,7 +39,8 @@ export function destinations(scope: Scope): SessionChoice[] {
     if (row.projectId !== scope.projectId || row.lifecycle?.archived ||
         !routable(row.agentId)) continue
     const { sourceId: id, agentId: agent, title } = row
-    const manifest = scope.manifests.find(item => item.agentId === agent)
+    const manifests = scope.manifests.filter(item => item.agentId === agent)
+    const manifest = manifests.length === 1 ? manifests[0] : undefined
     let unavailable = scope.blocked(row) ||
       (row.status === 'running' || row.status === 'needs_human' || row.lifecycle?.blocked
         ? '请先核对这段会话中未完成的操作。' : '') ||
@@ -57,14 +58,16 @@ export function destinations(scope: Scope): SessionChoice[] {
       const session = matches?.length === 1 ? matches[0] : null
       if (snapshot && !snapshot.closed && !snapshot.noProviderMode && !snapshot.storeError &&
           active?.runtime && active.connected && !active.connecting && active.blocked === false &&
-          active.authState !== 'needsLogin' && active.next && session?.projectId === scope.projectId &&
+          active.authState !== 'needsLogin' && !active.sendBlockedReason &&
+          (!active.macLifecycle || active.macLifecycle.phase === 'connected') && active.next && session?.projectId === scope.projectId &&
           session.agent === host && session.nativeSessionId && session.open && session.locked === false &&
           !session.archived && !session.configRecheckNeeded && session.model &&
           session.config?.currentModel === session.model && session.config.currentEffort === session.effort) {
         if (agent === 'antigravity') unavailable = antigravityRestriction(active, session.model, Date.now())
         if (agent === 'deepseek-harness') {
           const options = session.config.models?.filter(m => m.value === session.model)
-          if (session.model !== flashModel || options?.length !== 1 ||
+          if (session.flashSelected !== true || session.config.modelConfigId !== 'model' ||
+            session.model !== flashModel || options?.length !== 1 ||
             options[0]?.group !== 'deepseek-account' || options[0].name !== 'DeepSeek-V4.1-Flash')
             unavailable = '请在 DeepSeek Account 会话中选择已核实的 V4.1 Flash。'
         }
