@@ -252,10 +252,10 @@ try {
   assert.ok(polished.podHeight >= 104 && polished.podHeight <= 120, 'a pod is a compact card')
   assert.ok(polished.footText.includes('默认模型'), 'the foot of the card names the model')
   assert.ok(polished.footText.includes('未连会话'), 'the foot of the card says whether a session is bound')
-  assert.equal(polished.summaries[0], '产出接口与数据结构方案', 'the instance that is not bound shows its goal')
+  assert.equal(polished.summaries[0], '架构规划', 'the summary of an instance is the name of its work')
   assert.ok(polished.summaries[1].includes('完成'), 'the finished instance shows its own event')
   assert.ok(polished.summaries[2].includes('复核'), 'the running instance shows its own event')
-  assert.equal(polished.summaries[3], '汇总为交付说明', 'the instance that is not bound shows its goal')
+  assert.equal(polished.summaries[3], '交付统筹', 'the summary of an instance is the name of its work')
   assert.equal(new Set(polished.summaries).size, 4, 'no two instances share the same line')
   assert.ok(polished.marks.includes('规'), 'the planner wears the mark of its role')
   assert.ok(polished.marks.includes('协'), 'the coordinator wears the mark of its role')
@@ -454,14 +454,17 @@ try {
   ].join('\n'))
   report.checks.focused = focused
   assert.equal(focused.drawer, true, 'the cockpit opened')
-  assert.equal(focused.cockpit, '设计复核', 'the cockpit shows the instance that waits')
-  assert.equal(focused.status, 'awaiting', 'the instance waits for a human')
+  // The pill goes to the most urgent instance first: a failure before a
+  // result that waits for an acceptance.
+  assert.equal(focused.cockpit, '交付统筹', 'the pill goes to the most urgent instance')
+  assert.equal(focused.status, 'failed', 'a failure comes first')
 
   const asked = await evalJson([
     "(() => {",
     "  const action = window.__lr.byText('.uni-cockpit-blocks .uni-button', '接受结果');",
     "  if (!action) return { asked: false, reason: 'the action is not there' };",
-    "  window.__lr.click(action);",
+    "  action.scrollIntoView({ block: 'center' });",
+    "  action.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));",
     "  return { asked: true };",
     "})()",
   ].join('\n'))
@@ -499,7 +502,7 @@ try {
     "})()",
   ].join('\n'))
   report.checks.sent = done
-  assert.equal(done.text, '已转交', 'the panel says that the request was handed over')
+  assert.equal(done.text, '正在核对任务', 'the panel says that the request was handed over')
   assert.match(done.notice, /人工干预 accept/, 'the host was asked, and only the host')
   await snap('03-wave3-attention-pill-and-confirm-dark-1280x720')
 
@@ -544,7 +547,7 @@ try {
   report.checks.runFocused = runFocused
   assert.equal(runFocused.cockpit, true, 'the cockpit opens over the run view')
   assert.equal(runFocused.command, false, 'the command center steps aside')
-  assert.equal(runFocused.cockpitName, '设计复核', 'the cockpit shows the instance that waits')
+  assert.equal(runFocused.cockpitName, '交付统筹', 'the pill goes to the most urgent instance')
 
   await evalJson([
     "(() => {",

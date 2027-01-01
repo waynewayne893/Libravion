@@ -5,6 +5,9 @@ import { Editor, type Draft } from './workflow/Editor'
 import { layers, lengthOf, limits } from './workflow/model'
 import { Stamp, Status, TextField } from './workflow/Parts'
 import { Run } from './workflow/Run'
+import { ManageMethods } from './workflow/SharedMethods'
+import { EnergyPanel } from './workflow/EnergyPanel'
+import { BudgetPanel } from './workflow/ProjectBudget'
 import { Queue } from './workflow/Queue'
 import { Relay } from './workflow/Relay'
 import { blank, templates } from './workflow/templates'
@@ -15,7 +18,7 @@ export type { WorkflowPanelProps } from './workflow/contract'
 
 type Page = { view: 'list' } | { view: 'relay' } | { view: 'edit'; draft: Draft } | { view: 'run'; id: number; initial?: Flow; node?: string }
 
-function Library({ projectId, visible, navigate }: {
+function Library({ projectId, visible, navigate, energy }: Pick<WorkflowPanelProps, 'energy'> & {
   projectId: number
   visible: boolean
   navigate: (page: Page) => void
@@ -43,13 +46,13 @@ function Library({ projectId, visible, navigate }: {
     return () => { current = false }
   }, [projectId, version, visible])
 
-  async function plan() {
+  async function plan(review = false) {
     if (planningRef.current || !goal.trim() || lengthOf(goal) > limits.goal) return
     planningRef.current = true
     setPlanning(true)
     setPlanError('')
     try {
-      const proposal = await host.propose(projectId, goal.trim())
+      const proposal = await host.propose(projectId, goal.trim(), review)
       navigate({ view: 'edit', draft: { ...proposal, prior: null } })
     } catch (e) {
       setPlanError(host.problem(e, '暂时无法生成建议，可直接手动创建。'))
@@ -76,7 +79,9 @@ function Library({ projectId, visible, navigate }: {
         hint="按本地规则拆分目标，不调用模型。可先调整节点和预算，再保存草稿。" />
       <div className="lr-toolbar">
         <button tabIndex={0} type="button" className="wf-primary" disabled={planning || !goal.trim() || lengthOf(goal) > limits.goal}
-          onClick={plan}>{planning ? '正在规划…' : '生成建议计划'}</button>
+          onClick={() => plan()}>{planning ? '正在规划…' : '生成建议计划'}</button>
+        <button tabIndex={0} type="button" disabled={planning || !goal.trim() || lengthOf(goal) > limits.goal}
+          onClick={() => plan(true)}>双 Agent 交接与复核</button>
         <button tabIndex={0} type="button" disabled={planning} onClick={() => create()}>手动新建</button>
       </div>
       {planError && <p className="wf-error" role="alert">{planError}</p>}
@@ -87,6 +92,9 @@ function Library({ projectId, visible, navigate }: {
       </button>
       <button tabIndex={0} type="button" disabled={planning} onClick={() => navigate({ view: 'relay' })}>任务接续卡</button>
     </div>
+    <EnergyPanel energy={energy} projectId={projectId} />
+    <ManageMethods projectId={projectId} />
+    <BudgetPanel key={projectId} projectId={projectId} disabled={planning} />
     {queue && <Queue projectId={projectId} open={(id, node) => navigate({ view: 'run', id, node })} />}
     <details>
       <summary>从模板创建 · {templates.length}</summary>
@@ -137,9 +145,9 @@ function ProjectWorkflows(props: WorkflowPanelProps) {
       {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
     </button>
     <div id={id} className="lr-page" hidden={!open}>
-      {page.view === 'list' && <Library projectId={props.projectId} visible={open} navigate={setPage} />}
+      {page.view === 'list' && <Library energy={props.energy} projectId={props.projectId} visible={open} navigate={setPage} />}
       {open && page.view === 'relay' && <Relay projectId={props.projectId} back={home} />}
-      {page.view === 'edit' && <Editor projectId={props.projectId} draft={page.draft}
+      {page.view === 'edit' && <Editor energy={props.energy} projectId={props.projectId} draft={page.draft}
         onSaved={flow => setPage({ view: 'run', id: flow.id, initial: flow })}
         onCancel={() => page.draft.prior ? setPage({ view: 'run', id: page.draft.prior.id }) : home()} />}
       {page.view === 'run' && <Run {...props} visible={open} id={page.id} selectedNode={page.node} initial={page.initial}

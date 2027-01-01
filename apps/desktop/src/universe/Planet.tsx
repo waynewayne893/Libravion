@@ -12,13 +12,19 @@ import { AgentLogo } from '../AgentLogo'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability'
 import { roleNames } from '../workflow/contract.ts'
 import { productAgentIds } from '../productAgents.ts'
-import { planetStatusLabels, type Planet, type PlanetStatus } from './model.ts'
-import { roleMark } from './podView.ts'
+import type { Planet, PlanetStatus } from './model.ts'
+import { podStatusLabel, roleMark, type PodStatus } from './podView.ts'
 import { usePodActions } from './podActions.tsx'
 
 export type UniversePlanetData = {
   planet: Planet
   status: PlanetStatus
+  model: string | undefined
+  phase: string | undefined
+  // Whether the host reported an execution for this run.
+  executionObserved: boolean
+  // The state of the workflow node behind this instance.
+  nodeState: string | undefined
   agentLabel: string
   roleLabel: string | null
   // The one line that says what this instance is doing.
@@ -44,10 +50,18 @@ export function planetNodeData(
   dimmed = false,
   summary = '',
   bound = false,
+  model?: string,
+  phase?: string,
+  executionObserved = true,
+  nodeState?: string,
 ): UniversePlanetData {
   const mark = roleMark(planet.role)
   return {
     planet,
+    model,
+    phase,
+    executionObserved,
+    nodeState,
     status,
     agentLabel: AGENT_DISPLAY_NAMES[planet.agent],
     roleLabel: planet.role ? roleNames[planet.role] : null,
@@ -61,14 +75,15 @@ export function planetNodeData(
 }
 
 export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNode>) {
-  const { planet, status, agentLabel, roleLabel, summary, bound, mark, lead, editable, dimmed } = data
+  const { planet, status, agentLabel, roleLabel, summary, bound, phase, executionObserved, nodeState, mark, lead, editable, dimmed } = data
   const actions = usePodActions()
   const [choosing, setChoosing] = useState(false)
   const session = actions ? actions.session(planet.id) : null
   // The handover belongs to the edit view: the run view never changes the
   // shape of a space.
-  const canHandoff = Boolean(editable && actions)
-  const open = selected && (session || canHandoff)
+  const review = actions?.review(planet.id)
+  const canHandoff = Boolean(!review && editable && actions)
+  const open = selected && (session || canHandoff || review)
   return (
     <div
       className={
@@ -81,6 +96,7 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
       data-status={status}
       data-agent={planet.agent}
       data-planet={planet.id}
+      data-phase={phase ?? undefined}
     >
       <span className="uni-pod-rim" aria-hidden="true" />
       {mark && (
@@ -99,9 +115,11 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
             {roleLabel ? ' · ' + roleLabel : ''}
           </small>
         </span>
-        <span className="uni-pod-status" data-status={status}>
+        <span className="uni-pod-status" data-status={status} data-phase={phase ?? undefined}>
           <span className="uni-pod-dot" aria-hidden="true" />
-          <span className="uni-pod-status-text">{planetStatusLabels[status]}</span>
+          <span className="uni-pod-status-text">
+            {podStatusLabel({ status: status as PodStatus, phase, executionObserved, nodeState })}
+          </span>
         </span>
       </span>
       <span className="uni-pod-body">
@@ -127,6 +145,8 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
                 进会话
               </button>
             )}
+            {review && <button tabIndex={0} type="button" className="uni-pod-action nodrag"
+              onClick={e => { e.stopPropagation(); review() }}>交接成果</button>}
             {canHandoff && (
               <button
                 tabIndex={0}
@@ -138,7 +158,7 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
                   setChoosing((value) => !value)
                 }}
               >
-                交接下一棒
+                {actions?.live ? '规划下一棒' : '交接下一棒'}
               </button>
             )}
             {canHandoff && choosing && (
@@ -168,10 +188,10 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
           </span>
         ) : (
           <>
-            <span className="uni-pod-model">{planet.model || '默认模型'}</span>
+            <span className="uni-pod-model">{actions?.live ? data.model ?? (planet.model ? '备注 ' + planet.model : '模型未核实') : planet.model || '默认模型'}</span>
             <span className="uni-pod-bound" data-bound={bound ? 'yes' : 'no'}>
               <span className="uni-pod-bound-dot" aria-hidden="true" />
-              {bound ? '已连会话' : '未连会话'}
+              {actions?.live ? (bound ? '已关联会话' : '未关联会话') : (bound ? '已连会话' : '未连会话')}
             </span>
           </>
         )}

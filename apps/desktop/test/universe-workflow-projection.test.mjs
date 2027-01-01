@@ -38,6 +38,20 @@ test('a node the host reported becomes the state of its instance', () => {
   assert.equal(projection.nodes['planet-1'].detail, '正在执行')
 })
 
+test('an unreadable execution preserves the ledger request without claiming that a model started', () => {
+  const space = spaceWith([createPlanet({ id: 'planet-1', agent: 'codex', name: '一', nodeId: 'n1' })])
+  const item = flow([{ id: 'n1', state: 'running', requestId: 'r1', sessionId: 's1', detail: '' }],
+    [{ id: 'n1', kind: 'agent', agent: 'codex' }])
+  item.controls = ['stop']
+  for (const input of [item, { ...item, executionUnavailable: true }]) {
+    const projection = projectFlow(input, space)
+    assert.equal(projection.planets['planet-1'], 'unknown')
+    assert.equal(projection.nodes['planet-1'].state, 'running')
+    assert.equal(projection.nodes['planet-1'].requestId, 'r1')
+    assert.deepEqual(projection.controls, ['stop'])
+  }
+})
+
 test('an instance whose node the host did not report stays unknown', () => {
   const space = spaceWith([createPlanet({ id: 'planet-1', agent: 'codex', name: '一', nodeId: 'n9' })])
   const projection = projectFlow(flow([{ id: 'n1', state: 'done', detail: '', sessionId: null }]), space)
@@ -61,7 +75,7 @@ test('a route follows the instance it delivers to', () => {
     flow([
       { id: 'n1', state: 'done', detail: '', sessionId: null },
       { id: 'n2', state: 'running', detail: '', sessionId: 's-2' },
-    ]),
+    ], [{ id: 'n1', kind: 'agent', dependsOn: [] }, { id: 'n2', kind: 'agent', dependsOn: ['n1'] }]),
     spaceWith(planets, routes),
   )
   assert.equal(projection.routes['route-1'], 'active')

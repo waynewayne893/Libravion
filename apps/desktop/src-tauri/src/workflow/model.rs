@@ -182,6 +182,13 @@ pub(super) struct Flow {
     pub changes: Vec<Event>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum FollowUpMode {
+    Human,
+    Auditor,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Ref {
@@ -218,6 +225,14 @@ pub(crate) struct Binding {
 pub(crate) enum Command {
     List {},
     Queue {},
+    Methods {
+        action: super::methods::Action,
+    },
+    ProjectBudget {},
+    SetBudget {
+        stamp: String,
+        change: super::budget::Change,
+    },
     ReadNote {
         item: crate::project_context::node_inputs::Pick,
     },
@@ -234,9 +249,41 @@ pub(crate) enum Command {
     Propose {
         goal: String,
     },
+    ProposeReview {
+        goal: String,
+    },
+    CaptureTemplate {
+        flow: Ref,
+    },
+    ProposeTemplate {
+        template: super::constellation::Template,
+        goal: String,
+    },
+    FollowUp {
+        flow: Ref,
+        node_id: String,
+        source_id: String,
+        mode: FollowUpMode,
+        question: String,
+        excerpt: String,
+    },
+    Publish {
+        flow: Ref,
+        node_id: String,
+        excerpt: String,
+    },
+    Handoff {
+        flow: Ref,
+        node_id: String,
+        source_id: String,
+        excerpt: String,
+        evidence: Vec<String>,
+    },
     Save {
         prior: Option<Ref>,
         definition: Definition,
+        #[serde(default)]
+        requirements: Vec<super::energy::Requirement>,
     },
     Control {
         flow: Ref,

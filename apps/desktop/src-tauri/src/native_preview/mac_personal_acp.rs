@@ -1497,24 +1497,37 @@ mod tests {
 }
 
 #[cfg(test)]
+impl super::Host {
+    pub(crate) fn check_relay_subscription(&self, model: &str) -> Result<()> {
+        let inner = self.inner.lock().map_err(|_| "Unavailable ACP registry")?;
+        let connection = inner.connections.get(PreviewAgent::Antigravity.key())
+            .ok_or("Missing subscription connection")?;
+        check_agy_quota_value(&self.personal_quota(connection)?, model)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn relay_test_host(root: &Path) -> Result<super::Host> {
+    // The isolated session book must not manufacture a personal opt-in.
+    // Use the same saved consent and runtime pin as the installed client.
     let agent = PreviewAgent::Antigravity;
-    let (pinned_fingerprint, _) = verify_runtime(agent)?;
-    let mut ledger = OptInLedger {
-        schema: 1,
-        ..Default::default()
-    };
-    ledger.agents.insert(
-        agent.key().into(),
-        OptInEntry {
-            enabled: true,
-            mode: "personal".into(),
-            pinned_fingerprint,
-            authorized_at: now_secs(),
-        },
-    );
-    write_opt_in(root, &ledger)?;
-    Ok(super::Host::new(root.join("native-preview")).with_mac_opt_in_root(root.to_owned()))
+    let installed = mac_desktop::root().ok_or("Missing authorized profile")?;
+    let entry = opted_in_entry(installed, agent).ok_or("Antigravity is not enabled")?;
+    let (pinned, _) = verify_runtime(agent)?;
+    if entry.mode != "personal" {
+        return Err("Antigravity personal-mode consent is missing".into());
+    }
+    if entry.pinned_fingerprint != pinned {
+        return Err("Antigravity binary changed. Reverify in Agent & Accounts before any turn.".into());
+    }
+    if marker_exists(&installed.join("mac-personal-acp"), agent)
+        || marker_exists(&installed.join("workspace-v1/native-preview"), agent)
+        || super::mac_antigravity::exit_marker_exists(&installed.join("workspace-v1/native-preview"))
+    {
+        return Err("Antigravity has unresolved process ownership".into());
+    }
+    Ok(super::Host::new(root.join("native-preview")))
 }
 
 #[cfg(test)]

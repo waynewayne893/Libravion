@@ -21,8 +21,55 @@ pub(super) fn session<'a>(
     (records.next().is_none() && row.agent == key && row.project_id == Some(project)).then_some(row)
 }
 
+fn verify_model(row: &SessionRecord, agent: Provider) -> crate::Result<()> {
+    if agent != Provider::DeepSeekHarness {
+        return Ok(());
+    }
+    // Match the ACP value, provider group and current catalog label. A
+    // similarly named pay-per-use model must never become a fallback.
+    const FLASH: &str = r#"["deepseek-account","deepseek-flash"]"#;
+    let valid = row.model.as_deref() == Some(FLASH) && row.config.as_ref().is_some_and(|c| {
+        let mut candidates = c.models.iter().filter(|m| m.value == FLASH);
+        c.current_model.as_deref() == Some(FLASH)
+            && candidates.next().is_some_and(|m|
+                m.group == "deepseek-account" && m.name == "DeepSeek-V4.1-Flash")
+            && candidates.next().is_none()
+    });
+    if !valid {
+        return Err("工作流只支持已核实的 DeepSeek Account V4.1 Flash，请核对模型。".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn only_a_unique_current_account_flash_is_eligible() -> crate::Result<()> {
+    let flash = r#"["deepseek-account","deepseek-flash"]"#;
+    let option = json!({"group":"deepseek-account","groupName":"DeepSeek Account",
+        "name":"DeepSeek-V4.1-Flash","value":flash});
+    let row = json!({"id":"a","agent":"dsh","title":"A","cwd":"isolated","createdAt":1,
+        "model":flash,"turns":[],"config":{"models":[option],"efforts":[],"currentModel":flash}});
+    let check = |v: Value| -> crate::Result<()> {
+        verify_model(&serde_json::from_value(v)?, Provider::DeepSeekHarness)
+    };
+    check(row.clone())?;
+    for (key, value) in [
+        ("/config/models", json!([option,option])),
+        ("/config/models/0/group", json!("api")),
+        ("/config/models/0/name", json!("DeepSeek-V4.1-Pro")),
+        ("/config/currentModel", json!("unknown")),
+        ("/model", json!("deepseek-flash")),
+        ("/config", Value::Null),
+    ] {
+        let mut changed = row.clone();
+        *changed.pointer_mut(key).unwrap() = value;
+        assert!(check(changed).is_err());
+    }
+    Ok(())
+}
+
 fn stamp(inner: &Inner, project: i64, agent: Provider, id: &str) -> crate::Result<String> {
     let row = session(inner, project, agent, id).ok_or(UNAVAILABLE)?;
+    verify_model(row, agent)?;
     if row.lifecycle().archived || row.selection_drift.is_some() || session_locked(row) {
         return Err(UNAVAILABLE.into());
     }
@@ -49,6 +96,8 @@ pub(super) fn admit(
         PreviewAgent::CursorAgent => return Err(UNAVAILABLE.into()),
     };
     let stamp = stamp(inner, admission.project(), agent, id).map_err(|_| UNAVAILABLE)?;
+    let row = session(inner, admission.project(), agent, id).ok_or(UNAVAILABLE)?;
+    let runtime = inner.connections.get(&row.agent).ok_or(UNAVAILABLE)?.client.runtime_id();
     admission
         .admit(Send {
             agent,
@@ -56,6 +105,10 @@ pub(super) fn admit(
             request,
             prompt,
             stamp: &stamp,
+            destination: crate::workflow::Destination {
+                runtime_id: runtime.to_owned(), catalog_epoch: None,
+                model: row.model.clone().ok_or(UNAVAILABLE)?, effort: row.effort.clone(),
+            },
         })
         .map_err(|_| CHANGED.to_owned())
 }

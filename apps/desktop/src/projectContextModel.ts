@@ -24,6 +24,8 @@ export type Entry = ContextRef & {
   body: string
   updatedAt: number
   deleted: boolean
+  publication?: { flow: number; node: string; attempt: number }
+  publicationUnavailable?: boolean
   origin: { kind: 'manual' | 'edited' | 'deleted' } |
     { kind: 'excerpt'; source: Source } |
     { kind: 'markdown'; digest: string } |
