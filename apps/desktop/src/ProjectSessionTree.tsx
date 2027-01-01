@@ -38,10 +38,13 @@ type LeafProps = {
 const SessionLeaf = memo(function SessionLeaf({
   session, label, isActive, available, selectedRef, onSelect, onManage,
 }: LeafProps) {
+  const agent = AGENT_DISPLAY_NAMES[session.agentId]
+  const status = SESSION_STATUS_LABELS[session.status]
   return (
     <div className="session-leaf">
       <button tabIndex={0} type="button" ref={isActive ? selectedRef : undefined}
         className={'alpha2-session-row' + (isActive ? ' is-active' : '')}
+        aria-label={agent + ' ' + label + '（' + status + '）'}
         aria-current={isActive} disabled={!available}
         onClick={() => {
           if (!isActive) selectSession(session.key)
@@ -50,12 +53,10 @@ const SessionLeaf = memo(function SessionLeaf({
         <span className={'agent-badge agent-badge-sm agent-badge-' + session.agentId} aria-hidden="true">
           <AgentLogo id={session.agentId} />
         </span>
-        <span className="sr-only">{AGENT_DISPLAY_NAMES[session.agentId]} </span>
         <bdi className="alpha2-session-title">{label}</bdi>
-        <span className={'status-dot ' + dot[session.status]} aria-hidden="true" title={SESSION_STATUS_LABELS[session.status]} />
-        <span className="sr-only">（{SESSION_STATUS_LABELS[session.status]}）</span>
+        <span className={'status-dot ' + dot[session.status]} aria-hidden="true" title={status} />
       </button>
-      <button tabIndex={0} className="icon" type="button" aria-label={'管理会话 ' + label + ' · ' + AGENT_DISPLAY_NAMES[session.agentId]}
+      <button tabIndex={0} className="icon" type="button" aria-label={'管理会话 ' + label + ' · ' + agent}
         title={canRenameSession(session) ? '重命名、移动或归档' : '移动或归档'} disabled={!available} onClick={() => onManage(session)}><Ellipsis /></button>
     </div>
   )
