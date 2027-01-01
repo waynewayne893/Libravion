@@ -4,6 +4,28 @@ fn route(value: Value) -> Option<Route> {
     serde_json::from_value::<Request>(value).ok()?.route().ok()
 }
 
+// Exercise the same status envelope as the WebView in cross-platform host
+// tests. Poll is internal and must never become a deserializable IPC verb.
+impl native_preview::Host {
+    pub(crate) fn test_recent_status(&self, tags: &[&str]) -> Value {
+        let action = json!({"op":"status","knownHistory":tags,"recent":true});
+        let Some(Route::Acp(None, cmd)) = route(json!({"action":action})) else {
+            panic!("expected a provider-independent status observation")
+        };
+        assert!(matches!(cmd, native_preview::Request::Poll { recent: true, .. }));
+        assert!(!acp::needs_admission(&cmd));
+        self.handle_ipc(cmd, |_| panic!("status must not stream")).unwrap()
+    }
+}
+
+#[test]
+fn compact_poll_is_not_a_public_command() {
+    let internal = json!({"op":"poll","known":[],"recent":true});
+    assert!(serde_json::from_value::<native_preview::Request>(internal.clone()).is_err());
+    assert!(route(json!({"action":internal})).is_none());
+    assert!(route(json!({"action":{"op":"status","knownHistory":["invalid"]}})).is_none());
+}
+
 #[test]
 fn observation_and_recovery_are_separate_and_retry_targets_are_host_owned() {
     let Some(Route::Acp(None, status)) = route(json!({"action":{"op":"status"}})) else { panic!() };

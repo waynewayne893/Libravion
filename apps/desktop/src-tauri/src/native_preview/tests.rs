@@ -248,12 +248,12 @@ fn dsh_preview_dynamic_config_streams_and_persists_public_text_only() {
     assert_eq!(got["sessions"][0]["locked"], false);
     // Integration: compact polling must retain the exact account Flash
     // projection, even when history is omitted for a known revision.
-    let recent = ok(&h, json!({"op":"poll","known":[],"recent":true}));
+    let recent = h.test_recent_status(&[]);
     let tag = recent["sessions"][0]["historyTag"].as_str().unwrap();
     assert_eq!(recent["sessions"][0]["flashSelected"], true);
     assert_eq!(recent["sessions"][0]["config"]["models"], config["models"]);
     assert_eq!(recent["sessions"][0]["history"], got["sessions"][0]["history"]);
-    let unchanged = ok(&h, json!({"op":"poll","known":[tag],"recent":true}));
+    let unchanged = h.test_recent_status(&[tag]);
     assert_eq!(unchanged["sessions"][0]["historyUnchanged"], true);
     assert!(unchanged["sessions"][0].get("history").is_none());
     assert_eq!(unchanged["sessions"][0]["flashSelected"], true);
