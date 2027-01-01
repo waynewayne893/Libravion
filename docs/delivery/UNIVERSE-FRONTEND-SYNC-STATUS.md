@@ -3,6 +3,12 @@
 　　前端分支 `feat/universe-multi-agent-ui`（worktree `/Users/brantwayne/Desktop/Libravion/universe-multi-agent-ui`）。
 　　只读追踪源：Astra 核心线 `feat/native-multi-agent-core`。本分支不修改核心线的任何文件。
 
+## 授权与边界（本线做过什么、没做过什么）
+
+　　**授权**：Goal §6 给的是本地分支上的设计、编码、测试、截图验收与提交；**推送远端分支与建立/更新 Draft PR** 的授权来自用户的统一战略指令（`LIBRAVION-PARALLEL-ENGINEERING-001`）§7「所有任务线持续提交小粒度可恢复检查点，并将成果推送至各自远端分支。完成后建立或更新独立 Draft PR」与 §6（各线自建 `docs/delivery/parallel/TRACK-C.md`）。那份指令的时间晚于 Goal §6，按时间以其为准。
+
+　　**没做过**：未合并 main、未签发、未发布、未触发真实计费、未覆盖个人稳定版；核心线目录全程只读，`src-tauri/`、`src/workflow/`、`WorkflowPanel.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/DesktopUniverse.tsx`、`universe/adapters/`、`universe/desktopBinding.ts`、`universe/persistence.ts` 与核心线逐字节一致。
+
 ## 已对齐的核心线提交
 
 | 核心线提交 | 内容 | 前端对齐 |
