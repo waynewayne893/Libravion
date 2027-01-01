@@ -28,6 +28,20 @@
 - **Stage 2（Phase 5a + 5b）**：项目预算与并发上限胶囊（触达上限时只停派发）、算力卡对齐真实字段：五个产品槽位（连接、模型目录、可取消会话、恢复方式）与额度窗口证据（逐条列出、绝不相加、未测量即写未知）。
 - **Stage 3（Phase 6a + 6b）**：可执行星座卡片（版本、每个实例的角色/模型要求/验收目标、门禁数）、导入前的核验摘要（预算归零 / 不含私人会话与凭据 / 不自动授予执行权限）与被拒敏感字段的中文反馈。
 
+　　各阶段在当前树上的落点（行号会随提交移动，按类名与文案找更稳）：
+
+| Stage | 落点 |
+| --- | --- |
+| Stage 1 · 成果摘录发布与逐级撤销 | `src/universe/Inspector.tsx:478-513`：摘录原文、来源追溯芯片、已发布份数、`发布摘录` 与 `逐级撤销`（撤销带原因输入） |
+| Stage 1 · 共享摘录与私有会话边界 | `src/universe/SharedContext.tsx:38-56`：项目共享摘录（条目 / 版本 / 来源芯片）与「私有会话、账户凭据与未选中的内容不会进入这里」 |
+| Stage 1 · 人工分支与持锁对账 | `src/universe/Inspector.tsx:525-604`：分支选项与锁定标记、持锁对账三入口（核实原请求 / 补查 / 手动继续）、并行分叉与「一端仍持锁」、待对账 |
+| Stage 2 · 预算与并发上限 | `src/universe/podView.ts:642-668`：上限三态文案与「预算已变动：旧的预览作废，需要重新预览后再发送」；胶囊在 `src/universe/CommandCenter.tsx` 顶部 |
+| Stage 2 · 算力证据 | `src/universe/EnergyCard.tsx:113-163`：额度原文 / 状态 / 来源 / 观测时间 / 重置时间、预算预览提示、五个产品槽位与额度窗口、只读的接棒建议 |
+| Stage 3 · 可执行星座与导入核验 | `src/universe/Constellation.tsx:235-419`：结构标签（节点 / 连线 / 人工门禁 / 版本）、每实例的角色与要求、导入核验摘要与被拒敏感字段的中文反馈 |
+| Stage 4 · 逐项对齐与接线清单 | 本文件「逐项对齐」与「待核心线接线（逐字段）」两节；字段名由 `apps/desktop/test/universe-contract-alignment.test.mjs` 守着 |
+
+　　证据路径：Stage 1 的截图在 `docs/delivery/evidence/universe/stage1/`；Stage 2/3/4 的视觉证据沿用已扩展的 wave4 门禁（`wave4/`，7 张，含第 3b / 3c / 6 / 7 步），wave1–wave3 与 studio 的门禁一并保留。路径在本文件与 `parallel/TRACK-C.md` 里都有登记。
+
 ## 新增的测试与门禁
 
 - `apps/desktop/test/universe-stage1.test.mjs`（6 项）：摘录的来源芯片、缺失即「宿主未报告」、没有选项就不是分支、锁定的分支是宿主锁定的那一条、锁的文案、补查的文案。
