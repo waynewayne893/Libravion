@@ -1010,6 +1010,34 @@ test('contradictory execution or publication claims cannot pass the IPC decoder'
   }
 })
 
+test('expected products, attempt results and manual decisions stay separate at the IPC boundary', async t => {
+  const host = await loadDesktopModule('/src/workflow/host.ts')
+  const execution = { phase: 'failed', attemptOutcome: 'done', instanceId: 'a'.repeat(64), runtimeId: 'run',
+    model: 'offline', protocol: 'app-server', catalogEpoch: 7, effort: null, registeredAt: time, settledAt: time + 3 }
+  const run = { state: 'failed', detail: '缺失测试', attempt: 1, requestId: 'request', sessionId: '1',
+    allowed: ['retry'], execution, decision: { kind: 'rejected', reason: '缺失测试' } }
+  let data = single(run)
+  data.definition.nodes[0].outputs = ['diff', 'verification']
+  const ui = await mount(t, req => req.op === 'list' ? [data] : data)
+  await ui.open()
+  assert.match(ui.text(), /预期交付物 · 代码差异、验证记录/)
+  assert.match(ui.text(), /请求记录 · 已结算并收到回复/)
+  assert.match(ui.text(), /人工决定 · 已驳回 · 缺失测试/)
+  for (const change of [
+    { decision: { kind: 'approved' } }, { decision: { kind: 'rejected', reason: 'unrelated' } },
+    { decision: { kind: 'rejected', reason: '' } }, { execution: { ...execution, settledAt: null } },
+    { execution: { ...execution, attemptOutcome: 'failed' } }, { execution: { ...execution, attemptOutcome: 'accepted' } },
+  ]) {
+    data = single({ ...run, ...change })
+    await assert.rejects(host.read(7, 9))
+  }
+  for (const outputs of [['diff','diff'], ['ssh'], 'file', false, null]) {
+    data = single(run)
+    data.definition.nodes[0].outputs = outputs
+    await assert.rejects(host.read(7, 9))
+  }
+})
+
 test('the project queue distinguishes local registration, confirmed progress and legacy in-flight rows', async t => {
   const item = { flowId: 9, revision: 1, flow: '任务', flowState: 'active', nodeId: 'task', title: '核对',
     state: 'running', attempt: 1, kind: 'agent', priority: 3, agent: 'codex', remaining: 0, expiresAt: time + 60000 }

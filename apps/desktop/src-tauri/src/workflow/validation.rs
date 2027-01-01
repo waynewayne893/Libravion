@@ -159,6 +159,11 @@ pub(super) fn structure(def: &Definition) -> Ipc<()> {
         text(&n.title, 80, false)?;
         text(&n.goal, 2000, false)?;
         text(&n.acceptance, 1000, false)?;
+        if (!n.outputs.is_empty() && !matches!(n.kind, Kind::Human | Kind::Agent))
+            || n.outputs.iter().collect::<HashSet<_>>().len() != n.outputs.len()
+        {
+            return Err("仅人工与 Agent 任务可声明交付物，类型不可重复。".into());
+        }
         text(&n.context, 4000, true)?;
         if n.kind != Kind::Agent && !n.project_notes.is_empty() {
             return Err("仅 Agent 节点可以传递项目资料。".into());

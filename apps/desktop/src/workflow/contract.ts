@@ -32,7 +32,13 @@ export type Requirement = {
   preference: 'balanced' | 'planning' | 'economy'
   candidate?: { agent: Agent; model: string }
 }
+export const outputNames = {
+  plan: '方案', references: '来源清单', dataset: '数据表', script: '脚本',
+  diff: '代码差异', verification: '验证记录', argument: '推导', report: '报告',
+} as const
+export type Output = keyof typeof outputNames
 export type NodeSpec = {
+  outputs?: Output[] | undefined // expected, never evidence that a file exists
   energy?: Requirement | undefined
   id: string // local [A-Za-z][A-Za-z0-9_-]{0,39}
   title: string
@@ -59,7 +65,10 @@ export type Policy = {
 }
 export type Definition = { name: string; goal: string; nodes: NodeSpec[]; policy: Policy }
 export type Action = 'complete' | 'accept' | 'approve' | 'revoke' | 'reject' | 'retry' | 'rework' | 'assign' | 'correct' | 'dispatch' | 'reconcile' | 'stop'
+export type Decision = { kind: 'pending' | 'accepted' | 'approved' } |
+  { kind: 'rejected' | 'revoked'; reason: string }
 export type Execution = Destination & {
+  attemptOutcome?: 'running' | 'unknown' | 'done' | 'failed' // provider attempt ledger, separate from review
   instanceId: string
   protocol: 'app-server' | 'acp'
   phase: 'dispatched' | 'running' | 'submitted' | 'accepted' | 'failed' | 'unknown' | 'stopped'
@@ -67,6 +76,7 @@ export type Execution = Destination & {
   settledAt: number | null
 }
 export type NodeRun = {
+  decision?: Decision
   followUp?: { sourceId: string; auditors: Agent[] }
   publicationCount?: number
   execution?: Execution
@@ -85,6 +95,7 @@ export type NodeRun = {
   proposals?: Array<{ before: string; digest: string; child: NodeSpec }>
 }
 export type WorkflowEvent = {
+  rejectionReason?: string
   seq: number; time: number; nodeId: string | null; label: string; state: NodeState | RunState
   attempt: number; agent: Agent | null; evidence: string[]; requestId?: string | null; sessionId?: string | null; result?: string
 }

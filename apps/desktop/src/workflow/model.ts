@@ -2,6 +2,7 @@ import { githubKind } from './evidence.ts'
 import { conversationText } from '../conversationText.ts'
 import { productForDisplay } from '../productAgents.ts'
 import { ACCOUNT_AGENT_FACTS } from '../agentAccountModel.ts'
+import { outputNames } from './contract.ts'
 import type { Agent, Definition, Destination, Flow, NodeKind, NodeSpec, NotePick, Policy, Ref } from './contract.ts'
 
 export const routable = (agent: Agent): agent is Exclude<Agent, 'grok-build'> =>
@@ -97,6 +98,13 @@ function noteKey(n: NodeSpec) {
   return JSON.stringify(n.projectNotes?.map(p => [p.id,p.version,p.stamp,p.mode]) ?? [])
 }
 
+export function validOutputs(node: NodeSpec) {
+  const items = node.outputs
+  return items === undefined || Array.isArray(items) && items.length <= Object.keys(outputNames).length &&
+    (!items.length || node.kind === 'agent' || node.kind === 'human') &&
+    items.every(item => typeof item === 'string' && Object.hasOwn(outputNames, item)) && new Set(items).size === items.length
+}
+
 export const limits = { name: 80, goal: 2000, context: 4000, acceptance: 1000, result: 4000, nodes: 32, links: 8 }
 export const lengthOf = (text: string) => Array.from(text).length
 export const lines = (values: string[]) => values.map(line => line.trim()).filter(Boolean)
@@ -158,6 +166,7 @@ export function issue(def: Definition): string {
     const prefix = '节点 ' + (index + 1) + ' · '
     if (!node.title.trim() || lengthOf(node.title) > limits.name) return prefix + '请填写标题，最多 80 字。'
     if (!node.goal.trim() || lengthOf(node.goal) > limits.goal) return prefix + '请填写目标，最多 2000 字。'
+    if (!validOutputs(node)) return prefix + '请检查交付物类型，避免重复。'
     if (lengthOf(node.context) > limits.context) return prefix + '上下文最多 4000 字。'
     if (!node.acceptance.trim() || lengthOf(node.acceptance) > limits.acceptance) return prefix + '请填写验收标准，最多 1000 字。'
     if (!Number.isInteger(node.priority) || node.priority < 0 || node.priority > 9) return prefix + '优先级应为 0 到 9 的整数。'
@@ -173,6 +182,7 @@ export function issue(def: Definition): string {
         const readers = def.nodes.filter(n => n.dependsOn.includes(node.id) || n.dependsOn.includes(node.blindPeer!))
         if (!peer || peer.kind !== 'agent' || !validNotes(peer.projectNotes) || noteKey(node) !== noteKey(peer) || (peer.role && peer.role !== 'executor') ||
             !readers.length || readers.some(n => !n.dependsOn.includes(node.id) || !n.dependsOn.includes(peer.id)) ||
+            JSON.stringify(node.outputs ?? []) !== JSON.stringify(peer.outputs ?? []) ||
             ['goal','acceptance','context','links','dependsOn'].some(k =>
               JSON.stringify(node[k as keyof NodeSpec]) !== JSON.stringify(peer[k as keyof NodeSpec])))
           return prefix + '请保持复算两侧的输入一致，后续节点需同时依赖两份结果。'

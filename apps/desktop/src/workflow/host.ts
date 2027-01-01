@@ -5,7 +5,7 @@ import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type Me
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
   type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
 import { emptyDraft, isCollaboration, matchesShape, type CollaborationTemplate } from './collaboration.ts'
-import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes } from './model.ts'
+import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes, validOutputs } from './model.ts'
 
 export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
 
@@ -72,7 +72,7 @@ function checkDefinition(def: Definition) {
     }
     check(node && text(node.id) && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(node.id) &&
       Object.hasOwn(kinds, node.kind) && agent(node.agent) && texts(node.dependsOn) &&
-      text(node.title) && text(node.goal) && text(node.context) && text(node.acceptance) &&
+      validOutputs(node) && text(node.title) && text(node.goal) && text(node.context) && text(node.acceptance) &&
       int(node.priority) && validNotes(node.projectNotes) && (!node.projectNotes?.length || node.kind === 'agent') &&
       texts(node.links) && (node.role == null || Object.hasOwn(roleNames, node.role)) &&
       (node.fallback == null || agent(node.fallback)) && (node.blindPeer == null || text(node.blindPeer)))
@@ -119,9 +119,35 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       check(int(node.publicationCount) && node.publicationCount > 0 &&
         flow.definition.nodes.find(n => n.id === node.id)?.kind === 'agent')
     }
+    if (node.decision !== undefined) {
+      const d = node.decision
+      const owner = flow.definition.nodes.find(n => n.id === node.id)?.kind
+      check(d && typeof d === 'object' && (owner === 'agent' || owner === 'approval') &&
+        (owner === 'approval' ? node.requestId === null && node.sessionId === null :
+          !!node.requestId && !!node.sessionId && node.attempt > 0))
+      if (d.kind === 'rejected' || d.kind === 'revoked') {
+        const fromSubmission = d.kind === 'rejected' && owner === 'agent'
+        check(node.state === 'failed' && node.attempt > 0 && typeof d.reason === 'string' && !!d.reason.trim() &&
+          [...d.reason].length <= (fromSubmission || d.kind === 'revoked' ? 512 : 4000) &&
+          d.reason === (fromSubmission ? node.detail : node.result) &&
+          (!fromSubmission || node.result === '' && node.requestId && node.sessionId))
+      } else {
+        check(!('reason' in d) && (d.kind === 'pending'
+          ? node.state === (owner === 'agent' ? 'submitted' : 'waiting')
+          : node.state === 'done' && node.attempt > 0 && d.kind === (owner === 'agent' ? 'accepted' : 'approved')))
+      }
+    }
     if (node.execution !== undefined) {
       const x = node.execution
       const owner = flow.definition.nodes.find(n => n.id === node.id)
+      if (x?.attemptOutcome !== undefined) {
+        const outcome = x.attemptOutcome
+        check((x.settledAt === null ? outcome === 'running' || outcome === 'unknown' :
+          x.settledAt >= x.registeredAt && (outcome === 'done' || outcome === 'failed')) &&
+          (node.state === 'running' || node.state === 'unknown' ? outcome === node.state :
+            node.state === 'failed' || node.state === 'stopped' ? outcome === 'done' || outcome === 'failed' : outcome === 'done') &&
+          (!node.decision || node.decision.kind === 'pending' || outcome === 'done'))
+      }
       check(x && owner?.kind === 'agent' && owner.agent && node.requestId && node.sessionId &&
         x.protocol === (owner.agent === 'codex' ? 'app-server' : 'acp') &&
         (owner.agent === 'codex' ? x.catalogEpoch !== null && int(x.catalogEpoch) : x.catalogEpoch === null) &&
@@ -153,6 +179,11 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
     check(event && int(event.seq) && int(event.time) && text(event.label) && int(event.attempt) &&
       (event.nodeId === null || text(event.nodeId)) && agent(event.agent) && texts(event.evidence) &&
       (event.result === undefined || text(event.result)) &&
+      (event.rejectionReason === undefined || event.state === 'failed' && event.nodeId && event.attempt > 0 &&
+        typeof event.rejectionReason === 'string' && !!event.rejectionReason.trim() &&
+        event.label === (event.requestId ? '人工驳回 Agent 成果' : '人工驳回') &&
+        (event.requestId ? event.sessionId && !event.result && [...event.rejectionReason].length <= 512 :
+          event.result === event.rejectionReason && [...event.rejectionReason].length <= 4000)) &&
       (event.requestId == null || text(event.requestId)) && (event.sessionId == null || text(event.sessionId)) &&
       (nodeStates.includes(event.state) || runStates.includes(event.state)))
   }

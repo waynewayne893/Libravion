@@ -3,7 +3,7 @@ import { linkedSession } from './destination'
 import { useState } from 'react'
 import { conversationText } from '../conversationText'
 import type { Action, Agent, Flow, NodeRun, NodeSpec, SendSelection, WorkflowPanelProps } from './contract'
-import { roleNames } from './contract'
+import { roleNames, outputNames } from './contract'
 import { FollowUp, Replanning } from './Governance'
 import { RequirementLine, RouteOptions } from './EnergyPanel'
 import { SelectionList } from './ProjectNotes'
@@ -235,7 +235,14 @@ export function NodeDetail(props: Args) {
         ? ' · 复算两侧使用相同资料，须选择不同服务的新会话。'
         : node.role === 'auditor' ? ' · 请使用新会话，核对提供的结果。服务不同不能证明人员独立。' : ''}</small>}
     {node.energy && <RequirementLine value={node.energy} />}
-    {run.detail && <p className="wf-note">{conversationText(run.detail)}</p>}
+    {!!node.outputs?.length && <small>预期交付物 · {node.outputs.map(k => outputNames[k]).join('、')}</small>}
+    {run.execution?.attemptOutcome && <small>请求记录 · {{
+      running: '在途', unknown: '结果未知，保持锁定', done: '已结算并收到回复', failed: '未形成可提交的回复',
+    }[run.execution.attemptOutcome]}</small>}
+    {run.decision && <p className="wf-note">人工决定 · {{
+      pending: '待核对', approved: '已批准', accepted: '已验收', rejected: '已驳回', revoked: '已撤销',
+    }[run.decision.kind]}{'reason' in run.decision && ' · ' + conversationText(run.decision.reason)}</p>}
+    {run.detail && (!run.decision || run.decision.kind === 'pending') && <p className="wf-note">{conversationText(run.detail)}</p>}
     <div>
       <strong>目标</strong>
       <p className="wf-text">{node.goal}</p>
@@ -267,9 +274,9 @@ export function NodeDetail(props: Args) {
         </div>
       })}
     </section>}
-    {(run.result || run.evidence.length > 0) && <div>
+    {((run.result && !(run.decision && 'reason' in run.decision)) || run.evidence.length > 0) && <div>
       <strong>结果与证据</strong>
-      {run.result && <p className="wf-text">{conversationText(run.result)}</p>}
+      {run.result && !(run.decision && 'reason' in run.decision) && <p className="wf-text">{conversationText(run.result)}</p>}
       {run.evidence.length > 0 && <Evidence items={run.evidence} />}
     </div>}
     {!flow.executionUnavailable && !flow.publicationsUnavailable && flow.state === 'done' && node.kind === 'agent' && run.state === 'done' && run.result &&

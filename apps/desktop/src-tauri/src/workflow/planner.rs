@@ -16,6 +16,7 @@ pub(super) fn task(id: &str, title: &str, kind: Kind, goal: &str, acceptance: &s
         role: None,
         fallback: None,
         blind_peer: None,
+        outputs: vec![],
         project_notes: vec![],
         depends_on: parents.iter().map(|s| s.to_string()).collect(),
         goal: goal.into(),

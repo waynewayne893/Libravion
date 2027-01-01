@@ -1,5 +1,11 @@
 # 原生多 Agent 开发线
 
+## 生产力引擎 · 本分支
+
+　　从 [#97](https://github.com/waynewayne893/Libravion/pull/97) 的 `0539ea59c7ca3730ca04a761eec207b1a8d830d6` 接续到 `feat/native-productivity-engine`。先看[本线登记与跨线请求](docs/delivery/parallel/TRACK-B.md)、[当前进度](docs/delivery/MULTI-AGENT-IMPLEMENTATION-STATUS.md)及[前端契约](docs/delivery/MULTI-AGENT-FRONTEND-CONTRACT.md)。本分支只做隔离验证。Human 暂停了所有真实双订阅试验，旧批准不自动恢复。
+
+## #91 历史交接
+
 　　从 [#90 的 Build 686](https://github.com/waynewayne893/Libravion/pull/90) 接续至 `feat/native-multi-agent-core`。按[实施状态](docs/delivery/MULTI-AGENT-IMPLEMENTATION-STATUS.md)第一项未完成工作继续，先读[复用矩阵](docs/delivery/MULTI-AGENT-ROADMAP.md)与[MiniMax 契约](docs/delivery/MULTI-AGENT-FRONTEND-CONTRACT.md)。本线只使用独立工作树和合成工程。真实订阅验证需要专项许可，保留现有原生安全门禁。历史验收线独立，以下记录只供追溯。
 
 　　[Draft PR #91](https://github.com/waynewayne893/Libravion/pull/91) 只审阅相对 #90 的增量。工作台已有“双 Agent 交接与复核”，运行 `workflow` 过滤的 Rust 用例可复验隔离工程。真实联测入口默认忽略，不可批量启用。本轮专项检查在连接前停止，未发送。新版本授权须走原生交互，后续接手者不得继承一次性许可。空间已接入同一个工作流宿主。用 `apps/desktop/harness/universe-native-check.mjs` 复核跨视图链路，命令和覆盖范围见实施状态。流程完成后可将 Agent 成果的连续摘录存入项目资料。引用者仍须逐轮核对，来源失效时重新选材。审批前的「需要补查」可用 `--follow-up` 重跑。并行中断按节点对账，收到回执后仍需手动继续。工作流列表和运行页均可查看项目累计预算。旧客户端不执行新增的项目限制。分配建议只使用已有读数，按当前会话逐项核对。模型价格由本人确认，填入候选不会触发改派或发送。

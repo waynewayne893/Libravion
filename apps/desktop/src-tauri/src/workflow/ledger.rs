@@ -189,6 +189,53 @@ impl Flow {
         }
         Ok(())
     }
+    // Only a matching decision on this exact attempt belongs on the node.
+    // Superseded decisions stay in history, including after a retry. Do not
+    // guess a legacy rejection reason from free-form status text.
+    fn decision(&self, db: &Connection, i: usize) -> Result<Option<Value>> {
+        let n = &self.data.nodes[i];
+        let spec = &self.data.definition.nodes[i];
+        let kind = match (spec.kind, n.state) {
+            (Kind::Agent, State::Submitted) | (Kind::Approval, State::Waiting) => "pending",
+            (Kind::Agent, State::Done) => "accepted",
+            (Kind::Approval, State::Done) => "approved",
+            (Kind::Agent | Kind::Approval, State::Failed) => {
+                let raw: Option<String> = db.prepare_cached(
+                    "SELECT event FROM workflow_events WHERE flow=? AND revision<=?
+                     AND json_extract(event,'$.nodeId')=? AND json_extract(event,'$.attempt')=?
+                     AND json_extract(event,'$.state')='failed'
+                     AND json_extract(event,'$.label') IN (?,?,'人工驳回') ORDER BY seq DESC LIMIT 1",
+                )?.query_row(params![self.id, self.revision, n.id, n.attempt,
+                    super::dependencies::DECLINED, super::dependencies::REVOKED],
+                    |r| r.get(0)).optional()?;
+                let Some(raw) = raw else { return Ok(None) };
+                let e: Event = serde_json::from_str(&raw)?;
+                if e.agent != spec.agent || e.request_id != n.request_id
+                    || e.session_id != n.session_id || e.time > self.updated
+                {
+                    return Ok(None);
+                }
+                let (kind, reason) = if e.label == super::dependencies::REVOKED {
+                    ("revoked", &e.result)
+                } else if let Some(ref value) = e.rejection_reason {
+                    ("rejected", value)
+                } else if spec.kind == Kind::Approval && e.label == "人工驳回" {
+                    ("rejected", &e.result)
+                } else {
+                    return Ok(None);
+                };
+                let agent_rejection = spec.kind == Kind::Agent && kind == "rejected";
+                if reason != if agent_rejection { &n.detail } else { &n.result } {
+                    return Ok(None);
+                }
+                text(reason, if agent_rejection || kind == "revoked" { 512 } else { 4000 }, false)?;
+                return Ok(Some(json!({"kind":kind, "reason":reason})));
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(json!({"kind":kind})))
+    }
+
     pub(super) fn view(&self, db: &Connection) -> Result<Value> {
         let mut out = serde_json::to_value(&self.data)?;
         let fields = out.as_object_mut().ok_or(INVALID)?;
@@ -236,6 +283,9 @@ impl Flow {
             .iter_mut()
             .enumerate()
         {
+            if let Some(decision) = self.decision(db, i)? {
+                n["decision"] = decision;
+            }
             let mut allowed = self.allowed(i);
             if closed || observations.is_err() {
                 allowed.retain(|a| !matches!(a, Action::Dispatch | Action::Accept));
@@ -305,6 +355,19 @@ pub(super) fn events(db: &Connection, id: i64, before: Option<i64>) -> Result<Va
         }
         text(&event.label, 512, false)?;
         text(&event.result, 4000, true)?;
+        if let Some(reason) = &event.rejection_reason {
+            let agent = event.label == super::dependencies::DECLINED;
+            if event.state != "failed" || event.node_id.is_none() || event.attempt == 0
+                || if agent {
+                    event.request_id.is_none() || event.session_id.is_none() || !event.result.is_empty()
+                } else {
+                    event.label != "人工驳回" || event.request_id.is_some() || &event.result != reason
+                }
+            {
+                return Err(INVALID.into());
+            }
+            text(reason, if agent { 512 } else { 4000 }, false)?;
+        }
         links(&event.evidence)?;
         recent.push(event);
     }

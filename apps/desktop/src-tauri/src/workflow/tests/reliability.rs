@@ -322,6 +322,64 @@ fn submitted(answer: &str) -> Result<(Store, Value)> {
 }
 
 #[test]
+fn outputs_bind_the_reviewed_prompt_and_rejections_survive_retry() -> Result<()> {
+    let st = fixture()?;
+    let mut task = spec("task", "agent", &[]);
+    for outputs in [json!(["diff","diff"]), json!(["publish"]), json!(["../project"])] {
+        task["outputs"] = outputs;
+        assert!(save(&st, graph(vec![task.clone()])).is_err());
+    }
+    task["outputs"] = json!(["diff","verification"]);
+    let mut gate = spec("gate", "approval", &["task"]);
+    gate["outputs"] = json!(["diff"]);
+    assert!(save(&st, graph(vec![task.clone(),gate])).is_err());
+    let f = start(&st, vec![task, spec("gate","approval",&["task"])])?;
+    let p = dispatch_first(&st, &f)?;
+    let prompt = p["prompt"].as_str().unwrap();
+    assert!(prompt.contains("预期交付物") && prompt.contains("verification"));
+    let inflight = read(&st, &f)?;
+    assert_eq!(inflight["nodes"][0]["execution"]["attemptOutcome"], "running");
+    inject(&st, 1, REQUEST, prompt, Some("Diff prepared"))?;
+    receipt::startup(&st.0, T + 300)?;
+    let f = control(&st, &read(&st, &f)?, "resume")?;
+    let n = &f["nodes"][0];
+    assert_eq!(n["execution"]["attemptOutcome"], "done");
+    assert_eq!(n["decision"]["kind"], "pending");
+    let rejected = act(&st, &f, "task", "reject", "缺少回归测试")?;
+    let reopened = read(&st, &rejected)?;
+    let n = &reopened["nodes"][0];
+    assert_eq!(n["execution"]["attemptOutcome"], "done");
+    assert_eq!(n["state"], "failed");
+    assert_eq!(n["result"], "");
+    assert_eq!(n["decision"], json!({"kind":"rejected","reason":"缺少回归测试"}));
+    assert_eq!(n["requestId"], REQUEST);
+    let retried = act(&st, &reopened, "task", "retry", "")?;
+    assert!(retried["nodes"][0].get("decision").is_none());
+    assert!(retried["nodes"][0].get("execution").is_none());
+    assert_eq!(retried["usedAgentTurns"], 1);
+    assert!(retried["events"].as_array().unwrap().iter().any(|e|
+        e["rejectionReason"]=="缺少回归测试" && e["requestId"]==REQUEST && e["attempt"]==1));
+    Ok(())
+}
+
+#[test]
+fn approval_decisions_are_distinct_from_provider_results() -> Result<()> {
+    let st = fixture()?;
+    let f = start(&st, vec![spec("gate", "approval", &[])])?;
+    assert_eq!(f["nodes"][0]["decision"]["kind"], "pending");
+    let rejected = act(&st, &f, "gate", "reject", "补做核验")?;
+    assert_eq!(rejected["nodes"][0]["decision"], json!({"kind":"rejected","reason":"补做核验"}));
+    assert!(rejected["nodes"][0].get("execution").is_none());
+    let retry = act(&st, &rejected, "gate", "retry", "")?;
+    assert!(act(&st, &retry, "gate", "approve", "核验通过").is_err());
+    let ready = control(&st, &retry, "resume")?;
+    let approved = act(&st, &ready, "gate", "approve", "核验通过")?;
+    assert_eq!(approved["nodes"][0]["decision"]["kind"], "approved");
+    assert_eq!(approved["usedAgentTurns"], 0);
+    Ok(())
+}
+
+#[test]
 fn agent_acceptance_binds_result_revision_criteria_and_native_source() -> Result<()> {
     for answer in ["失败原因是采样不足，应重新取样。", "Error: timeout. Root cause was a missing response.", "已测得 42 个样本。"] {
         let (st, f) = submitted(answer)?;
@@ -332,17 +390,20 @@ fn agent_acceptance_binds_result_revision_criteria_and_native_source() -> Result
         assert!(act(&st, &f, "task", "accept", "replacement").is_err());
         let accepted = act(&st, &f, "task", "accept", answer)?;
         assert_eq!(accepted["nodes"][0]["attempt"], 1);
+        assert_eq!(accepted["nodes"][0]["decision"]["kind"], "accepted");
         assert_eq!(accepted["usedAgentTurns"], 1);
         assert!(act(&st, &f, "task", "accept", answer).is_err());
         let p = preview(&st, &accepted, "peer", "2")?;
         assert_eq!(p["reviewInputs"], true);
         let revoked = act(&st, &accepted, "task", "revoke", "证据变化")?;
         assert_eq!(revoked["state"], "stopped");
+        assert_eq!(revoked["nodes"][0]["decision"],json!({"kind":"revoked","reason":"证据变化"}));
         assert!(preview(&st, &revoked, "peer", "2").is_err());
     }
     for damage in [
         "UPDATE turns SET reply='changed'",
         "UPDATE workflows SET snapshot=json_set(snapshot,'$.definition.nodes[0].acceptance','changed')",
+        "UPDATE workflows SET snapshot=json_set(snapshot,'$.definition.nodes[0].outputs',json('[\"diff\"]'))",
         "UPDATE sessions SET project=2 WHERE id=1",
         "UPDATE workflow_interlock SET closed=1",
     ] {

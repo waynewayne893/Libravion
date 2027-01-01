@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { roleNames, type Role, type Definition, type Flow, type NodeKind, type NodeSpec, type Proposal, type Ref } from './contract'
+import { outputNames, roleNames, type Output, type Role, type Definition, type Flow, type NodeKind, type NodeSpec, type Proposal, type Ref } from './contract'
 import * as host from './host'
 import { TaskEnergy } from './EnergyPanel'
 import type { EnergyFrame } from './energy'
@@ -31,7 +31,7 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair, energy }: {
   const excluded = incompatible(nodes, node)
   const requires = nodes.filter(item => item.dependsOn.includes(node.id))
   function kindChanged(kind: NodeKind) {
-    update({ kind, energy: undefined, projectNotes: undefined, agent: null, role: undefined, fallback: undefined, blindPeer: undefined })
+    update({ kind, outputs: kind === 'agent' || kind === 'human' ? node.outputs : undefined, energy: undefined, projectNotes: undefined, agent: null, role: undefined, fallback: undefined, blindPeer: undefined })
   }
 
   return <section className="lr-detail wf-stack" aria-label="编辑节点">
@@ -101,6 +101,17 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair, energy }: {
       <InputScope nodes={nodes} node={node} editing />
     </fieldset>}
     <TextField label="节点目标" rows={2} limit={limits.goal} value={node.goal} onChange={goal => update({ goal })} />
+    {(node.kind === 'agent' || node.kind === 'human') && <fieldset className="wf-deps">
+      <legend>预期交付物（可多选）</legend>
+      <div className="lr-toolbar">
+        {(Object.keys(outputNames) as Output[]).map(key => <label key={key} className="wf-check">
+          <input type="checkbox" checked={node.outputs?.includes(key) ?? false}
+            onChange={e => update({ outputs: e.target.checked
+              ? [...(node.outputs ?? []), key] : node.outputs?.filter(item => item !== key) })} />
+          {outputNames[key]}
+        </label>)}
+      </div>
+    </fieldset>}
     <TextField label="验收标准" rows={2} limit={limits.acceptance} value={node.acceptance}
       onChange={acceptance => update({ acceptance })} />
     <TextField label="节点上下文（可选）" rows={3} limit={limits.context} value={node.context}

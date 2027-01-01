@@ -211,7 +211,7 @@ impl Flow {
             return Ok(observations);
         }
         let mut attempts = db.prepare_cached(
-            "SELECT started,proof FROM workflow_attempts WHERE request=? AND flow=? AND project=?
+            "SELECT started,proof,outcome FROM workflow_attempts WHERE request=? AND flow=? AND project=?
              AND node=? AND attempt=? AND session=? AND agent=?",
         )?;
         for (i, n) in self.data.nodes.iter().enumerate() {
@@ -221,7 +221,7 @@ impl Flow {
             else {
                 continue;
             };
-            let (started, proof): (i64, String) = attempts.query_row(
+            let (started, proof, outcome): (i64, String, String) = attempts.query_row(
                 params![
                     request,
                     self.id,
@@ -231,7 +231,7 @@ impl Flow {
                     session,
                     json!(agent).as_str()
                 ],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )?;
             let attempt = Target {
                 flow: self.id,
@@ -253,6 +253,18 @@ impl Flow {
             else {
                 continue;
             };
+            // A provider can have a settled reply even if Human rejects it.
+            // Never infer the attempt outcome from the business state.
+            let valid = match n.state {
+                State::Submitted | State::Done => outcome == "done",
+                State::Failed | State::Stopped => matches!(outcome.as_str(), "done" | "failed"),
+                State::Running => outcome == "running",
+                State::Unknown => outcome == "unknown",
+                _ => false,
+            };
+            if !valid || settled.is_none() != n.state.unsettled() {
+                return Err(CHANGED.into());
+            }
             let phase = match n.state {
                 State::Running if progress => "running",
                 State::Running => "dispatched",
@@ -274,7 +286,7 @@ impl Flow {
                 "instanceId":instance, "runtimeId":target.runtime_id, "model":target.model,
                 "effort":target.effort, "catalogEpoch":target.catalog_epoch,
                 "protocol":if agent == Provider::Codex { "app-server" } else { "acp" },
-                "phase":phase,"registeredAt":started,"settledAt":settled
+                "phase":phase,"registeredAt":started,"settledAt":settled,"attemptOutcome":outcome
             });
             observations.push(Observation {
                 index: i,

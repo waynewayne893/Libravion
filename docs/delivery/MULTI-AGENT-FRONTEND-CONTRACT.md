@@ -1,5 +1,11 @@
 # Native Multi-Agent · MiniMax 前端实施契约 v1
 
+## #97 增量 · 任务与交付
+
+　　`NodeSpec.outputs?` 是可编辑的预期类型列表，取值见 `workflow/contract.ts` 的 `outputNames`。它与目标、直接输入和验收条件共同绑定到预览和决定。只有人工或 Agent 任务可以声明，留空沿用旧版摘要。文件真实性仍需核验。
+
+　　`NodeRun.state` 表示任务，`execution.phase` 保留旧显示阶段，`execution.attemptOutcome?` 是该请求的持久记录（`running / unknown / done / failed`）。例如厂商已回复但人驳回时，分别为 `failed / failed / done`。`decision?.kind` 区分待核对、验收、批准、驳回和撤销，后两者带 `reason`。重试清除本次关联，原 `WorkflowEvent.rejectionReason` 随原请求和尝试保留。缺字段不推断通过。动作仍以最新 `allowed` 和原生复核为准。
+
 　　基线为 [Build 686](https://github.com/waynewayne893/Libravion/pull/90) 的 Spatial Pod。接入进度见[实施状态](MULTI-AGENT-IMPLEMENTATION-STATUS.md)。以下标识为合成示例。编译以 `apps/desktop/src/workflow/contract.ts` 为准，运行以 Rust 校验过的响应为准。
 
 　　[本次核验的前端](https://github.com/waynewayne893/Libravion/tree/b06ee3b9a6062ad5951debf8a918f3931e93984f/apps/desktop/src)沿用 `fc5a1bf` 的视觉接线。集成时请同时保留后续的额度异常标记、观测失效降级和 `4707b78` 的预览目标约束。8 个示例按严格 TypeScript 配置编译通过，22 个操作名与原生定义静态一致。具体可执行性须逐项读取宿主回包。

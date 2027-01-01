@@ -12,6 +12,8 @@
 | [√] 输入自测 | 离线前端构建、工作流及 Universe 等 296 项、Rust workflow 121 项通过，1 项忽略。真实验收仍待授权 |
 | [ ] 跨线请求 · 集成人与 D | [#97 CI](https://github.com/waynewayne893/Libravion/actions/runs/53081222962) Windows 原生测试失败，本机独立复现。`native_preview/tests.rs` 251/256 把内部 `#[serde(skip)] Request::Poll` 当公开 JSON 解析。请改用经 `provider_driver.rs` 校验的 `status { knownHistory, recent }` 路由，或在该测试直接向 `Host::handle` 传入类型化 Poll，保留 Flash 与历史增量断言。无需开放 poll 或变更生产协议 |
 | [ ] 跨线请求 · C | `test/universe-contract-alignment.test.mjs` 把缺字段登记为断言。B 新增真实投影后，请 C 同步将相应缺失断言换成字段与消费行为断言，核对 `UNIVERSE-FRONTEND-SYNC-STATUS.md`。B 保持 C 文件原样并独立验证接线 |
+| [ ] 跨线请求 · C 与集成人 | `Inspector.tsx` 驳回传第四参，撤销传第三参，`Universe.tsx` 仅转发两参。请统一为 `(planetId, action, scope, reason?)`，只给驳回和撤销传已填写的原因。B 在 `DesktopUniverse.tsx` 复核绑定后仅作可编辑预填，仍需任务面板确认 |
+| [√] I | `NodeSpec.outputs`、`execution.attemptOutcome`、`decision`、`WorkflowEvent.rejectionReason` 已接入原工作流和面板。检查点从 `e692fb26` 接续。无数据库迁移 |
 | [ ] 验收 | 离线先核对每次请求对应的原生会话、独立复核与人工决定，再验证三类任务的产物和重启恢复。两家真实订阅的交接与复核待 Human 恢复和另行核验 |
 
 ## #91 历史工作树与基线

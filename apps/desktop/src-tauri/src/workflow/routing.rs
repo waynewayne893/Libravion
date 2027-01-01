@@ -95,6 +95,7 @@ fn disjoint(d: &Definition, history: &[(String, Provider)], include_backup: bool
                 || !matches!(other.role, None | Some(Role::Executor))
                 || reviewer.goal != other.goal
                 || reviewer.acceptance != other.acceptance
+                || reviewer.outputs != other.outputs
                 || reviewer.depends_on != other.depends_on
                 || reviewer.context != other.context
                 || reviewer.links != other.links

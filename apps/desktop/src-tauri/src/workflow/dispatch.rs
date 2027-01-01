@@ -114,6 +114,9 @@ impl Flow {
         }
         let mut body = json!({"工作流":self.id,"总目标":self.data.definition.goal,"任务":spec.id,"目标":spec.goal,"验收条件":spec.acceptance,
             "人工上下文":spec.context,"引用":spec.links,"前置任务":inputs});
+        if !spec.outputs.is_empty() {
+            body["预期交付物"] = json!(spec.outputs);
+        }
         if !spec.project_notes.is_empty() {
             body["项目资料"] = Value::Array(crate::project_context::node_inputs::render(
                 store.ok_or(CHANGED)?,

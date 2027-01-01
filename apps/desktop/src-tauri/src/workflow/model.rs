@@ -84,6 +84,21 @@ pub(super) enum Role {
     Integrator,
 }
 
+/// Requested products are part of the reviewed task, never proof of delivery.
+/// Omit the empty list to preserve existing v1 decision and prompt bindings.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Output {
+    Plan,
+    References,
+    Dataset,
+    Script,
+    Diff,
+    Verification,
+    Argument,
+    Report,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Spec {
@@ -103,6 +118,8 @@ pub(super) struct Spec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub project_notes: Vec<crate::project_context::node_inputs::Pick>,
     pub acceptance: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<Output>,
     pub priority: u8,
     pub links: Vec<String>,
 }
@@ -157,6 +174,8 @@ pub(super) struct Snapshot {
 pub(super) struct Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accepted: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejection_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_scope: Option<String>,
     pub seq: i64,
