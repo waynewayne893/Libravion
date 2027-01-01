@@ -162,7 +162,7 @@ fn check_image(path: &Path) -> Result<fs::File, String> {
     use std::os::windows::fs::OpenOptionsExt;
     use std::sync::OnceLock;
     use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
-    static OBSERVED: OnceLock<windows_image::Observation> = OnceLock::new();
+    static OBSERVED: OnceLock<windows_image::ImageBinding> = OnceLock::new();
     let mut image = fs::OpenOptions::new()
         .read(true).share_mode(FILE_SHARE_READ).open(path)
         .map_err(|_| "无法核对 Codex 程序。请等待安装或更新结束后再试。")?;

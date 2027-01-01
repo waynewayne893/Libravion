@@ -42,9 +42,9 @@ pub(super) fn machine(input: &mut (impl Read + Seek)) -> Option<&'static str> {
 // catches an in-place update even when both path and version are unchanged.
 // There is no credential, approval or executable path in the IPC result.
 #[derive(Default)]
-pub(super) struct Observation(OnceLock<(PathBuf, [u8; 32])>);
+pub(super) struct ImageBinding(OnceLock<(PathBuf, [u8; 32])>);
 
-impl Observation {
+impl ImageBinding {
     pub(super) fn unchanged(
         &self,
         path: &Path,
@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn drift_does_not_replace_an_earlier_observation() {
-        let first = Observation::default();
+        let first = ImageBinding::default();
         let path = Path::new("用户 目录/codex.exe");
         let mut reader = Cursor::new(image(0x8664));
         assert!(first.unchanged(path, &mut reader).unwrap());
