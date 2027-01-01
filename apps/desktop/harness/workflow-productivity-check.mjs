@@ -1,0 +1,150 @@
+// Reproduce the three local workflow journeys, or inspect an existing export.
+// A directory selected with --verify is data only. We never run programs or
+// use path names from it. All replay commands execute fixed corpus bytes.
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { cases, chosen, filesFor, pretty, sha256 } from './workflow-cases.mjs'
+import { independentReview } from './workflow-review.mjs'
+import { verify } from './workflow-verify.mjs'
+
+const projects = Object.keys(cases)
+const native = fileURLToPath(new URL('../src-tauri/',import.meta.url))
+const write = (dir,name,text) => writeFileSync(join(dir,name),text,{flag:'wx',mode:0o600})
+const names = id => [...filesFor(id),'review.json','verification.json','delivery.md']
+const manifest = 'SHA256SUMS'
+
+function checkedText(dir,name) {
+  const path = join(dir,name)
+  const info = lstatSync(path)
+  assert.ok(info.isFile() && info.size > 0 && info.size <= 128 * 1024, 'expected a bounded file ' + name)
+  const bytes = readFileSync(path)
+  const text = bytes.toString('utf8')
+  assert.ok(Buffer.from(text).equals(bytes))
+  return text
+}
+
+function validate(id,{receipt:r,files}) {
+  const input = chosen(id)
+  assert.equal(r.case,id)
+  assert.equal(r.synthetic,true)
+  assert.equal(r.boundaries.liveProviderRequests,0)
+  for (const key of ['scope','goal','plan','acceptance']) assert.equal(r[key],input[key])
+  assert.equal(r.state,'done')
+  assert.equal(r.coldReopens,2)
+  assert.equal(r.usedAgentTurns,5)
+  assert.equal(r.outstanding,0)
+  assert.equal(r.publicationCount,1)
+  assert.deepEqual(r.reuse,{edition:1,nodes:9,state:'draft',turns:0})
+  assert.deepEqual(r.attempts.map(x => [x.node,x.attempt,x.agent,x.outcome]),[
+    ['plan',1,'codex','done'],['produce',1,'deepseek-harness','done'],['produce',2,'codex','done'],
+    ['review',1,'antigravity','done'],['deliver',1,'codex','done'],
+  ])
+  assert.equal(new Set(r.attempts.map(a => a.requestDigest)).size,5)
+  assert.ok(r.attempts.every(a => /^[a-f0-9]{64}$/.test(a.requestDigest)))
+  assert.deepEqual(r.recovery,{state:'unknown',unknown:1,allowed:['reconcile'],
+    requestDigest:r.attempts[1].requestDigest,resumed:'active',reassigned:'codex'})
+  assert.equal(r.events,r.trace.length)
+  assert.ok(r.trace.every((event,i) => event.seq === i+1))
+  assert.deepEqual(r.trace.filter(e => e.node && e.state === 'done').map(e => e.node),
+    ['scope','plan','brief','produce','share','review','verify','deliver','accept'])
+  const states = r.trace.filter(e => e.node === 'produce' && e.attempt === 1).map(e => e.state)
+  assert.ok(states.indexOf('unknown') >= 0 && states.indexOf('unknown') < states.indexOf('submitted') &&
+    states.indexOf('submitted') < states.indexOf('failed'))
+  assert.ok(r.rejectionReason.trim())
+  assert.deepEqual(Object.keys(files).sort(),names(id).sort())
+  assert.doesNotMatch(JSON.stringify({files,r}), /_LOCAL|private-session|private-runtime/)
+  const selected = Object.fromEntries(filesFor(id).map(name => [name,files[name]]))
+  const attached = filesFor(id).map(name => ({ name,bytes:Buffer.byteLength(files[name]),sha256:sha256(files[name]) }))
+  assert.deepEqual(r.handoff,attached)
+  const audit = JSON.parse(files['review.json'])
+  const {promptDigest,...report} = audit
+  assert.match(promptDigest,/^[a-f0-9]{64}$/)
+  assert.deepEqual(report,independentReview(id,{sourceId:'produce',sourceAttempt:2,material:{
+    files:attached.map(f => ({...f,excerpt:files[f.name]})), acceptance:r.acceptance, diff:files['change.diff']?.trimEnd(),
+  }}))
+  const parent = realpathSync(tmpdir())
+  const scratch = mkdtempSync(join(parent,'libravion-recheck-'))
+  try {
+    const result = verify(id,selected,audit,scratch)
+    assert.deepEqual(JSON.parse(files['verification.json']),result)
+    assert.ok(files['delivery.md'].includes(result.handover))
+    console.log(id, result.summary, '·', r.events, 'events')
+  } finally {
+    assert.equal(dirname(realpathSync(scratch)),parent)
+    assert.ok(basename(scratch).startsWith('libravion-recheck-'))
+    rmSync(scratch,{recursive:true})
+  }
+}
+
+function checksums(root) {
+  const paths = ['README.md','source.json',...projects.flatMap(id =>
+    [...names(id),'receipt.json'].map(name => id + '/' + name))]
+  return paths.sort().map(name => sha256(checkedText(root,name)) + '  ' + name + '\n').join('')
+}
+
+function replay(path) {
+  const root = realpathSync(path)
+  assert.deepEqual(readdirSync(root).sort(),['README.md','source.json',manifest,...projects].sort())
+  for (const id of projects) {
+    const dir = join(root,id)
+    assert.ok(lstatSync(dir).isDirectory())
+    assert.deepEqual(readdirSync(dir).sort(),[...names(id),'receipt.json'].sort())
+  }
+  const list = checkedText(root,manifest)
+  assert.equal(list,checksums(root),'file integrity mismatch')
+  const source = JSON.parse(checkedText(root,'source.json'))
+  assert.match(source.revision,/^[0-9a-f]{40}$/)
+  assert.ok(source.synthetic)
+  for (const id of projects) {
+    const dir = join(root,id)
+    const files = Object.fromEntries(names(id).map(n => [n,checkedText(dir,n)]))
+    validate(id,{files,receipt:JSON.parse(checkedText(dir,'receipt.json'))})
+  }
+  console.log('Validated synthetic files',root)
+  console.log('SHA256SUMS digest',sha256(list))
+}
+
+function generate(parent) {
+  const git = (...args) => execFileSync('git',args,{cwd:native,encoding:'utf8'}).trim()
+  const revision = git('rev-parse','HEAD')
+  const dirty = Boolean(git('status','--porcelain','--untracked-files=normal','--', '..'))
+  const result = spawnSync('cargo',['test','--offline','--locked','--bin','Libravion','workflow::tests::scenarios::',
+    '--','--nocapture','--test-threads=1'],{
+    cwd:native, encoding:'utf8', maxBuffer:8*1024*1024,
+    env:{...process.env,CARGO_PROFILE_TEST_DEBUG:'0',LIBRAVION_EXPORT_SYNTHETIC_PRODUCTS:'1'},
+  })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(result.stderr.slice(-2100) + result.stdout.slice(-850))
+  assert.equal(git('rev-parse','HEAD'),revision)
+  const records = result.stdout.split(/\r?\n/).filter(line => line.startsWith('PRODUCTIVITY_RESULT '))
+    .map(line => JSON.parse(line.slice('PRODUCTIVITY_RESULT '.length)))
+  assert.deepEqual(records.map(r => r.receipt.case).sort(),projects.slice().sort())
+  const root = mkdtempSync(join(realpathSync(parent),'libravion-productivity-'))
+  write(root,'source.json',pretty({synthetic:true,revision,dirty,generatedUtc:new Date().toISOString()}))
+  for (const {receipt, files} of records) {
+    const id = receipt.case
+    const dir = join(root,id)
+    mkdirSync(dir,{mode:0o700})
+    for (const name of names(id)) write(dir,name,files[name])
+    write(dir,'receipt.json',pretty(receipt))
+  }
+  write(root,'README.md',[
+    '# Libravion · 三类生产力任务（合成数据验证）','',
+    '　　[软件补丁](software/change.diff) · [金融样本及结果](empirical/result.json) · [研究论证](research/argument.md)','',
+    '　　每个目录中的 delivery.md 是交付说明，review.json 是独立程序的复核，verification.json 是产物实跑结果，receipt.json 是工作流回执。五轮中包括一次被驳回的首轮执行。请求结束与人工验收分别记录。','',
+    '　　仅使用合成样本、模拟人工操作、Codex 测试账本和本地 ACP 程序。回执里的 Agent 名称只标识被测试的接口。复算由单独脚本完成。未发起真实厂商请求，未验证真实订阅计费。','',
+    '　　在 source.json 对应的源码根目录，用 node apps/desktop/harness/workflow-productivity-check.mjs --verify 后接本目录路径，复验校验和、事件顺序、文件及结果。去掉 --verify 和路径可从头重跑三套任务。需要 Node、Git 与项目已缓存的 Rust 依赖。','',
+  ].join('\n'))
+  write(root,manifest,checksums(root))
+  replay(root)
+}
+
+const args = process.argv.slice(2)
+if (args.length === 0) generate(tmpdir())
+else if (args.length === 2 && args[0] === '--out-parent') generate(args[1])
+else if (args.length === 2 && args[0] === '--verify') replay(args[1])
+else throw new Error('Use --out-parent <existing directory> or --verify <evidence directory>')

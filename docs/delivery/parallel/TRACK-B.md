@@ -23,7 +23,8 @@
 | [√] D 观察结果 | 从 `5a9f0bba` 接续。用 D 的 `currentPreviewRuntime` 同时复核会话和 Energy。旧目录不得覆盖授权已撤、进程未就绪或握手异常。33 项前端合成用例及构建通过，原生授权及发送仍由 D 持有。#98 `029b0ed` 合入后建议由 D 把 `previewLinkProblem` 统一纳入现有读取函数，B 可去除对应字段复核 |
 | [√] V · 宿主 | 从 `ffa497a5` 接续。新增 `universe/adapters/productivity.ts` 组合既有投影，`workflow/observation.ts` 提供状态、预算、额度候选、交接、决定与原请求锁。C 的在途文件未改。另收到 E 主账户协作边界，产品登录不参与本线 Agent 授权或派发判据，无文件重叠。 |
 | [ ] 最小接线请求 · C 与集成人 | `hostWorkflow.view` 与 `workflowScope.inspect` 共用 `projectProductivity`，以当前面板填充候选，复读仍检查动作。`DesktopUniverse.tsx` 给 `Run` 传 `requestedAction={page.action} requestedReason={page.reason}`，免去重复抄写。详细接口见 [B 契约](../MULTI-AGENT-FRONTEND-CONTRACT.md)。仅宿主读法和可编辑预填，不改变权限 |
-| [ ] 验收 | 离线先核对每次请求对应的原生会话、独立复核与人工决定，再验证三类任务的产物和重启恢复。两家真实订阅的交接与复核待 Human 恢复和另行核验 |
+| [√] 三类产物 · 合成 | 接续 `ce939371`。实际 SQLite 引擎、ACP 测试进程和 Codex 模拟账本每例运行 5 轮，验证未决锁、原请求对账、驳回、改派、两次重开及跨项目复用。验证器复算并拒绝被改动的导出副本，重跑见[实施状态](../MULTI-AGENT-IMPLEMENTATION-STATUS.md) |
+| [ ] 验收 | 两家真实订阅的交接、独立复核与人工验收由 Human 暂停。离线的两次传输确认与程序复核不等同于真实模型复核或计费验证 |
 
 ## #91 历史工作树与基线
 
