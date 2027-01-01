@@ -2844,3 +2844,79 @@
   display: none;
 }
 
+
+/* The perspective of the compute: a read-only bar under the card of an
+   instance. It says what the host reported and changes nothing. When the
+   motion is off it appears at once. */
+.uni-xray {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--lr-border-subtle);
+  background: color-mix(in srgb, var(--lr-surface-inset) 76%, transparent);
+  font-size: var(--lr-type-11);
+  line-height: 14px;
+  color: var(--lr-text-secondary);
+  text-align: left;
+  animation: uni-xray-in 160ms ease-out;
+}
+
+.uni-xray-key {
+  color: var(--lr-text-muted);
+  margin-right: 6px;
+}
+
+.uni-xray-note {
+  color: var(--lr-color-brass);
+}
+
+@keyframes uni-xray-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uni-xray {
+    animation: none;
+  }
+}
+
+
+/* The chips of an excerpt open the chain of the excerpt. */
+button.uni-chip.is-citation {
+  cursor: pointer;
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  background: var(--lr-surface-inset);
+  padding: 0 6px;
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: 999px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.uni-chip.is-citation:hover {
+  color: var(--lr-text-primary);
+  border-color: var(--lr-border-default);
+}
+
+.uni-citation {
+  margin: var(--lr-space-1) 0;
+  font-size: var(--lr-type-11);
+  color: var(--lr-text-secondary);
+}
+
+.uni-chip.is-badge {
+  margin-right: 6px;
+}
+

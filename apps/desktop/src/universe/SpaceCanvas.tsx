@@ -21,6 +21,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { UniversePlanetNode, planetNodeData, type UniverseFlowNode } from './Planet'
+import { XRAY_HEIGHT, type XrayView } from './EnergyCard.tsx'
 import { UniverseRouteEdge, UniverseRouteMarkers, routeEdgeData, type UniverseFlowEdge } from './Route'
 import { GhostPreview } from './GhostPreview'
 import { PLANET_HEIGHT, PLANET_WIDTH } from './layout'
@@ -37,18 +38,20 @@ const edgeTypes = { universeRoute: UniverseRouteEdge }
 // The bounds of the drawn instances, in the coordinates of the flow. The
 // framing measures these, so the view is framed by what is on screen and
 // not by what the space remembers.
-function contentBounds(nodes: readonly UniverseFlowNode[]) {
+function contentBounds(
+  planets: readonly { x: number; y: number }[],
+  height: number,
+) {
+  if (!planets.length) return null
   let left = Infinity
   let top = Infinity
   let right = -Infinity
   let bottom = -Infinity
-  for (const node of nodes) {
-    const width = typeof node.style?.width === 'number' ? node.style.width : POD_WIDTH
-    const height = typeof node.style?.height === 'number' ? node.style.height : POD_HEIGHT
-    left = Math.min(left, node.position.x)
-    top = Math.min(top, node.position.y)
-    right = Math.max(right, node.position.x + width)
-    bottom = Math.max(bottom, node.position.y + height)
+  for (const planet of planets) {
+    left = Math.min(left, planet.x)
+    top = Math.min(top, planet.y)
+    right = Math.max(right, planet.x + POD_WIDTH)
+    bottom = Math.max(bottom, planet.y + height)
   }
   if (!Number.isFinite(left) || !Number.isFinite(right)) return null
   return { x: left, y: top, width: right - left, height: bottom - top }
@@ -88,6 +91,10 @@ export type SpaceCanvasProps = {
   workflowNodes: Record<string, WorkflowNodeProjection>
   // The shape of a proposal, drawn over the canvas as a ghost.
   ghost: GhostDrawing | null
+  // The perspective of the compute, per instance. It is read only.
+  xray: Record<string, XrayView>
+  // Whether the perspective is on the canvas right now.
+  xrayOn: boolean
   // The room the floating controls need above and below the instances, so
   // the framing never puts a card under them.
   bands: { top: number; bottom: number; ready: boolean }
@@ -123,6 +130,8 @@ function CanvasInner({
   details,
   workflowNodes,
   ghost,
+  xray,
+  xrayOn,
   bands,
   onGestureStart,
   onGesture,
@@ -162,6 +171,13 @@ function CanvasInner({
   // The instances as they are drawn right now.
   const nodesRef = useRef<UniverseFlowNode[]>([])
   nodesRef.current = nodes
+  // The bounds of the instances, measured from the space. The card grows by
+  // the perspective of the compute while the x-ray is on, and the framing
+  // follows it.
+  const bounds = useMemo(
+    () => contentBounds(space.planets, xrayOn ? POD_HEIGHT + XRAY_HEIGHT : POD_HEIGHT),
+    [space.planets, xrayOn],
+  )
 
   // The one line of the card: the last thing that happened to this
   // instance, or its goal when nothing happened yet. An event of another
@@ -200,6 +216,10 @@ function CanvasInner({
         // The host reported an execution for this run, or it did not.
         const executionObserved = !!observed?.execution
         const existing = byId.get(planet.id)
+        // The card grows by the perspective of the compute while the x-ray is
+        // on, so a card never lies on the one below it.
+        const style = { width: POD_WIDTH, height: xrayOn ? POD_HEIGHT + XRAY_HEIGHT : POD_HEIGHT }
+        const perspective = xrayOn ? xray[planet.id] ?? null : null
         if (existing) {
           const sameData =
             existing.data.planet === planet &&
@@ -212,13 +232,16 @@ function CanvasInner({
             existing.data.executionObserved === executionObserved &&
             existing.data.nodeState === nodeState &&
             existing.data.locked === locked &&
+            existing.data.xray === perspective &&
             existing.data.model === model
-          const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
+          const samePlace = existing.position.x === planet.x && existing.position.y === planet.y &&
+            existing.style?.height === style.height
           if (sameData && samePlace && existing.selected === selected) return existing
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState, locked),
+            style,
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState, locked, perspective),
             selected,
           }
         }
@@ -226,13 +249,13 @@ function CanvasInner({
           id: planet.id,
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
-          style: { width: POD_WIDTH, height: POD_HEIGHT },
-          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState, locked),
+          style,
+          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState, locked, perspective),
           selected,
         }
       })
     })
-  }, [space.planets, space.workflow, statuses, selectedPlanetId, editable, dimming, related, summaryOf, workflowNodes, locked])
+  }, [space.planets, space.workflow, statuses, selectedPlanetId, editable, dimming, related, summaryOf, workflowNodes, locked, xray, xrayOn])
 
   useEffect(() => {
     setEdges((current) => {
@@ -347,10 +370,7 @@ function CanvasInner({
       if (!canvas) return
       const width = canvas.clientWidth
       const height = canvas.clientHeight
-      const drawn = nodesRef.current
-      if (!width || !height || !drawn.length) return
-      const bounds = contentBounds(drawn)
-      if (!bounds) return
+      if (!width || !height || !bounds) return
       const view = frameSpace({
         bounds,
         width,
@@ -370,7 +390,7 @@ function CanvasInner({
         duration: animate && !reducedMotion ? 320 : 0,
       })
     },
-    [bands.bottom, bands.top, flow, reducedMotion],
+    [bands.bottom, bands.top, bounds, flow, reducedMotion],
   )
 
   // The first look at a space is framed by the canvas itself: the reader
@@ -412,8 +432,9 @@ function CanvasInner({
     return () => { observer.disconnect(); window.clearTimeout(timer) }
   }, [frameTheSpace, nodes.length, space.workflow, space.viewport])
 
-  // The floating controls took or gave their room: the framing follows,
-  // unless the reader has chosen a view of the space by hand.
+  // The floating controls took or gave their room, and the cards grew by
+  // the perspective of the compute: the framing follows, unless the reader
+  // has chosen a view of the space by hand.
   useEffect(() => {
     if (!fitted.current || chosen.current || !nodes.length || !bands.ready) return
     frameTheSpace(false)

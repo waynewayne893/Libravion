@@ -42,6 +42,7 @@ import {
   parallelState,
   podStatusLabel,
   sortTraceEvents,
+  UNKNOWN,
   traceFields,
   traceTime,
   type BranchInfo,
@@ -157,6 +158,8 @@ export function Inspector({
   // The settings that rarely change are folded away, so the live facts of
   // the instance stay on the first screen.
   const [configOpen, setConfigOpen] = useState(false)
+  // The chain of the excerpt, opened by the reader.
+  const [citationOpen, setCitationOpen] = useState(false)
   const planet = space.planets.find((item) => item.id === runtime.selectedPlanetId)
   const route = space.routes.find((item) => item.id === runtime.selectedRouteId)
   const node = planet ? nodes[planet.id] : undefined
@@ -293,6 +296,21 @@ export function Inspector({
   const lock = extended.lock ?? null
   const followUp = extended.followUp ?? null
   const sources = excerptSources(publication)
+  // The chain of the excerpt: the node it came from and the nodes that
+  // carry it. Both are what the host reported; nothing is guessed.
+  const citation = (() => {
+    const raw = publication?.source ?? null
+    const source = raw
+      ? space.planets.find((item) => item.nodeId === raw || item.id === raw)?.name ?? raw
+      : null
+    const entryId = publication?.entryId ?? null
+    const citing = entryId
+      ? space.planets
+          .filter((item) => (details[item.id]?.inputs ?? []).some((input) => input.id === entryId))
+          .map((item) => item.name)
+      : []
+    return { source, citing }
+  })()
   const locked = lockedBranch(branch)
   const branchChoices = branchOptions(branch)
   // The identity of the run, as far as the host reported it.
@@ -616,14 +634,32 @@ export function Inspector({
                 </div>
                 <div className="uni-review-evidence">
                   {sources.map((source) => (
-                    <span className="uni-chip" key={source.key}>
+                    <button
+                      key={source.key}
+                      tabIndex={0}
+                      type="button"
+                      className="uni-chip is-citation"
+                      aria-expanded={citationOpen}
+                      onClick={() => setCitationOpen((value) => !value)}
+                    >
                       {source.label} {source.value}
-                    </span>
+                    </button>
                   ))}
                 </div>
-                {typeof extended.publicationCount === 'number' && (
-                  <p className="uni-detail-muted">已发布摘录 {extended.publicationCount} 份</p>
+                {citationOpen && (
+                  <p className="uni-citation">
+                    来源节点 · {citation.source ?? UNKNOWN} → 引用节点 ·{' '}
+                    {citation.citing.length > 0 ? citation.citing.join('、') : UNKNOWN}
+                  </p>
                 )}
+                <p className="uni-detail-muted">
+                  <span className="uni-chip is-badge">
+                    状态 {podStatusLabel({ status: status as PodStatus })}
+                  </span>
+                  {typeof extended.publicationCount === 'number' && (
+                    <span className="uni-chip is-badge">已发布摘录 {extended.publicationCount} 份</span>
+                  )}
+                </p>
                 {(canPublish || canRevoke) && (
                   <span className="uni-detail-actions">
                     {canPublish && (

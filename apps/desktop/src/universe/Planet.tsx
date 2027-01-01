@@ -15,6 +15,7 @@ import { productAgentIds } from '../productAgents.ts'
 import type { Planet, PlanetStatus } from './model.ts'
 import { podStatusLabel, roleMark, type PodStatus } from './podView.ts'
 import { usePodActions } from './podActions.tsx'
+import { XRAY_SUGGESTION_NOTE, type XrayView } from './EnergyCard.tsx'
 
 export type UniversePlanetData = {
   planet: Planet
@@ -41,6 +42,8 @@ export type UniversePlanetData = {
   dimmed: boolean
   // The space is a reading right now: the card offers no write.
   locked: boolean
+  // The read-only perspective of the compute, while the x-ray is on.
+  xray: XrayView | null
 }
 
 export type UniverseFlowNode = Node<UniversePlanetData, 'universePlanet'>
@@ -57,6 +60,7 @@ export function planetNodeData(
   executionObserved = true,
   nodeState?: string,
   locked = false,
+  xray: XrayView | null = null,
 ): UniversePlanetData {
   const mark = roleMark(planet.role)
   return {
@@ -75,11 +79,12 @@ export function planetNodeData(
     editable,
     dimmed,
     locked,
+    xray,
   }
 }
 
 export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNode>) {
-  const { planet, status, agentLabel, roleLabel, summary, bound, phase, executionObserved, nodeState, mark, lead, editable, dimmed, locked } = data
+  const { planet, status, agentLabel, roleLabel, summary, bound, phase, executionObserved, nodeState, mark, lead, editable, dimmed, locked, xray } = data
   const actions = usePodActions()
   const [choosing, setChoosing] = useState(false)
   const session = actions ? actions.session(planet.id) : null
@@ -129,6 +134,29 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
       <span className="uni-pod-body">
         <span className="uni-pod-summary">{summary}</span>
       </span>
+      {/* The perspective of the compute: it is read only, it says what the
+          host reported, and it never changes the run. */}
+      {xray && (
+        <span className="uni-xray">
+          <span className="uni-xray-line">
+            <span className="uni-xray-key">模型能力</span>
+            {xray.capability}
+          </span>
+          <span className="uni-xray-line">
+            <span className="uni-xray-key">窗口状态</span>
+            {xray.window}
+          </span>
+          <span className="uni-xray-line">
+            <span className="uni-xray-key">接棒建议</span>
+            {xray.suggestion}
+            <span className="uni-xray-note">（{XRAY_SUGGESTION_NOTE}）</span>
+          </span>
+          <span className="uni-xray-line">
+            <span className="uni-xray-key">轮次预算</span>
+            {xray.budget}
+          </span>
+        </span>
+      )}
       {/* The foot of the card: the small facts of the instance, or the bar
           of its actions when it is selected. */}
       <span className="uni-pod-foot">

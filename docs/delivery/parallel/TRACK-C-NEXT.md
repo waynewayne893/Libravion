@@ -86,7 +86,7 @@
 
 - [x] **T2-1（Step 3）** 星座可执行计划预览、角色/依赖微调与宿主移交闭环
 - [x] **T2-2（Step 4 + Pack 1 遗留）** 时间轴回放、自动跟焦、画布取景与窄窗零遮挡
-- [ ] **T2-3（Step 4）** 算力透视层 Energy X-Ray 与跨 Agent 成果引用收口
+- [x] **T2-3（Step 4）** 算力透视层 Energy X-Ray 与跨 Agent 成果引用收口
 - [ ] **T2-4（Step 5）** 全矩阵视觉回归、Mac WKWebView 原生终验与边界审计
 
 ## 向 Track B 提的第三项接口需求
@@ -110,3 +110,8 @@
 - **从真实会话切回 Universe**：选中的节点与缩放保留。选中项写进本机存储的**视图状态**（不是运行事实，也不进后端），回到空间时按空间与实例逐项核对后再恢复。
 - **顶部非阻塞回执胶囊**：空间的每一次回执（保存、导入、布局确认）浮在画布顶部，不再把画布整体推下去；长任务在途时它一直可见。
 - **验收**：`npm run typecheck` 通过；`npm test` **1179 项，0 失败**（新增 `test/universe-replay-and-framing.test.mjs` 10 项：取景的四边留白与上下带、缩放上下限、事件合并成一条线、无时间戳的写法、横幅文案、某一步的状态、跟焦只认新出现的一个、短画布切紧凑态、时间轴控件、卡片的锁定标记）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs` 全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/02-pack2-replay-readonly-1280x720.png` 与 `03-pack2-narrow-compact-800x560.png`。
+### T2-3 · 算力透视层（Energy X-Ray）与跨 Agent 成果引用收口
+
+- **算力透视层**：按住 E（输入框有焦点时不触发）或点顶栏「算力透视」，画布写上 `data-xray="energy"`，每个实例叠一条**只读**透视条：模型能力、窗口状态（宿主原话，不换算余额也不倒计时）、宿主推荐的接棒首位（注明「只读建议，不自动切换」）、项目级轮次预算占比（用宿主自己报的轮次数字，不编造百分比）。宿主没报的写「宿主未报告」。透视开着时卡片变高，取景跟着重算，卡片之间不压。`prefers-reduced-motion` 下瞬时显隐。
+- **跨 Agent 成果引用收口**：摘录芯片（条目 / 版本 / 来源）可点，展开后写「来源节点 · X → 引用节点 · Y」；发布份数与节点状态做成徽章。来源节点按宿主给的 source 解析到空间里的实例，引用节点按宿主报的条目在实例的材料里查找，宿主没报就写「宿主未报告」。
+- **验收**：`npm run typecheck` 通过；`npm test` **1184 项，0 失败**（新增 `test/universe-energy-xray.test.mjs` 5 项：宿主原话、缺失即「宿主未报告」、接棒首位、建议只是建议、预算占比用宿主数字）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs` 全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/04-pack2-energy-xray-held-1280x720.png` 与 `05-pack2-energy-xray-switch-1280x720.png`。

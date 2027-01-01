@@ -24,11 +24,21 @@ import { ghostDrawing, handoffPlacement, type GhostDrawing } from './spatial.ts'
 import {
   attentionSummary,
   attentionTargets,
+  budgetSummary,
   isCompactCanvas,
   mergeTimeline,
   newAttention,
+  readEnergyEvidence,
   timelineStatusAt,
+  UNKNOWN,
 } from './podView.ts'
+import {
+  xrayCapability,
+  xraySuggestion,
+  xrayWindow,
+  type EnergyEvidence,
+  type XrayView,
+} from './EnergyCard.tsx'
 import { ReplayScrubber } from './ReplayScrubber'
 import { activeSpace, createUniverseStore, type UniverseStore } from './store.ts'
 import {
@@ -189,6 +199,11 @@ export function UniverseView({
   // short enough for the compact ones.
   const [bands, setBands] = useState({ top: 0, bottom: 0, ready: false })
   const [compact, setCompact] = useState(false)
+  // The perspective of the compute: the switch keeps it on, the key holds
+  // it for as long as the key is down.
+  const [xray, setXray] = useState(false)
+  const [xrayHeld, setXrayHeld] = useState(false)
+  const xrayOn = xray || xrayHeld
   // The elements the framing measures: the strip at the top of the stage,
   // the dock at the bottom and the stage itself.
   const topRef = useRef<HTMLDivElement>(null)
@@ -230,6 +245,27 @@ export function UniverseView({
     (planetId: string) => space?.planets.find((planet) => planet.id === planetId)?.name ?? planetId,
     [space?.planets],
   )
+  // The perspective of the compute, per instance. It is what the host
+  // reported: a field the host did not report says so.
+  const xrayByPlanet = useMemo(() => {
+    const out: Record<string, XrayView> = {}
+    const budget = budgetSummary(projectBudget)
+    for (const planet of space?.planets ?? []) {
+      const node = nodes[planet.id]
+      const nodeEnergy = (node as { energy?: EnergyEvidence | null } | undefined)?.energy
+      const detail = details[planet.id] as { energy?: EnergyEvidence | null } | undefined
+      const evidence = nodeEnergy !== undefined
+        ? readEnergyEvidence(node)
+        : detail?.energy ?? null
+      out[planet.id] = {
+        capability: xrayCapability(evidence),
+        window: xrayWindow(evidence),
+        suggestion: xraySuggestion(evidence),
+        budget: budget || UNKNOWN,
+      }
+    }
+    return out
+  }, [details, nodes, projectBudget, space?.planets])
 
   // The templates of the local store. They are shapes, never a run.
   useEffect(() => {
@@ -745,6 +781,12 @@ export function UniverseView({
         focusSelected()
         return
       }
+      if ((event.key === 'e' || event.key === 'E') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        // The perspective of the compute is held for as long as the key is
+        // down. A field that has the focus keeps its own keys.
+        setXrayHeld(true)
+        return
+      }
       if ((event.key === 'Delete' || event.key === 'Backspace') && viewMode === 'edit') {
         const planetId = runtime.selectedPlanetId
         const routeId = runtime.selectedRouteId
@@ -773,6 +815,21 @@ export function UniverseView({
     covered,
     viewMode,
   ])
+
+  // The hold of the perspective of the compute ends with the key, and
+  // with the window that had the focus.
+  useEffect(() => {
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === 'e') setXrayHeld(false)
+    }
+    const onBlur = () => setXrayHeld(false)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [])
 
   // What the run view shows first: how many instances are in which state.
   const runSummary = useMemo(() => {
@@ -929,6 +986,7 @@ export function UniverseView({
         (compact ? ' is-compact' : '') +
         (replaying ? ' is-replay' : '')
       }
+      data-xray={xrayOn ? 'energy' : undefined}
     >
       <header className="universe-bar">
         <SpaceManager
@@ -998,6 +1056,16 @@ export function UniverseView({
                     : '尚未保存'}
             </span>
           )}
+          <button
+            tabIndex={0}
+            type="button"
+            className="uni-button is-toggle"
+            aria-pressed={xrayOn}
+            title="算力透视：按住 E 可临时打开，只读，不改运行"
+            onClick={() => setXray((value) => !value)}
+          >
+            算力透视
+          </button>
           <span className="universe-sep" />
           <button
             tabIndex={0}
@@ -1119,6 +1187,8 @@ export function UniverseView({
           details={details}
           workflowNodes={nodes}
           ghost={ghost}
+          xray={xrayByPlanet}
+          xrayOn={xrayOn}
         />
         </PodActionsProvider>
         {/* The floating island under the canvas. In the edit view it holds
