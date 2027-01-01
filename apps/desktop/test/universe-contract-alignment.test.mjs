@@ -342,11 +342,13 @@ test('the wiring list still matches what the core has and has not brought over',
   assert.ok(!host.includes('budgetUnavailable'), 'the note chain now covers budgetUnavailable')
   assert.ok(!host.includes('requirementsUnavailable'), 'the note chain now covers requirementsUnavailable')
 
-  // The delivery document still lists every one of them.
+  // The delivery document still lists every one of them. The ranked
+  // candidates the view waits for are on the list too: a wiring list that
+  // forgets them is a wiring list the core line cannot work from.
   for (const name of [
     'publicationCount', 'followUp', 'projectBudget',
     'budgetUnavailable', 'requirementsUnavailable',
-    'publication', 'branch', 'lock', 'stalePreview',
+    'publication', 'branch', 'lock', 'stalePreview', 'candidates',
   ]) {
     assert.ok(doc.includes(name), 'the wiring list still mentions ' + name)
   }
