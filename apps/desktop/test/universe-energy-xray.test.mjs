@@ -62,6 +62,41 @@ test('the recommendation is a note and never a switch', async () => {
   assert.equal(XRAY_SUGGESTION_NOTE, '只读建议，不自动切换', 'the note says the recommendation changes nothing')
 })
 
+test('a field that has the focus keeps its own keys', async () => {
+  const { xrayKeyIntent, isTextField } = await loadDesktopModule('/src/universe/EnergyCard.tsx')
+  assert.equal(
+    xrayKeyIntent({ key: 'e', phase: 'down', target: { tagName: 'INPUT' } }),
+    null,
+    'a field does not open the perspective',
+  )
+  assert.equal(
+    xrayKeyIntent({ key: 'e', phase: 'down', target: { tagName: 'TEXTAREA' } }),
+    null,
+    'a text area does not open it either',
+  )
+  assert.equal(
+    xrayKeyIntent({ key: 'e', phase: 'down', target: { tagName: 'DIV' } }),
+    'hold',
+    'the key opens the perspective',
+  )
+  assert.equal(xrayKeyIntent({ key: 'e', phase: 'up' }), 'release', 'letting the key go restores it')
+  assert.equal(xrayKeyIntent({ key: 'a', phase: 'down' }), null, 'another key does nothing')
+  assert.equal(
+    isTextField({ tagName: 'DIV', isContentEditable: true }),
+    true,
+    'an editable field keeps its own keys',
+  )
+})
+
+test('a gesture of the reader stops the follow and says so', async () => {
+  const { followAfterGesture } = await loadDesktopModule('/src/universe/EnergyCard.tsx')
+  const on = followAfterGesture(true)
+  assert.equal(on.follow, false, 'the follow steps back')
+  assert.match(String(on.notice), /已暂停跟焦/, 'and it says so')
+  const off = followAfterGesture(false)
+  assert.equal(off.notice, null, 'a view the reader moves on their own says nothing')
+})
+
 test('the budget of the project is the share the host counts', async () => {
   const { budgetSummary } = await loadDesktopModule('/src/universe/podView.ts')
   const line = budgetSummary({

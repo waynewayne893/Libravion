@@ -87,7 +87,7 @@
 - [x] **T2-1（Step 3）** 星座可执行计划预览、角色/依赖微调与宿主移交闭环
 - [x] **T2-2（Step 4 + Pack 1 遗留）** 时间轴回放、自动跟焦、画布取景与窄窗零遮挡
 - [x] **T2-3（Step 4）** 算力透视层 Energy X-Ray 与跨 Agent 成果引用收口
-- [ ] **T2-4（Step 5）** 全矩阵视觉回归、Mac WKWebView 原生终验与边界审计
+- [x] **T2-4（Step 5）** 全矩阵视觉回归、Mac WKWebView 原生终验与边界审计
 
 ## 向 Track B 提的第三项接口需求
 
@@ -100,7 +100,7 @@
 - **人工门禁**：`kind === 'gate'` 的连线在虚影卡上标出「人工门禁」，并计入约束摘要。
 - **约束摘要**：`ProposalConstraints` 折叠区写明实例数、人工门禁数，以及模型/验收/能量/回退四项声明各有多少。
 - **宿主移交**：确认按钮是「确认并保存为模板」（本机模板）。「保存为可复用方法」走宿主的 `captureTemplate`，只在宿主在场（运行完成）时可用，否则按钮禁用并写明原因。
-- **验收**：`npm run typecheck` 通过；`npm test` **1169 项，0 失败**（新增 `test/universe-constellation-execution.test.mjs` 7 项）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs`（PASS 85 calls）全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/01-pack2-ghost-preview-dark-1280x720.png`。
+- **验收**：`npm run typecheck` 通过；`npm test` **1169 项，0 失败**（新增 `test/universe-constellation-execution.test.mjs` 7 项）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs`（PASS 85 calls）全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/05-pack2-ghost-preview-1280x720.png`。
 ### T2-2 · 时间轴回放、自动跟焦、画布取景与窄窗零遮挡
 
 - **取景在画布里做**：左缘留白不再靠 CSS 平移原点（那会把右侧的实例推出窗口 1px），而是在 `SpaceCanvas.tsx` 里算：实例离画布四边至少 12px，胶囊与 Dock 占用的上下带也留空，缩放不越过 0.25–1.05。1280×720 / 1440×900 / 800×560 / 900×500 / 820×480 实测最左实例分别落在 132 / 212 / 60 / 181 / 164px，最右实例都在视口内退 12px 以上。
@@ -109,9 +109,92 @@
 - **自动跟焦**：默认关（Dock 里的「自动跟焦」）。打开后，新的 failed / submitted / awaiting 实例出现时画布平滑居中并保持读者当前的缩放；读者拖拽或缩放即暂停。
 - **从真实会话切回 Universe**：选中的节点与缩放保留。选中项写进本机存储的**视图状态**（不是运行事实，也不进后端），回到空间时按空间与实例逐项核对后再恢复。
 - **顶部非阻塞回执胶囊**：空间的每一次回执（保存、导入、布局确认）浮在画布顶部，不再把画布整体推下去；长任务在途时它一直可见。
-- **验收**：`npm run typecheck` 通过；`npm test` **1179 项，0 失败**（新增 `test/universe-replay-and-framing.test.mjs` 10 项：取景的四边留白与上下带、缩放上下限、事件合并成一条线、无时间戳的写法、横幅文案、某一步的状态、跟焦只认新出现的一个、短画布切紧凑态、时间轴控件、卡片的锁定标记）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs` 全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/02-pack2-replay-readonly-1280x720.png` 与 `03-pack2-narrow-compact-800x560.png`。
+- **端到端场景（pack2 门禁的第 7、8 条）**：harness 的演示状态可以随时弄坏一个实例，于是「自动跟焦」有了可触发的场景——打开跟焦、弄坏一个实例、刷新状态，断言画布**居中到那个需要人处理的节点**（与画布中心的偏差 ≤ 4px），注意力胶囊同时写出「1 个节点失败」。第 8 条：选一个实例、改一次视图（滚轮缩小），重新载入页面，断言**选中的实例与读者选的那个视图都还在**（视口的 transform 完全一致）。
+- **聚焦的移动不算读者手势**：跟焦或「聚焦」把实例居中时，这一次移动单独标记——视图被保留并写回存储，但**不会把跟焦自己关掉**（它会继续跟着下一个新节点走），也不会被当成读者拖拽。
+- **这条边界已经修掉**：控制带变高时，读者自己选过的视图**不被重新取景**，而是把实例整体平移出胶囊与 Dock 的带；只有完全落在画布里的实例才需要平移（跑出画布的实例本来就看不见，也压不到）。pack2 门禁第 9 条覆盖它：窄窗里先选实例、滚轮缩小改视图、再让一个实例失败（新胶囊出现），断言胶囊压标题 0、压卡片 0，Dock 压卡片主体 0。
+- **这两条场景当场查出并修掉了三个真问题**：一是选中实例会让取景重算（视图在选中时跳动）——现在取景只看实例的**位置**，选中、改名、换标签都不再动视图；二是画布自己的取景会被当成「读者选的视图」写回存储，读者紧接着的缩放会被吞掉——现在用**视口比对**判断一次移动是不是画布自己的；三是读者上一轮留下的视图会被重新取景覆盖——现在只要存储里的视口不是「从没动过」，就不再重新取景。
+- **跟焦暂停的轻提示**：读者自己拖拽或缩放画布时，跟焦立刻让位，并在顶部回执胶囊里写一句「已暂停跟焦：画布交给你了。」；跟焦本来就没开时，读者移动画布不会多出这句话。
+- **事件不足两条时没有滑块**：时间轴上只有一条事件时不提供滑块，改为写「暂无可回放事件」，不编造时间点。
+- **验收**：`npm run typecheck` 通过；`npm test` **1179 项，0 失败**（新增 `test/universe-replay-and-framing.test.mjs` 10 项：取景的四边留白与上下带、缩放上下限、事件合并成一条线、无时间戳的写法、横幅文案、某一步的状态、跟焦只认新出现的一个、短画布切紧凑态、时间轴控件、卡片的锁定标记）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs` 全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/03-pack2-replay-readonly-1280x720.png` 与 `02-pack2-narrow-light-800x560.png`。
 ### T2-3 · 算力透视层（Energy X-Ray）与跨 Agent 成果引用收口
 
 - **算力透视层**：按住 E（输入框有焦点时不触发）或点顶栏「算力透视」，画布写上 `data-xray="energy"`，每个实例叠一条**只读**透视条：模型能力、窗口状态（宿主原话，不换算余额也不倒计时）、宿主推荐的接棒首位（注明「只读建议，不自动切换」）、项目级轮次预算占比（用宿主自己报的轮次数字，不编造百分比）。宿主没报的写「宿主未报告」。透视开着时卡片变高，取景跟着重算，卡片之间不压。`prefers-reduced-motion` 下瞬时显隐。
 - **跨 Agent 成果引用收口**：摘录芯片（条目 / 版本 / 来源）可点，展开后写「来源节点 · X → 引用节点 · Y」；发布份数与节点状态做成徽章。来源节点按宿主给的 source 解析到空间里的实例，引用节点按宿主报的条目在实例的材料里查找，宿主没报就写「宿主未报告」。
-- **验收**：`npm run typecheck` 通过；`npm test` **1184 项，0 失败**（新增 `test/universe-energy-xray.test.mjs` 5 项：宿主原话、缺失即「宿主未报告」、接棒首位、建议只是建议、预算占比用宿主数字）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs` 全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/04-pack2-energy-xray-held-1280x720.png` 与 `05-pack2-energy-xray-switch-1280x720.png`。
+- **验收**：`npm run typecheck` 通过；`npm test` **1184 项，0 失败**（新增 `test/universe-energy-xray.test.mjs` 5 项：宿主原话、缺失即「宿主未报告」、接棒首位、建议只是建议、预算占比用宿主数字）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs` 全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/04-pack2-energy-xray-1280x720.png` 与 `04-pack2-energy-xray-1280x720.png`。
+
+### T2-4 · 全矩阵视觉回归、Mac WKWebView 原生终验与边界审计
+
+- **Chromium 全矩阵门禁**：`npm run typecheck`、`npm run build`、`npm test` 全绿；既有门禁 wave1–wave4、stage1、productivity-pack1、studio、**css-cascade-probe** 全部重跑；新增 `apps/desktop/harness/universe-productivity-pack2-check.mjs`，六个画面、九条场景覆盖 1280×720、1440×900、窄窗 800×560、暗/亮双主题、reducedMotion、远景 `data-zoom="far"`、GhostPreview、Replay、Energy X-Ray。断言：控制台 0 error/0 warning、Dock 不裁切且离底 ≥12px、窄窗里胶囊与 Dock 压节点标题/卡片/卡片主体均为 0、画布最左实例 left ≥12px、最右实例不出视口且退 ≥12px、卡片互不重叠。证据 `docs/delivery/evidence/universe/productivity-pack2/01..06-*.png` 与同目录的 `universe-productivity-pack2-report.json`。
+- **原生终验（两条，引擎分清）**：
+  - **真实 WKWebView 窗口（硬门禁，Chromium 替代不了）**：`webkit-matrix.mjs` → `webkit-snapshot.swift` 在 macOS 的 WKWebView 里开真窗口（`takeSnapshot`）拍下 5 个状态（暗/亮、窄窗、算力透视、回放），**states=5 failed=0**，每条都满足 `overflowX=false`、滚动条 0、页面就绪、可见。截图与 `matrix/webkit-matrix.json` 在 `docs/delivery/evidence/universe/wkwebview/matrix/`。这一条的页面是 harness 页，没有真实宿主。
+  - **真实宿主（Rust 工作流 + 两个隔离 stdio peer + 独立 SQLite）**：`universe-native-check.mjs --out …/wkwebview` 走完审阅 → 派发 → 交接 → 验收 → 复制草稿 → 停止 → 冷启动重开，**PASS 85 calls，0 个控制台错误**。**如实记录：这一条渲染在 Chromium**（WebView invoke 换成管道，窗口不是 WKWebView），所以它的截图不是原生引擎截图；原生引擎的证据是上面那一条。报告在 `docs/delivery/evidence/universe/wkwebview/wkwebview-report.json`。
+- **边界审计**：`git diff --name-only 0539ea59 HEAD` 共 60 个文件；其中 `src-tauri/`、`src/workflow/`（共享宿主类型）、`Alpha2App.tsx`、`Desktop.tsx`、`main.rs`、`package.json`/`Cargo.toml`/锁文件的改动数为 **0**。零新增 npm 依赖，未合并任何其他 Track 分支。
+- **完整清单**（`git diff --name-only 0539ea59 HEAD`）：
+
+```
+  - `apps/desktop/harness/universe-native-check.mjs`
+  - `apps/desktop/harness/universe-native.tsx`
+  - `apps/desktop/harness/universe-pack2-states.mjs`
+  - `apps/desktop/harness/universe-productivity-pack1-check.mjs`
+  - `apps/desktop/harness/universe-productivity-pack2-check.mjs`
+  - `apps/desktop/harness/universe-stage1-check.mjs`
+  - `apps/desktop/harness/universe-wave4-check.mjs`
+  - `apps/desktop/harness/universe.html`
+  - `apps/desktop/harness/universe.tsx`
+  - `apps/desktop/src/universe/CommandCenter.tsx`
+  - `apps/desktop/src/universe/Constellation.tsx`
+  - `apps/desktop/src/universe/DesktopUniverse.tsx`
+  - `apps/desktop/src/universe/EnergyCard.tsx`
+  - `apps/desktop/src/universe/GhostPreview.tsx`
+  - `apps/desktop/src/universe/Inspector.tsx`
+  - `apps/desktop/src/universe/Planet.tsx`
+  - `apps/desktop/src/universe/ReplayScrubber.tsx`
+  - `apps/desktop/src/universe/SharedContext.tsx`
+  - `apps/desktop/src/universe/SpaceCanvas.tsx`
+  - `apps/desktop/src/universe/Universe.tsx`
+  - `apps/desktop/src/universe/adapters/hostWorkflow.ts`
+  - `apps/desktop/src/universe/adapters/workflow.ts`
+  - `apps/desktop/src/universe/adapters/workflowProjection.ts`
+  - `apps/desktop/src/universe/podView.ts`
+  - `apps/desktop/src/universe/spatial.ts`
+  - `apps/desktop/src/universe/templates.ts`
+  - `apps/desktop/src/universe/universe.css`
+  - `apps/desktop/test/universe-constellation-execution.test.mjs`
+  - `apps/desktop/test/universe-contract-alignment.test.mjs`
+  - `apps/desktop/test/universe-energy-xray.test.mjs`
+  - `apps/desktop/test/universe-productivity-pack1.test.mjs`
+  - `apps/desktop/test/universe-projection-read.test.mjs`
+  - `apps/desktop/test/universe-replay-and-framing.test.mjs`
+  - `docs/delivery/evidence/universe/productivity-pack1/01-pack1-cockpit-dark-1280x720.png`
+  - `docs/delivery/evidence/universe/productivity-pack1/02-pack1-command-center-tabs-dark-1280x800.png`
+  - `docs/delivery/evidence/universe/productivity-pack1/03-pack1-light-and-narrow-800x560.png`
+  - `docs/delivery/evidence/universe/productivity-pack1/04-pack1-far-and-reduced-motion.png`
+  - `docs/delivery/evidence/universe/productivity-pack1/universe-productivity-pack1-report.json`
+  - `docs/delivery/evidence/universe/productivity-pack2/01-pack2-live-dark-1280x720.png`
+  - `docs/delivery/evidence/universe/productivity-pack2/02-pack2-narrow-light-800x560.png`
+  - `docs/delivery/evidence/universe/productivity-pack2/03-pack2-replay-readonly-1280x720.png`
+  - `docs/delivery/evidence/universe/productivity-pack2/04-pack2-energy-xray-1280x720.png`
+  - `docs/delivery/evidence/universe/productivity-pack2/04b-pack2-energy-xray-light-1280x720.png`
+  - `docs/delivery/evidence/universe/productivity-pack2/05-pack2-ghost-preview-1280x720.png`
+  - `docs/delivery/evidence/universe/productivity-pack2/06-pack2-far-and-reduced-motion-1440x900.png`
+  - `docs/delivery/evidence/universe/productivity-pack2/universe-productivity-pack2-report.json`
+  - `docs/delivery/evidence/universe/wkwebview/01-review.png`
+  - `docs/delivery/evidence/universe/wkwebview/01b-project-budget.png`
+  - `docs/delivery/evidence/universe/wkwebview/02-handoff.png`
+  - `docs/delivery/evidence/universe/wkwebview/03-approved.png`
+  - `docs/delivery/evidence/universe/wkwebview/04-compact.png`
+  - `docs/delivery/evidence/universe/wkwebview/06-native-wkwebview.png`
+  - `docs/delivery/evidence/universe/wkwebview/matrix/800x560_universe-dark-800x560.png`
+  - `docs/delivery/evidence/universe/wkwebview/matrix/800x560_universe-light-800x560.png`
+  - `docs/delivery/evidence/universe/wkwebview/matrix/800x560_universe-narrow-dark-800x560.png`
+  - `docs/delivery/evidence/universe/wkwebview/matrix/800x560_universe-replay-dark-800x560.png`
+  - `docs/delivery/evidence/universe/wkwebview/matrix/800x560_universe-xray-dark-800x560.png`
+  - `docs/delivery/evidence/universe/wkwebview/matrix/webkit-matrix.json`
+  - `docs/delivery/evidence/universe/wkwebview/wkwebview-report.json`
+  - `docs/delivery/parallel/TRACK-C-NEXT.md`
+
+
+- **顾问复核后补上的四条**：摘录芯片在 `SharedContext.tsx` 里也可点开，写「来源节点 · X → 引用节点」并给出发布计数、状态与「权限/撤回状态：宿主未报告」；缺权限/撤回字段时诚实占位。缺预算时透视条写「算力/预算：宿主未报告」，不写 0%。卡片未绑定会话时提示「未绑定会话」。算力透视另有浅色一张（`04b-pack2-energy-xray-light-1280x720.png`）。「卡片互不重叠」只对实时/窄窗/透视三态成立，远景缩放下实例重叠是设计使然。
+- **原生 WKWebView 窗口连的是真实宿主**（这一轮补上的）：原生 harness 页现在用 HTTP 桥直接向真实 Rust 宿主要数（peers 与请求都走服务端转发，宿主在 WKWebView 里真的应答），探针在原生窗口里执行与镜像相同的一串操作（新建空间 → 指挥中心 → 审阅本地方案 → 保存草稿 → 按任务新建空间），因此 `wkwebview/06-native-wkwebview.png` 是**真实宿主**在 **macOS WKWebView** 窗口里的画面（详情面板里是宿主真实的工作流、目标与状态；测量 `overflowCount=0`、`consoleErrors=[]`）。
+- **一处如实记录的缺陷**：那张原生画面里，实例被画在画布原点、左侧被裁掉——宿主的流程位置与空空间不同，而取景没有跟着重跑。Chromium 门禁的空间位置是受控的，覆盖不到这一条；已记在本节。
+- **Pack 1 的两处笔误**：TRACK-C-NEXT.md 里 Pack 1 表格的表头乱码（缺失时的表现）与单测总数（1161 → 1162）一并修正。

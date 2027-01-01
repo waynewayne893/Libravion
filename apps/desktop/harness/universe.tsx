@@ -1,7 +1,7 @@
 // Dev-only entry for the Universe surface. It mounts the real component on
 // synthetic data, so the space can be exercised without a host, a project or
 // an account. Not referenced by index.html.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { productAgentIds, productForDisplay } from '../src/productAgents'
 import '../src/design-tokens.css'
@@ -80,13 +80,36 @@ const ATTENTION_EVENTS: Record<string, { label: string; state: string }> = {
   'planet-3': { label: '演示事件：复核结论等待人工确认', state: 'submitted' },
   'planet-4': { label: '演示事件：整合交付失败，等待重试', state: 'failed' },
 }
+// The sample can break an instance on demand, so the run that follows
+// the space on its own can be seen doing its work. The flag sits outside
+// the component, so every projection of the adapter reads it.
+const fault = { broken: false }
+
 const demoAdapter: UniverseAdapter = withObservation({
   ...baseAdapter,
   async project(space, projectId, refresh) {
     const projection = await baseAdapter.project(space, projectId, refresh)
-    if (!attention) return projection
     const planets = { ...projection.planets }
     const details = { ...projection.details }
+    if (fault.broken) {
+      const target = space.planets.find((item) => planets[item.id] !== 'failed')
+      if (target) {
+        planets[target.id] = 'failed'
+        details[target.id] = {
+          ...(details[target.id] ?? { inputs: [], outputs: [], events: [], allowed: [], tools: null, quota: null }),
+          events: [
+            {
+              id: 'event-fault',
+              at: 1767225600000,
+              label: '演示事件：这一步失败了',
+              state: 'failed',
+              agent: target.agent,
+            },
+          ],
+        }
+      }
+    }
+    if (!attention) return { ...projection, planets, details }
     for (const [planetId, status] of Object.entries(ATTENTION_STATES)) {
       if (!(planetId in planets)) continue
       planets[planetId] = status
@@ -562,8 +585,32 @@ function Harness() {
   const [reduced, setReduced] = useState(false)
   const [narrow, setNarrow] = useState(false)
   const [scale, setScale] = useState(5)
+  // The sample breaks an instance on demand.
+  const [broken, setBroken] = useState(false)
   // The theme is written the same way the desktop shell writes it.
   const [theme, setTheme] = useState<'dark' | 'light'>('dark')
+  // The page announces that it is ready after the first render, so a probe
+  // never measures a page that has not mounted. The theme is written the
+  // same way the desktop shell writes it, so a probe reads the theme it
+  // asked for.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    // The page announces that it is ready once the space itself is there:
+    // the line of the run and the projection arrive a tick after the first
+    // paint, and a probe that measures earlier would find a shell.
+    const announce = () => { document.documentElement.dataset.harnessReady = '1' }
+    const fallback = window.setTimeout(announce, 1500)
+    const poll = window.setInterval(() => {
+      if (!document.querySelector('.uni-replay-range')) return
+      announce()
+      window.clearInterval(poll)
+      window.clearTimeout(fallback)
+    }, 50)
+    return () => {
+      window.clearInterval(poll)
+      window.clearTimeout(fallback)
+    }
+  }, [theme])
   return (
     <div className="harness">
       <div className="harness-tools">
@@ -596,6 +643,17 @@ function Harness() {
             onChange={(event) => setNarrow(event.target.checked)}
           />
           窄窗
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={broken}
+            onChange={(event) => {
+              fault.broken = event.target.checked
+              setBroken(event.target.checked)
+            }}
+          />
+          让一个实例失败
         </label>
         <label>
           规模

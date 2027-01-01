@@ -2830,7 +2830,6 @@
 }
 
 .universe.is-compact .uni-dock {
-  bottom: 10px;
   padding: 2px var(--lr-space-1);
   gap: 4px;
 }
@@ -2888,6 +2887,11 @@
   }
 }
 
+/* The switch of the application itself turns the motion off as well. */
+.uni-canvas.is-reduced-motion .uni-xray {
+  animation: none;
+}
+
 
 /* The chips of an excerpt open the chain of the excerpt. */
 button.uni-chip.is-citation {
@@ -2911,6 +2915,7 @@ button.uni-chip.is-citation:hover {
 }
 
 .uni-citation {
+  flex: 1 1 100%;
   margin: var(--lr-space-1) 0;
   font-size: var(--lr-type-11);
   color: var(--lr-text-secondary);

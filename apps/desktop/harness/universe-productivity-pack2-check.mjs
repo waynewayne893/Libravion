@@ -353,7 +353,18 @@ try {
   assert.equal(xray.podPairs, 0, 'the cards do not lie on one another')
   assert.ok(xray.topmost >= xray.canvas.t, 'the first card stays inside the drawing area')
   assert.ok(xray.bottommost <= xray.canvas.b, 'the last card stays inside the drawing area')
+  assert.equal(xray.dockHitsPods, 0, 'the dock does not lie on a card while the perspective is on')
+  assert.equal(xray.dockHitsBodies, 0, 'the dock does not lie on the body of a card while the perspective is on')
   await snap('04-pack2-energy-xray-1280x720')
+  await evalJson("(() => { document.documentElement.dataset.theme = 'light'; return true; })()")
+  await sleep(900)
+  const xrayLight = await evalJson(PROBE)
+  report.checks.xrayLight = xrayLight
+  assert.equal(xrayLight.bars, xray.bars, 'the perspective is on in the light theme too')
+  assert.equal(xrayLight.dockHitsPods, 0, 'the dock does not lie on a card in the light theme')
+  await snap('04b-pack2-energy-xray-light-1280x720')
+  await evalJson("(() => { document.documentElement.dataset.theme = 'dark'; return true; })()")
+  await sleep(600)
   await evalJson([
     "(() => {",
     "  const b = [...document.querySelectorAll('button')].find(x => (x.innerText || '').trim() === '算力透视');",
@@ -417,7 +428,26 @@ try {
     "})()",
   ].join('\n'))
   assert.equal(reduced.found, true, 'the sample page has the motion switch')
-  await sleep(1600)
+  await sleep(1200)
+  const zoomedOut = await evalJson([
+    "(() => {",
+    "  const pane = document.querySelector('.react-flow__pane');",
+    "  if (!pane) return { zoomed: false };",
+    "  const box = pane.getBoundingClientRect();",
+    "  for (let i = 0; i < 8; i++) {",
+    "    pane.dispatchEvent(new WheelEvent('wheel', {",
+    "      deltaY: 240,",
+    "      clientX: box.left + box.width / 2,",
+    "      clientY: box.top + box.height / 2,",
+    "      bubbles: true,",
+    "      cancelable: true,",
+    "    }));",
+    "  }",
+    "  return { zoomed: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(zoomedOut.zoomed, true, 'the canvas was zoomed out')
+  await sleep(1400)
   const far = await evalJson(PROBE)
   report.checks.far = far
   assert.equal(far.zoom, 'far', 'the far view is far')
@@ -426,6 +456,163 @@ try {
   assert.ok(far.rightmost <= far.canvas.r - 12, 'the rightmost instance stays inside the drawing area')
   assert.ok(far.dockGap >= 12, 'the floating dock stands above the bottom in the far view')
   await snap('06-pack2-far-and-reduced-motion-1440x900')
+
+
+  // ---- 7. the run that follows the space on its own ---------------------
+  await setSize(1280, 720)
+  await send('Page.navigate', { url: origin + '/harness/universe.html' })
+  await waitFor('.uni-planet', 'the space')
+  await evalJson(PAGE_HELPERS)
+  await sleep(2200)
+  const followSwitch = await evalJson("(() => { const b = window.__lr.byText('.uni-dock .uni-button', '自动跟焦'); if (!b) return false; return window.__lr.click(b); })()")
+  assert.equal(followSwitch, true, 'the switch of the follow is on the dock')
+  await sleep(400)
+  const broke = await evalJson([
+    "(() => {",
+    "  const box = [...document.querySelectorAll('.harness-tools input[type=checkbox]')]",
+    "    .find(b => ((b.parentElement || {}).innerText || '').includes('让一个实例失败'));",
+    "  if (!box) return { found: false };",
+    "  box.click();",
+    "  return { found: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(broke.found, true, 'the sample can break an instance')
+  await evalJson("(() => { const b = window.__lr.byText('.universe-bar-right .uni-button', '刷新状态'); if (!b) return false; return window.__lr.click(b); })()")
+  await sleep(1600)
+  const followed = await evalJson([
+    "(() => {",
+    "  const failed = document.querySelector(\".uni-planet[data-status='failed']\");",
+    "  const canvas = document.querySelector('.uni-canvas');",
+    "  if (!failed || !canvas) return { failed: false };",
+    "  const node = failed.closest('.react-flow__node');",
+    "  const pod = (node || failed).getBoundingClientRect();",
+    "  const box = canvas.getBoundingClientRect();",
+    "  const pill = document.querySelector('.uni-attention');",
+    "  return {",
+    "    failed: true,",
+    "    pill: pill ? (pill.innerText || '').trim() : '',",
+    "    offset: Math.round(Math.max(",
+    "      Math.abs((pod.left + pod.right) / 2 - (box.left + box.right) / 2),",
+    "      Math.abs((pod.top + pod.bottom) / 2 - (box.top + box.bottom) / 2),",
+    "    )),",
+    "  };",
+    "})()",
+  ].join('\n'))
+  report.checks.follow = followed
+  assert.equal(followed.failed, true, 'the broken instance is on the canvas')
+  assert.match(followed.pill, /失败/, 'the pill names the instance that failed')
+  assert.ok(followed.offset <= 4, 'the canvas centred on the instance that needs the reader')
+
+  // ---- 8. the selection and the zoom survive a trip to a session -------
+  await send('Page.navigate', { url: origin + '/harness/universe.html' })
+  await waitFor('.uni-planet', 'the space')
+  await evalJson(PAGE_HELPERS)
+  await sleep(2200)
+  const picked = await evalJson("(() => { const pod = document.querySelector('.uni-planet'); if (!pod) return false; return window.__lr.click(pod); })()")
+  assert.equal(picked, true, 'the reader picked an instance')
+  await sleep(700)
+  const viewChanged = await evalJson([
+    "(() => {",
+    "  const pane = document.querySelector('.react-flow__pane');",
+    "  if (!pane) return { zoomed: false };",
+    "  const box = pane.getBoundingClientRect();",
+    "  for (let i = 0; i < 4; i++) {",
+    "    pane.dispatchEvent(new WheelEvent('wheel', {",
+    "      deltaY: 240,",
+    "      clientX: box.left + box.width / 2,",
+    "      clientY: box.top + box.height / 2,",
+    "      bubbles: true,",
+    "      cancelable: true,",
+    "    }));",
+    "  }",
+    "  return { zoomed: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(viewChanged.zoomed, true, 'the reader changed the view')
+  await sleep(900)
+  const before = await evalJson([
+    "(() => {",
+    "  const selected = document.querySelector('.uni-planet.is-selected');",
+    "  const view = document.querySelector('.react-flow__viewport');",
+    "  return {",
+    "    selected: selected ? selected.getAttribute('data-planet') : null,",
+    "    transform: view ? view.style.transform : '',",
+    "    zoom: document.querySelector('.uni-canvas') ? document.querySelector('.uni-canvas').dataset.zoom : null,",
+    "  };",
+    "})()",
+  ].join('\n'))
+  assert.ok(before.selected, 'the instance the reader picked is picked')
+  assert.notEqual(before.transform, '', 'the view of the canvas is known')
+  await sleep(600)
+  await send('Page.navigate', { url: origin + '/harness/universe.html' })
+  await waitFor('.uni-planet', 'the space after the trip')
+  await evalJson(PAGE_HELPERS)
+  await sleep(2400)
+  const after = await evalJson([
+    "(() => {",
+    "  const selected = document.querySelector('.uni-planet.is-selected');",
+    "  const view = document.querySelector('.react-flow__viewport');",
+    "  return {",
+    "    selected: selected ? selected.getAttribute('data-planet') : null,",
+    "    transform: view ? view.style.transform : '',",
+    "    zoom: document.querySelector('.uni-canvas') ? document.querySelector('.uni-canvas').dataset.zoom : null,",
+    "  };",
+    "})()",
+  ].join('\n'))
+  report.checks.roundTrip = { before, after }
+  assert.equal(after.selected, before.selected, 'the instance the reader picked is still picked')
+  assert.equal(after.transform, before.transform, 'the view the reader chose is the view that comes back')
+
+
+  // ---- 9. a pill that appears after the reader chose a view -------------
+  await setSize(800, 560)
+  await send('Page.navigate', { url: origin + '/harness/universe.html' })
+  await waitFor('.uni-planet', 'the space')
+  await evalJson(PAGE_HELPERS)
+  await sleep(2400)
+  const focused = await evalJson("(() => { const pod = document.querySelector('.uni-planet'); if (!pod) return false; window.__lr.click(pod); return true; })()")
+  assert.equal(focused, true, 'the reader picked an instance')
+  await sleep(700)
+  const followOn = await evalJson("(() => { const b = window.__lr.byText('.uni-dock .uni-button', '自动跟焦'); if (!b) return false; window.__lr.click(b); return true; })()")
+  assert.equal(followOn, true, 'the follow is on before the reader takes the view')
+  const zoomedByHand = await evalJson([
+    "(() => {",
+    "  const pane = document.querySelector('.react-flow__pane');",
+    "  if (!pane) return { zoomed: false };",
+    "  const box = pane.getBoundingClientRect();",
+    "  for (let i = 0; i < 3; i++) {",
+    "    pane.dispatchEvent(new WheelEvent('wheel', {",
+    "      deltaY: 240,",
+    "      clientX: box.left + box.width / 2,",
+    "      clientY: box.top + box.height / 2,",
+    "      bubbles: true,",
+    "      cancelable: true,",
+    "    }));",
+    "  }",
+    "  return { zoomed: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(zoomedByHand.zoomed, true, 'the reader changed the view by hand')
+  await sleep(900)
+  const followOff = await evalJson("(() => { const b = window.__lr.byText('.uni-dock .uni-button', '自动跟焦'); return b ? b.getAttribute('aria-pressed') : null; })()")
+  assert.equal(followOff, 'false', 'the reader took the view: the follow steps back')
+  const brokeAfterFocus = await evalJson([
+    "(() => {",
+    "  const box = [...document.querySelectorAll('.harness-tools input[type=checkbox]')]",
+    "    .find(b => ((b.parentElement || {}).innerText || '').includes('让一个实例失败'));",
+    "  if (!box) return { found: false };",
+    "  box.click();",
+    "  return { found: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(brokeAfterFocus.found, true, 'the sample can break an instance')
+  await evalJson("(() => { const b = window.__lr.byText('.universe-bar-right .uni-button', '刷新状态'); if (!b) return false; return window.__lr.click(b); })()")
+  await sleep(1800)
+  const afterPill = await evalJson(PROBE)
+  report.checks.pillAfterFocus = afterPill
+  assert.equal(afterPill.capsuleHitsTitles, 0, 'the pill that appears later does not lie on a card title')
+  assert.equal(afterPill.capsuleHitsPods, 0, 'the pill that appears later does not lie on a card')
+  assert.equal(afterPill.dockHitsBodies, 0, 'the dock does not lie on the body of a card')
 
   assert.deepEqual(report.console, [], 'the console stayed quiet')
   writeFileSync(path.join(outDir, 'universe-productivity-pack2-report.json'), JSON.stringify(report, null, 2))

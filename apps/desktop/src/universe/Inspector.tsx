@@ -659,6 +659,7 @@ export function Inspector({
                   {typeof extended.publicationCount === 'number' && (
                     <span className="uni-chip is-badge">已发布摘录 {extended.publicationCount} 份</span>
                   )}
+                  <span className="uni-chip is-badge">权限/撤回状态：宿主未报告</span>
                 </p>
                 {(canPublish || canRevoke) && (
                   <span className="uni-detail-actions">

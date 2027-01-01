@@ -27,7 +27,7 @@ import { GhostPreview } from './GhostPreview'
 import { PLANET_HEIGHT, PLANET_WIDTH } from './layout'
 import { hasSelection, relatedIds, routeAnchors } from './routing'
 import { POD_HEIGHT, POD_WIDTH, type GhostDrawing } from './spatial.ts'
-import { frameSpace, isRuntimeRoute, podSessionBound, podSummary } from './podView.ts'
+import { FRAME_MARGIN, frameSpace, isRuntimeRoute, podSessionBound, podSummary } from './podView.ts'
 import type { PlanetDetails } from './adapters/workflow.ts'
 import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 import type { Planet, PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
@@ -160,10 +160,25 @@ function CanvasInner({
   const canvasRef = useRef<HTMLDivElement>(null)
   // The shortcut menu of an instance: it opens where the pointer is.
   const [menu, setMenu] = useState<{ x: number; y: number; planetId: string } | null>(null)
-  // A move the canvas made on its own is not a view the reader chose, so it
-  // is never written back as one.
+  // A move the canvas made on its own is not a view the reader chose, so
+  // it is never written back as one. The zoom the canvas set is remembered,
+  // so a move that ends on another zoom is the reader's.
   const programmaticMove = useRef(false)
+  const ownZoom = useRef<number | null>(null)
   const programmaticTimer = useRef<number | null>(null)
+  // The view the canvas shows right now, so the room of the floating
+  // controls can be taken from it without replacing it.
+  const lastView = useRef<Viewport | null>(null)
+  // The room the controls took the last time, so the view is only moved
+  // when that room really changed.
+  const lastBands = useRef<{ top: number; bottom: number } | null>(null)
+  // The shape of the instances the last time, so a card that grew (the
+  // perspective of the compute) is framed again.
+  const lastContent = useRef<string | null>(null)
+  // A focus just set this view: the controls must not move it, and the
+  // move of the focus is not a gesture of the reader.
+  const focusMove = useRef(false)
+  const focusView = useRef(false)
   const fitted = useRef(false)
   // The reader has chosen a view of the space by hand. A view the reader
   // chose is never replaced by a framing.
@@ -173,10 +188,12 @@ function CanvasInner({
   nodesRef.current = nodes
   // The bounds of the instances, measured from the space. The card grows by
   // the perspective of the compute while the x-ray is on, and the framing
-  // follows it.
+  // follows it. The key is where the instances stand: a selection, a rename
+  // or a new label does not move the view of the reader.
+  const layoutKey = space.planets.map((planet) => planet.x + ':' + planet.y).join('|')
   const bounds = useMemo(
     () => contentBounds(space.planets, xrayOn ? POD_HEIGHT + XRAY_HEIGHT : POD_HEIGHT),
-    [space.planets, xrayOn],
+    [layoutKey, xrayOn],
   )
 
   // The one line of the card: the last thing that happened to this
@@ -381,6 +398,7 @@ function CanvasInner({
         bottom: bands.bottom,
       })
       programmaticMove.current = true
+      ownZoom.current = view.zoom
       if (programmaticTimer.current !== null) window.clearTimeout(programmaticTimer.current)
       programmaticTimer.current = window.setTimeout(() => {
         programmaticMove.current = false
@@ -432,13 +450,68 @@ function CanvasInner({
     return () => { observer.disconnect(); window.clearTimeout(timer) }
   }, [frameTheSpace, nodes.length, space.workflow, space.viewport])
 
-  // The floating controls took or gave their room, and the cards grew by
-  // the perspective of the compute: the framing follows, unless the reader
-  // has chosen a view of the space by hand.
+  // The controls took or gave their room, and the cards grew by the
+  // perspective of the compute. A space nobody has looked at yet is framed
+  // again; a view the reader chose is kept, and the instances are moved
+  // out of the way of the controls instead.
+  const shiftClearOfTheControls = useCallback(() => {
+    const canvas = canvasRef.current
+    const view = lastView.current
+    if (!canvas || !view || !bounds) return
+    const width = canvas.clientWidth
+    const height = canvas.clientHeight
+    if (!width || !height) return
+    const regionTop = FRAME_MARGIN + bands.top
+    const regionBottom = height - FRAME_MARGIN - bands.bottom
+    const contentTop = bounds.y * view.zoom + view.y
+    const contentBottom = (bounds.y + bounds.height) * view.zoom + view.y
+    // A focus just set this view: it is not moved.
+    if (focusView.current) return
+    let shift = 0
+    // The title of a card is what the capsule must not cover, so the top of
+    // the instances is aligned with the top of the room first.
+    if (contentTop < regionTop) {
+      shift = regionTop - contentTop
+    } else if (contentBottom > regionBottom) {
+      shift = regionBottom - contentBottom
+    }
+    // The instances stay on the canvas: the bottom may be cut off, the top
+    // may not.
+    if (contentTop + shift < 0) shift = -contentTop
+    if (!shift) return
+    const centreX = (width / 2 - view.x) / view.zoom
+    const centreY = (height / 2 - view.y) / view.zoom
+    programmaticMove.current = true
+    ownZoom.current = view.zoom
+    if (programmaticTimer.current !== null) window.clearTimeout(programmaticTimer.current)
+    programmaticTimer.current = window.setTimeout(() => {
+      programmaticMove.current = false
+    }, 400)
+    void flow.setCenter(centreX, centreY + shift / view.zoom, { zoom: view.zoom, duration: 0 })
+  }, [bands.bottom, bands.top, bounds, flow])
+
   useEffect(() => {
-    if (!fitted.current || chosen.current || !nodes.length || !bands.ready) return
-    frameTheSpace(false)
-  }, [bands.bottom, bands.ready, bands.top, frameTheSpace, nodes.length])
+    if (!fitted.current || !nodes.length || !bands.ready) return
+    // The view is only moved when the controls really changed the room they
+    // take, or when the instances themselves changed: a reader who moves the
+    // view must not be pushed back.
+    const contentKey = layoutKey + '|' + (xrayOn ? 'xray' : 'plain')
+    const changed =
+      !lastBands.current ||
+      lastBands.current.top !== bands.top ||
+      lastBands.current.bottom !== bands.bottom ||
+      lastContent.current !== contentKey
+    lastBands.current = { top: bands.top, bottom: bands.bottom }
+    lastContent.current = contentKey
+    if (!changed) return
+    const viewport = space.viewport
+    const untouched = viewport.x === 0 && viewport.y === 0 && viewport.zoom === 1
+    if (!chosen.current && untouched) {
+      frameTheSpace(false)
+      return
+    }
+    shiftClearOfTheControls()
+  }, [bands.bottom, bands.ready, bands.top, frameTheSpace, layoutKey, nodes.length, shiftClearOfTheControls, space.viewport, xrayOn])
 
   // A focus request centres one instance without changing the layout. The
   // instance may not be on the canvas yet, so the request waits for it.
@@ -447,6 +520,12 @@ function CanvasInner({
     const node = flow.getNode(focusRequest.id)
     if (!node) return
     focusSeen.current = focusRequest.nonce
+    // A focus is a view the reader (or the run that follows the space)
+    // asked for: the framing leaves it alone from here on, and the move of
+    // the focus is not a gesture of the reader.
+    chosen.current = true
+    focusMove.current = true
+    focusView.current = true
     void flow.setCenter(
       node.position.x + PLANET_WIDTH / 2,
       node.position.y + PLANET_HEIGHT / 2,
@@ -458,6 +537,9 @@ function CanvasInner({
   // its own steps back, and the framing leaves the view alone.
   const handleGesture = useCallback(() => {
     chosen.current = true
+    // The reader moved the view: the focus that was set before is no
+    // longer a view the controls have to leave alone.
+    focusView.current = false
     onGesture?.()
   }, [onGesture])
 
@@ -465,13 +547,23 @@ function CanvasInner({
   const handleMoveEnd = useCallback(
     (_event: unknown, viewport: Viewport) => {
       onView?.(viewport)
+      lastView.current = viewport
+      if (focusMove.current) {
+        // The move of a focus is the one the reader (or the run that follows
+        // the space) asked for: it is kept, but it is not a gesture.
+        focusMove.current = false
+        onViewportChange(viewport)
+        return
+      }
       if (programmaticMove.current) {
         programmaticMove.current = false
         if (programmaticTimer.current !== null) {
           window.clearTimeout(programmaticTimer.current)
           programmaticTimer.current = null
         }
-        return
+        // A move that ends on another zoom than the one the canvas set is
+        // the reader's own: it is written back as a view the reader chose.
+        if (ownZoom.current !== null && Math.abs(ownZoom.current - viewport.zoom) < 0.001) return
       }
       onViewportChange(viewport)
       handleGesture()

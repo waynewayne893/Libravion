@@ -1,0 +1,697 @@
+{
+  "run": "isolated SQLite and two stdio peers, WebView invoke replaced by pipe",
+  "followUp": false,
+  "fromTemplate": false,
+  "profile": false,
+  "sizes": [
+    [
+      1280,
+      800
+    ],
+    [
+      800,
+      560
+    ]
+  ],
+  "requests": [
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 3.364
+    },
+    {
+      "op": "proposeReview",
+      "failed": false,
+      "milliseconds": 8.516
+    },
+    {
+      "op": "save",
+      "id": 1,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 5.509
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 0.996
+    },
+    {
+      "op": "projectBudget",
+      "revision": 0,
+      "failed": false,
+      "milliseconds": 0.492
+    },
+    {
+      "op": "setBudget",
+      "revision": 1,
+      "failed": false,
+      "milliseconds": 5.068
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 1.368
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 1.915
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.049
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 0.955
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.621
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 1.518
+    },
+    {
+      "op": "control",
+      "id": 1,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 4.032
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.438
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.077
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.264
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.07
+    },
+    {
+      "op": "control",
+      "id": 1,
+      "revision": 3,
+      "state": "paused",
+      "failed": false,
+      "milliseconds": 0.837
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.52
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 3,
+      "state": "paused",
+      "failed": false,
+      "milliseconds": 1.044
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.155
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 3,
+      "state": "paused",
+      "failed": false,
+      "milliseconds": 1.569
+    },
+    {
+      "op": "control",
+      "id": 1,
+      "revision": 4,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.865
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.622
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 4,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.222
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.193
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 4,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.661
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 4,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.881
+    },
+    {
+      "op": "preview",
+      "failed": false,
+      "milliseconds": 5.276
+    },
+    {
+      "op": "submit",
+      "failed": false,
+      "milliseconds": 16.079
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 6,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.81
+    },
+    {
+      "op": "node",
+      "id": 1,
+      "revision": 7,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 4.269
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.73
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 7,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.217
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.244
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 7,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.735
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 7,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.204
+    },
+    {
+      "op": "handoff",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 5.054
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.37
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.274
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.214
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 3.943
+    },
+    {
+      "op": "list",
+      "failed": true,
+      "milliseconds": 0.107
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.725
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 0.976
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.141
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.596
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.979
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.519
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.25
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 3.691
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 3.019
+    },
+    {
+      "op": "preview",
+      "failed": false,
+      "milliseconds": 6.871
+    },
+    {
+      "op": "submit",
+      "failed": false,
+      "milliseconds": 68.424
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 10,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.313
+    },
+    {
+      "op": "node",
+      "id": 1,
+      "revision": 11,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 9.647
+    },
+    {
+      "op": "node",
+      "id": 1,
+      "revision": 12,
+      "state": "done",
+      "failed": false,
+      "milliseconds": 6.635
+    },
+    {
+      "op": "publish",
+      "id": 1,
+      "revision": 13,
+      "state": "done",
+      "failed": false,
+      "milliseconds": 10.031
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 2.175
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 13,
+      "state": "done",
+      "failed": false,
+      "milliseconds": 3.245
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.069
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 13,
+      "state": "done",
+      "failed": false,
+      "milliseconds": 3.664
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 13,
+      "state": "done",
+      "failed": false,
+      "milliseconds": 2.361
+    },
+    {
+      "op": "save",
+      "id": 2,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 2.649
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 1.496
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 2.024
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 2.006
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 1.496
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.504
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 2.128
+    },
+    {
+      "op": "control",
+      "id": 2,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 3.534
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.438
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.088
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.372
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 3.383
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.902
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.042
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 2.231
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.877
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.425
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 3.239
+    },
+    {
+      "op": "control",
+      "id": 2,
+      "revision": 3,
+      "state": "stopped",
+      "failed": false,
+      "milliseconds": 2.923
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 2.355
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 3,
+      "state": "stopped",
+      "failed": false,
+      "milliseconds": 1.537
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.452
+    }
+  ],
+  "errors": [],
+  "images": [
+    "01-review.png",
+    "01b-project-budget.png",
+    "02-handoff.png",
+    "03-approved.png",
+    "04-compact.png",
+    "06-native-wkwebview.png"
+  ],
+  "nativeWindow": {
+    "engine": "WKWebView (macOS), the engine the app ships on",
+    "url": "http://127.0.0.1:5173/harness/universe-native.html",
+    "overflowCount": 0,
+    "scrollWidth": 1280,
+    "clientWidth": 1280,
+    "harnessReady": "1",
+    "consoleErrors": []
+  },
+  "reopened": true,
+  "pipeByOp": {
+    "list": {
+      "samples": 29,
+      "unit": "ms",
+      "p50": 0.622,
+      "p95": 2.355,
+      "max": 3.364
+    },
+    "proposeReview": {
+      "samples": 1,
+      "unit": "ms",
+      "p50": 8.516,
+      "p95": 8.516,
+      "max": 8.516
+    },
+    "save": {
+      "samples": 2,
+      "unit": "ms",
+      "p50": 2.649,
+      "p95": 5.509,
+      "max": 5.509
+    },
+    "read": {
+      "samples": 37,
+      "unit": "ms",
+      "p50": 2.077,
+      "p95": 3.691,
+      "max": 3.943
+    },
+    "projectBudget": {
+      "samples": 1,
+      "unit": "ms",
+      "p50": 0.492,
+      "p95": 0.492,
+      "max": 0.492
+    },
+    "setBudget": {
+      "samples": 1,
+      "unit": "ms",
+      "p50": 5.068,
+      "p95": 5.068,
+      "max": 5.068
+    },
+    "control": {
+      "samples": 5,
+      "unit": "ms",
+      "p50": 2.923,
+      "p95": 4.032,
+      "max": 4.032
+    },
+    "preview": {
+      "samples": 2,
+      "unit": "ms",
+      "p50": 5.276,
+      "p95": 6.871,
+      "max": 6.871
+    },
+    "submit": {
+      "samples": 2,
+      "unit": "ms",
+      "p50": 16.079,
+      "p95": 68.424,
+      "max": 68.424
+    },
+    "node": {
+      "samples": 3,
+      "unit": "ms",
+      "p50": 6.635,
+      "p95": 9.647,
+      "max": 9.647
+    },
+    "handoff": {
+      "samples": 1,
+      "unit": "ms",
+      "p50": 5.054,
+      "p95": 5.054,
+      "max": 5.054
+    },
+    "publish": {
+      "samples": 1,
+      "unit": "ms",
+      "p50": 10.031,
+      "p95": 10.031,
+      "max": 10.031
+    }
+  }
+}

@@ -230,6 +230,40 @@ export type XrayView = {
 // The note that says the suggestion is a note and never an action.
 export const XRAY_SUGGESTION_NOTE = '只读建议，不自动切换'
 
+// The field that has the focus keeps its own keys: the perspective of the
+// compute must not open while somebody is writing.
+export function isTextField(target: {
+  tagName?: string | null | undefined
+  isContentEditable?: boolean | null | undefined
+} | null | undefined): boolean {
+  if (!target) return false
+  const tag = (target.tagName || '').toUpperCase()
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable === true
+}
+
+// What a key does to the perspective of the compute: the key holds it while
+// it is down and lets it go when it comes up.
+export function xrayKeyIntent(input: {
+  key: string
+  phase: 'down' | 'up'
+  target?: { tagName?: string | null | undefined; isContentEditable?: boolean | null | undefined } | null
+}): 'hold' | 'release' | null {
+  if ((input.key || '').toLowerCase() !== 'e') return null
+  if (input.phase === 'down') return isTextField(input.target) ? null : 'hold'
+  return 'release'
+}
+
+// What a gesture of the reader does to the follow: it steps back, and it
+// says so only when the follow was on.
+export function followAfterGesture(followOn: boolean): {
+  follow: boolean
+  notice: string | null
+} {
+  return followOn
+    ? { follow: false, notice: '已暂停跟焦：画布交给你了。' }
+    : { follow: false, notice: null }
+}
+
 // The room the perspective of the compute takes under the card of an
 // instance. The card grows by it, so a card never lies on another one.
 export const XRAY_HEIGHT = 72

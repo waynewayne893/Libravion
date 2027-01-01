@@ -155,6 +155,29 @@ test('the follow points at the instance that just needs the reader', async () =>
   assert.equal(newAttention(['p1', 'p2'], now), null, 'nothing new means nothing to follow')
 })
 
+test('a run with one event has no line to walk through', async () => {
+  const { ReplayScrubber } = await loadDesktopModule('/src/universe/ReplayScrubber.tsx')
+  const { mergeTimeline } = await loadDesktopModule('/src/universe/podView.ts')
+  const timeline = mergeTimeline({
+    planets: [{ id: 'p1' }],
+    details: { p1: { events: [
+      { id: 'event-1', at: 1767000000000, label: '开始取证', state: 'running', agent: 'codex' },
+    ] } },
+  })
+  const root = await render(ReplayScrubber, {
+    timeline,
+    step: null,
+    nameOf: () => '资料取证',
+    onStep: () => {},
+  })
+  assert.match(textOf(root), /暂无可回放事件/, 'the view says there is nothing to replay')
+  assert.equal(
+    root.findAll((node) => node.type === 'input' && node.props['aria-label'] === '回放进度').length,
+    0,
+    'no slider is offered for a single event',
+  )
+})
+
 test('a short drawing area asks for the compact controls', async () => {
   const { isCompactCanvas, usableCanvasHeight } = await loadDesktopModule('/src/universe/podView.ts')
   assert.equal(usableCanvasHeight({ height: 462, top: 100, bottom: 63 }), 299, 'the room the controls leave is measured')
@@ -169,6 +192,7 @@ test('the scrubber reads the run and returns to the live one', async () => {
     planets: [{ id: 'p1' }],
     details: { p1: { events: [
       { id: 'event-1', at: 1767000000000, label: '开始取证', state: 'running', agent: 'codex' },
+      { id: 'event-2', at: 1767000001000, label: '完成取证', state: 'done', agent: 'codex' },
     ] } },
   })
   let step = null
@@ -181,7 +205,7 @@ test('the scrubber reads the run and returns to the live one', async () => {
   assert.match(textOf(root), /实时/, 'the space starts on the live run')
   const range = root.findAll((node) => node.type === 'input' && node.props['aria-label'] === '回放进度')[0]
   assert.ok(range, 'the reader can walk through the line')
-  assert.equal(range.props.max, 1, 'the line has one step')
+  assert.equal(range.props.max, 2, 'the line has two steps')
   await act(async () => {
     range.props.onChange({ target: { value: '1' } })
   })

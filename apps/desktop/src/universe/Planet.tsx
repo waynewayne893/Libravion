@@ -223,7 +223,7 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
         ) : (
           <>
             <span className="uni-pod-model">{actions?.live ? data.model ?? (planet.model ? '备注 ' + planet.model : '模型未核实') : planet.model || '默认模型'}</span>
-            <span className="uni-pod-bound" data-bound={bound ? 'yes' : 'no'}>
+            <span className="uni-pod-bound" data-bound={bound ? 'yes' : 'no'} title={bound ? undefined : '未绑定会话'}>
               <span className="uni-pod-bound-dot" aria-hidden="true" />
               {actions?.live ? (bound ? '已关联会话' : '未关联会话') : (bound ? '已连会话' : '未连会话')}
             </span>

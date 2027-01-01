@@ -30,10 +30,11 @@ import {
   newAttention,
   readEnergyEvidence,
   timelineStatusAt,
-  UNKNOWN,
 } from './podView.ts'
 import {
+  followAfterGesture,
   xrayCapability,
+  xrayKeyIntent,
   xraySuggestion,
   xrayWindow,
   type EnergyEvidence,
@@ -195,6 +196,10 @@ export function UniverseView({
   // The run that follows the space on its own. It stays off until the
   // reader asks for it.
   const [follow, setFollow] = useState(false)
+  // Whether the follow is on, so a gesture of the reader only says so when
+  // it actually stops the follow.
+  const followRef = useRef(false)
+  followRef.current = follow
   // The room the floating controls take, and whether the drawing area is
   // short enough for the compact ones.
   const [bands, setBands] = useState({ top: 0, bottom: 0, ready: false })
@@ -261,7 +266,7 @@ export function UniverseView({
         capability: xrayCapability(evidence),
         window: xrayWindow(evidence),
         suggestion: xraySuggestion(evidence),
-        budget: budget || UNKNOWN,
+        budget: budget || '算力/预算：宿主未报告',
       }
     }
     return out
@@ -781,11 +786,18 @@ export function UniverseView({
         focusSelected()
         return
       }
-      if ((event.key === 'e' || event.key === 'E') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (!event.metaKey && !event.ctrlKey && !event.altKey) {
         // The perspective of the compute is held for as long as the key is
         // down. A field that has the focus keeps its own keys.
-        setXrayHeld(true)
-        return
+        const intent = xrayKeyIntent({
+          key: event.key,
+          phase: 'down',
+          target: event.target as HTMLElement | null,
+        })
+        if (intent === 'hold') {
+          setXrayHeld(true)
+          return
+        }
       }
       if ((event.key === 'Delete' || event.key === 'Backspace') && viewMode === 'edit') {
         const planetId = runtime.selectedPlanetId
@@ -820,7 +832,7 @@ export function UniverseView({
   // with the window that had the focus.
   useEffect(() => {
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === 'e') setXrayHeld(false)
+      if (xrayKeyIntent({ key: event.key, phase: 'up' }) === 'release') setXrayHeld(false)
     }
     const onBlur = () => setXrayHeld(false)
     window.addEventListener('keyup', onKeyUp)
@@ -1173,7 +1185,12 @@ export function UniverseView({
             dispatch({ type: 'history/checkpoint' })
             setFollow(false)
           }}
-          onGesture={() => setFollow(false)}
+          onGesture={() => {
+            // The reader took the view: the follow steps back and says so.
+            const after = followAfterGesture(followRef.current)
+            if (after.notice) report(after.notice)
+            setFollow(after.follow)
+          }}
           onSelectPlanet={onSelectPlanet}
           onSelectRoute={onSelectRoute}
           onMovePlanet={onMovePlanet}

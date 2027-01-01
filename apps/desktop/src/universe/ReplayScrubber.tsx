@@ -24,7 +24,18 @@ export type ReplayScrubberProps = {
 }
 
 export function ReplayScrubber({ timeline, step, nameOf, onStep }: ReplayScrubberProps) {
+  // One event is not a line to walk through: the view says so instead of
+  // offering a slider with nothing to step through.
   if (timeline.length === 0) return null
+  if (timeline.length < 2) {
+    return (
+      <div className="uni-replay is-empty" data-live="yes">
+        <span className="uni-replay-banner" role="status" data-state="live">
+          暂无可回放事件
+        </span>
+      </div>
+    )
+  }
   const live = step === null
   const current = live
     ? timeline.length
