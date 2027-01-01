@@ -2,38 +2,37 @@
 
 　　工作树 `Desktop/Libravion/native-runtime-readiness-030`，分支 `feat/native-runtime-readiness-030`。从 [#97](https://github.com/waynewayne893/Libravion/pull/97) 的 `0539ea59c7ca3730ca04a761eec207b1a8d830d6` 建立，已确认 #92、#94、#96 是祖先。目标是让发现、授权、连接、会话与恢复各自有可复核证据。保留原来的身份、计费和未知结果互锁。独立构建、临时配置和测试进程，不修改工作流、更新器或签发路径。
 
-## 转交 Track A · 预集成原生测试
+## 已修复的联合回归
 
 　　[Windows 作业 164371175870](https://github.com/waynewayne893/Libravion/actions/runs/53081222962/job/164371175870) 只有一项失败，679 项通过、4 项忽略。完整日志 SHA-256 为 `77c03af9e8210ec7cea3921069b3a44eb8715aaa04603ecc17df3e2e230d5bb3`。首个失败在 `native_preview/tests.rs:70` 的 JSON 解析。第 251、256 行是 `0539ea5` 联合时新增的断言。内部 `Request::Poll` 有 `serde(skip)`。公开的 `provider_request` 使用 `status`、`knownHistory` 和 `recent`，由驱动验证后构造内部请求。
 
-　　请 Track A 仅替换 `apps/desktop/src-tauri/src/native_preview/tests.rs` 中以下两条调用，保持原断言和生产反序列化边界。无接口、权限或执行契约变动，无需改动 Track B 的任务状态。
-
-```diff
--    let recent = ok(&h, json!({"op":"poll","known":[],"recent":true}));
-+    let recent = h.handle(Request::Poll { known: Default::default(), recent: true }, |_| {}).unwrap();
-@@
--    let unchanged = ok(&h, json!({"op":"poll","known":[tag],"recent":true}));
-+    let unchanged = h.handle(Request::Poll { known: [tag.to_owned()].into(), recent: true }, |_| {}).unwrap();
-```
-
-　　已在 Mac ARM64 独立工作树以原始 SHA 复现同一行的 `unknown variant poll`。验证命令为 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --bin Libravion native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only -- --exact --test-threads=1`。[Mac 原作业](https://github.com/waynewayne893/Libravion/actions/runs/53081222962/job/164371175587) 1103 通过、1 失败、15 忽略，也是同一个 Poll。A 已于 7b67c33 按上述补丁处理。D 从 #97 继承到 0a26cc10eb22fd326cda06488ca615c9a0bd08f2，合并时仅协调 previewHost.ts 的相同行，保留 A 的单次观测互斥和 D 的分页保护。A 的共享接线和更新器代码原样保留。原接入工作流只接受 #90 的目标分支与指定来源。
+　　已在 Mac ARM64 独立工作树以原始 SHA 复现同一行的 `unknown variant poll`。验证命令为 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --bin Libravion native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only -- --exact --test-threads=1`。[Mac 原作业](https://github.com/waynewayne893/Libravion/actions/runs/53081222962/job/164371175587) 1103 通过、1 失败、15 忽略，也是同一个 Poll。A 已于 7b67c33 改用两次类型化的内部 Poll 调用，保留原断言。[#97 联合工作流](https://github.com/waynewayne893/Libravion/actions/runs/53084311101) 已通过 Mac 和 Windows。D 从 #97 继承到 0a26cc10eb22fd326cda06488ca615c9a0bd08f2，合并时仅协调 previewHost.ts 的相同行，保留 A 的单次观测互斥和 D 的分页保护。A 的共享接线和更新器代码原样保留。原接入工作流只接受 #90 的目标分支与指定来源。
 
 　　获 Human 单独授权，D 仅调整 .github/workflows/native-local-onboarding.yml 的两处分支筛选，允许同仓库 #98 的 feat/native-runtime-readiness-030 指向 integration/preflight-030-four-track。保持原两条来源的目标约束、只读权限和测试命令。#97 后续 Mac 作业 164379407503 在合成浏览器测试等待 Chrome 就绪时失败；A 已在 1eae8b2 修复。D 原样继承对应测试与记录。
 
 ## 本轮 Mac Personal 授权脱敏实证
 
-　　在独占锁内按 CODEX_DSH_ONLY_NO_TURNS 范围各核对一次。运行时与探针来源为 e72dc42，测试进程正常退出。未更改授权、启动其他客户端或发起模型请求。这两次许可已经用完。后续 Mac 连接按已登出、账户类型、标识缺失、连接中身份变化、协议响应及超时等不同证据给出固定提示。旧结果不能倒推细类。新探针支持只核对 Codex。
+　　以下分阶段列出本轮结果。标注 #92 的单元格只引用[旧版脱敏实测](../NATIVE-CONNECTIVITY-ACCEPTANCE.md)，未在本轮重复调用。空会话和能力声明均不计作有消息的原生续接。没有将安装、签名或流程结束当成登录证明。
 
-| 客户端 | 程序及连接 | 登录与目录 | 发送、取消与续接 |
-| --- | --- | --- | --- |
-| Codex | 恢复内置程序选择，身份绑定通过，连接返回 account 类失败 | 未取得本次登录、目录和额度结论。该分类含多种账户检查，不能推断已登出 | 均未执行 |
-| DeepSeek Harness | 已核验隔离运行时，ACP 1 握手成功 | 会话能力探测成功。原始目录 1 项，账户组、选择器、名称分别匹配 0 项。无账户版 Flash，计费未确认 | 拒绝发送。声明支持载入或续接和关闭，本轮未测续接 |
+| 产品 | 安装发现和程序身份 | 连接 | 账户 | 模型 | 额度和计费 |
+| --- | --- | --- | --- | --- | --- |
+| Codex | 恢复既有内置程序选择，固定身份通过 | App Server 成功 | ChatGPT 登录通过 | 返回 9 项 | 账户匹配，普通用量允许，两次发送前均未触顶 |
+| Antigravity | #92 已核验 ARM64、Google 签名及 1.6.6 摘要 | 1.6.4 旧许可失效，未启动 | 待本人核对 | 未取 | 未取模型组额度 |
+| MiniMax Code | #92 隔离程序 | #92 ACP 1 | 要求登录 | 未取 | 未证明订阅，禁止切换按量 API |
+| DeepSeek Harness | 本轮隔离程序核验通过 | ACP 1，能力探测成功 | 未要求登录，账户身份仍未知 | 原始 1 项，账户组、选择器、名称匹配均为 0 | 无唯一账户版 V4.1 Flash，计费未确认 |
+| Grok Build | #92 获准的 Cursor 兼容运行时 | #92 ACP 1 | 要求登录 | 未取 | 未证实，未声明关闭会话能力 |
 
-　　其余三家仅沿用 #92 历史记录。Antigravity 的旧授权不适用于 1.6.6，需本人在支持新引导的应用重新确认。MiniMax Code 和 Grok Build 先前仅握手且要求登录。DeepSeek 曾恢复无消息隔离会话。以上均无本轮真实可发证据。
+| 产品 | 实际发送 | 实际取消 | 原生续接 | 失败重连 |
+| --- | --- | --- | --- | --- |
+| Codex | 同一线程两轮流式 41 → 42 | 未测 | 同一连接两轮通过。重启仅核对本地记录，Mac B1 临时线程不支持冷续接 | 独立复核连通，未复现自动重连 |
+| Antigravity | 无有效许可 | 未测 | 未测 | 本人须通过新版引导重新确认 |
+| MiniMax Code | 未发 | 未测 | 未测 | 未测 |
+| DeepSeek Harness | 被目录和计费条件阻断 | 未测 | #92 按原标识恢复空会话 | #92 手动断开后重连，未测异常恢复 |
+| Grok Build | 产品入口受限 | 未测 | 未测 | 未测 |
 
-　　经新增单独许可，在 eda81de9321244eafb816066a70cc2eddc07faf8 上用 CODEX_ONLY_NO_TURNS 独占复核一次，程序绑定和握手通过，ChatGPT 已登录，模型 9 个，额度与账户匹配且允许普通用量，进程关闭成功。首次失败的根因未确定。此次未触及其他四家，未测发送、停止或恢复。新增许可已用完。
+　　独占只读核对使用 e72dc42 的 CODEX_DSH_ONLY_NO_TURNS，Codex 首次失败只取得 account 类别，无法倒推原因。单独许可的 eda81de9321244eafb816066a70cc2eddc07faf8 使用 CODEX_ONLY_NO_TURNS 复核成功。上述无消息许可均已用完。
 
-　　abaf100bb3f9f6e3e11fe7eee6b83b68da5c8c13 另获 Codex 单次两轮许可。两次发送前均为 ChatGPT 登录、同一账户额度可用、普通用量获准且未触顶。固定算术请求在同一原生线程得到 41 和 42，两轮均有流式事件与独立完成回执。进程确认退出，重开临时库为 2 轮。用例耗时 54.53 秒。许可用完，未测取消及冷启动原生续接。
+　　abaf100bb3f9f6e3e11fe7eee6b83b68da5c8c13 另获 Codex 单次两轮许可。两次均复核当前账户、目录和额度。固定算术输入，流式事件和独立回执齐备。进程退出确认，重开隔离库有 2 轮且无未决记录。耗时 54.53 秒。许可用完，未再调用。B1 的冷启动限制见 native.rs 的临时线程检查，不自动补发历史。
 
 ## 运行授权与重连接口
 
@@ -79,7 +78,7 @@
 
 　　复现 Mac 连接快照报告 connected 但进程已退出时，其余入口仍显示旧证据的问题。三个入口共用原连接检查。缺少进程、握手、许可或有效通道时保留手动核对，停止显示可用额度。Antigravity 同时比对上次授权、本机核验版本及握手产品。保留真实受限登录状态。断开回执有残留握手、会话归属状态缺失时不触发重连。新增合成用例在原逻辑失败，修复后 runtime-readiness.test.mjs 7 项通过。全量前端检查另发现一处旧的状态词，已改用产品共用的「待核对」，缺失进程证据时不显示「已连接」。
 
-　　无 macLifecycle 的 Windows 快照也要核对 Job Object 数量和握手。合成重现账户卡已拒绝连接但额度仍显示实时读数的问题。复用同一检查，在进程数归零、不可读取或协议不兼容时暂停额度和输入，不向 Windows 提供 Mac 恢复操作。
+　　无 macLifecycle 的 Windows 快照也要核对 Job Object 数量和握手。合成重现账户卡已拒绝连接但额度仍显示实时读数的问题。复用同一检查，在进程数归零、不可读取或协议不兼容时暂停额度和输入，不向 Windows 提供 Mac 恢复操作。原桌面合成发送用例仅设置 connected 但进程和握手为空，未实际进入新建发送路径。两处成功连接的准备数据改为提供进程、握手与可用性，原未发和未知回执断言保留。
 
 　　Track E 独占 Google 产品主账户。这里的 Google 状态只针对 Antigravity 原生账户，没有主账户控件、授权或云端写入交叉。
 
@@ -93,13 +92,27 @@
 
 　　provider_driver/session_checks.rs 通过公开请求解析和原有 Host 同时运行四个 Node 合成对端，各用独立中文空格目录。等待四个真实子进程均收到请求，交叉取消被拒，逐条取消有回执但不宣称进程停止。第二轮三条完成、一条进程异常退出。重启后显式续接三条，剩下一条仍是 UNKNOWN，更新检查仍报告未决。八个请求没有重发。另一个原测试完成 20 轮，强制退出后恢复 4 次。合成定向 Rust 20 项通过，3 项显式忽略。前端类型检查及 67 项定向测试通过。单窗口的并发派发策略没有变化。
 
+　　同库另测一次同时连接四家 ACP 合成对端并重复点击 DeepSeek 的场景。Mac 首测及额外 20 轮均通过。每种产品只启动一次，各有独立运行时和通道。拿 DeepSeek 会话标识交给 Antigravity 时得到未发回执，两边对端均未收到提示。断开 Antigravity 后，其余三路保留原进程。重开仅恢复两条本地记录，没有自动拉起客户端。Grok Build 仍不能新建对话。Windows 同一测试按现有路由只连接三家并断言 Grok Build 的连接入口关闭。
+
 　　30 分钟测试只运行 native_onboarding_soak 和 four_peer_idle_and_recovery 两个忽略用例。运行命令为设置本线绝对 CARGO_TARGET_DIR 后执行 `python3 -B apps/desktop/perf/mac-p2/native_soak.py`。记录宿主与直属合成进程的内存及数量，不读取参数。两条测试分别隔离目录。
 
 　　Codex 真实两轮使用另行许可的精确用例 codex_subscription_continuity，常规测试不运行。保留正式应用排他锁、只读程序选择、官方 B1 连接和发送前的原生账户及用量检查。独立空项目、固定算术输入，不使用发布数据库。只有两次完成回执、流事件、同一原生线程和本地重开均符合预期才清理临时账本，异常时保留并停止。未决不重发。无消息探针的作用域无法进入该测试。
+
+## 接入引导与平台边界
+
+　　复用安装引导、原生账户卡和厂商官方页面。外部安装步骤和取消由厂商窗口处理，应用只核对候选和重新检测，不下载执行脚本。设备上的安装状态、程序身份、握手、登录、可用模型与计费分别核对。登录结束可刷新实际状态，若必须由本人重连，仍保留确认。没有改变计费、下载权限或应用更新条件。
+
+　　77fc783 在 Mac ARM64 使用隔离 WKWebView，执行 `python3 -B apps/desktop/scripts/check-macos-account-panel.py --onboarding` 及同脚本 `--acp-exit`。引导和重新检测在 800、1024、1280 宽通过，合成退出处理在 1024、1152、1280 宽通过。共 6 个独立临时配置，正式厂商启动、消息、登录和授权写入均为 0。未做第三方安装，也未替换 Personal 应用。
+
+　　Windows 用户安装态及 WebView2 等待指定节点。工程侧另行运行 windows-native-030-validate.ps1 和 build-windows-locked.ps1。用户侧用无开发工具的普通用户，中文及空格路径，依次测试三类独立环境。
+
+- [ ] 未安装厂商客户端。验证官方指引、取消、安装后重新检测、首轮授权及登录。
+- [ ] 已安装。验证同名多候选、来源、架构、登录取消、切换账户、模型与额度重读。
+- [ ] 旧版本。验证升级和移动不会继承错误绑定，手动核验后再连。检查休眠或强退后会话、Job Object 子进程和未决重发保护。
 
 ## 实施范围与检查点
 
 - [√] 继承原生驱动、账户界面、运行时发现与 P1/P2 采样器。只在本线模块、测试和脚本中做增量。
 - [ ] 核验接入状态、身份变化、异常退出与会话恢复。Finder 缺少 shell PATH 时也枚举既有白名单中归本人所有且不可被他人写入的目录。仅供展示，定向测试通过。
 - [√] 按 P2 原口径重测联合版本，区分实机合成数据和真实客户端。
-- [ ] 记录五家真实客户端证据和 Windows 清洁环境待验项。
+- [√] 记录五家真实客户端证据和 Windows 清洁环境待验项。

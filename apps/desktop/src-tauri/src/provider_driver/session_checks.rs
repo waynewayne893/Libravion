@@ -300,3 +300,121 @@ fn concurrent_peers_reject_cross_cancellation_replay_and_unknown_restart() {
 fn four_peer_idle_and_recovery() {
     exercise_lanes(Duration::from_secs(1800));
 }
+
+// Distinct ACP products may hold processes in the same workspace. The one
+// active request slot is unchanged. A duplicate click must not create an
+// additional owner and a session ID is never portable between products.
+#[test]
+fn one_workspace_keeps_distinct_providers_and_rejects_duplicate_connects() {
+    const DSH: &str = "deepseek-harness";
+    const AGY: &str = "antigravity";
+    const MCODE: &str = "minimax-code";
+    const GROK: &str = "grok-build";
+    let products = [
+        (DSH, "dsh"),
+        (AGY, AGY),
+        (MCODE, MCODE),
+        #[cfg(target_os = "macos")]
+        (GROK, "cursor-agent"),
+    ];
+    let root = tempfile::Builder::new()
+        .prefix("同一工作区 不同厂商 ")
+        .tempdir()
+        .unwrap();
+    let h = host(root.path(), "normal");
+    let command = |product: &str, action: Value| {
+        let Some(Route::Acp(_, req)) = route(json!({"provider":product,"action":action})) else {
+            panic!("no route for {product}");
+        };
+        req
+    };
+    let run = |product: &str, action: Value| h.handle_ipc(command(product, action), |_| {});
+    let status = || call(&h, json!({"op":"status","recent":true}));
+    let start = std::sync::Barrier::new(products.len() + 1);
+    std::thread::scope(|scope| {
+        let jobs: Vec<_> = products
+            .iter()
+            .map(|&(product, _)| product)
+            .chain(std::iter::once(DSH))
+            .map(|product| {
+                let barrier = &start;
+                let worker = &run;
+                scope.spawn(move || {
+                    barrier.wait();
+                    (product, worker(product, json!({"op":"connect"})))
+                })
+            })
+            .collect();
+        let mut duplicate = 0;
+        for job in jobs {
+            let (product, result) = job.join().unwrap();
+            if result.is_err() {
+                assert_eq!(product, DSH);
+                duplicate += 1;
+            }
+        }
+        assert_eq!(duplicate, 1);
+    });
+    let connected = status();
+    let mut runtimes = std::collections::BTreeSet::new();
+    let mut channels = std::collections::BTreeSet::new();
+    for (_, slot) in products {
+        let state = &connected["agents"][slot];
+        assert_eq!(state["jobActive"], 1);
+        assert_eq!(state["hello"]["protocolVersion"], 1);
+        assert_eq!(state["startAttempts"], 1);
+        assert!(runtimes.insert(state["runtime"].as_str().unwrap()));
+        assert!(channels.insert(state["transport"].as_str().unwrap()));
+    }
+    assert!(route(json!({"provider":GROK,"action":{"op":"new"}})).is_none());
+    #[cfg(not(target_os = "macos"))]
+    assert!(route(json!({"provider":GROK,"action":{"op":"connect"}})).is_none());
+    let dsh = run(DSH, json!({"op":"new"})).unwrap();
+    let agy = run(AGY, json!({"op":"new"})).unwrap();
+    let id = &dsh["createdSessionId"];
+    assert!(id.is_string() && id != &agy["createdSessionId"]);
+    let mut crossed = turn(&dsh, "wrong owner");
+    crossed["turn"]["request"] = agy["agents"][AGY]["next"].clone();
+    assert!(run(AGY, crossed).unwrap()["notSent"].is_object());
+    assert_eq!(prompt_count(root.path()), None);
+    assert!(!root
+        .path()
+        .join("workspaces/antigravity/peer-prompt-count.txt")
+        .exists());
+    run(AGY, json!({"op":"disconnect"})).unwrap();
+    let after = status();
+    assert_eq!(after["agents"][AGY]["manualDisconnect"], true);
+    assert!(after["agents"][AGY]["runtime"].is_null());
+    for (_, slot) in products.into_iter().filter(|(_, key)| *key != AGY) {
+        let state = &after["agents"][slot];
+        assert_eq!(state["runtime"], connected["agents"][slot]["runtime"]);
+        assert_eq!(state["jobActive"], 1);
+        assert_eq!(state["startAttempts"], 1);
+    }
+    assert!(h.close());
+    let reopened = host(root.path(), "normal");
+    let snapshot = call(&reopened, json!({"op":"status"}));
+    assert_eq!(snapshot["sessions"].as_array().unwrap().len(), 2);
+    for (slot, original) in [("dsh", &dsh), (AGY, &agy)] {
+        let local_id = &original["createdSessionId"];
+        let find = |view: &Value| {
+            view["sessions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| &row["id"] == local_id)
+                .cloned()
+                .unwrap()
+        };
+        let row = find(&snapshot);
+        assert_eq!(row["agent"], slot);
+        assert!(row["nativeSessionId"].is_string());
+        assert_eq!(row["nativeSessionId"], find(original)["nativeSessionId"]);
+        assert_eq!(row["open"], false);
+        assert_eq!(row["history"], json!([]));
+    }
+    for (_, slot) in products {
+        assert_eq!(snapshot["agents"][slot]["startAttempts"], 0);
+    }
+    assert!(reopened.close());
+}

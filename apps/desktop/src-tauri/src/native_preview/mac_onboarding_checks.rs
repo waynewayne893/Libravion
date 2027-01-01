@@ -1,5 +1,6 @@
-//! Explicit, single-process readback of an already authorized installation.
-//! Never seeds a grant, requests a login, submits a turn or prints an RPC body.
+//! Readback is message-free. The separate ignored Codex continuity trial
+//! requires its own scoped approval. Neither path seeds a grant, requests
+//! a login or prints an RPC body.
 use super::*;
 
 // Mirror main's selection restore, without opening a store, running a

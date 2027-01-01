@@ -69,6 +69,16 @@ const previewSnapshot = () => ({
   agents: { dsh: previewAgent('DeepSeek Harness'), antigravity: previewAgent('Antigravity') },
   sessions: [],
 })
+// These cases start after a successful connection. Leave the disconnected
+// fixture untouched for cases that exercise an absent process or handshake.
+function connectedDshSnapshot() {
+  const snapshot = previewSnapshot()
+  Object.assign(snapshot.agents.dsh, {
+    connected: true, runtime: 'rt-dsh', transport: 'acp', next: 'rt-dsh-1',
+    jobActive: 1, hello: { protocolVersion: 1 }, safeToStart: true, install: { available: true, kind: 'dsh' },
+  })
+  return snapshot
+}
 const previewCalls = []
 let capabilityCalls = 0
 let adapterCalls = 0
@@ -339,10 +349,7 @@ for (const first of ['codex', 'dsh']) {
     sendHold = codex
     crossProject = true
     data = codexFirst ? projectSnapshot(41, 11) : projectSnapshot(42, null)
-    const snapshot = previewSnapshot()
-    Object.assign(snapshot.agents.dsh, {
-      connected: true, runtime: 'rt-dsh', transport: 'acp', next: 'rt-dsh-1',
-    })
+    const snapshot = connectedDshSnapshot()
     const owner = { agent: 'dsh', id: '11', request: 'rt-dsh-1' }
     const session = {
       agent: 'dsh', id: '11', projectId: 42, title: 'Birch DSH', nativeSessionId: 'native-11',
@@ -493,10 +500,7 @@ for (const mode of ['rejected IPC', 'unknown snapshot', 'retyped', 'new session'
   test('DSH result gate: ' + mode, async () => {
     crossProject = true
     data = projectSnapshot(42, null)
-    const snapshot = previewSnapshot()
-    Object.assign(snapshot.agents.dsh, {
-      connected: true, runtime: 'rt-dsh', transport: 'acp', next: 'rt-dsh-1',
-    })
+    const snapshot = connectedDshSnapshot()
     const owner = { agent: 'dsh', id: '11', request: 'rt-dsh-1' }
     const session = {
       agent: 'dsh', id: '11', projectId: 42, title: 'Birch DSH', nativeSessionId: 'native-11',
