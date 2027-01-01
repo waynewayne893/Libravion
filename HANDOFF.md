@@ -2,7 +2,7 @@
 
 ## 生产力引擎 · 本分支
 
-　　从 [#97](https://github.com/waynewayne893/Libravion/pull/97) 的 `0539ea59c7ca3730ca04a761eec207b1a8d830d6` 接续到 `feat/native-productivity-engine`。先看[本线登记与跨线请求](docs/delivery/parallel/TRACK-B.md)、[当前进度](docs/delivery/MULTI-AGENT-IMPLEMENTATION-STATUS.md)及[前端契约](docs/delivery/MULTI-AGENT-FRONTEND-CONTRACT.md)。本分支只做隔离验证。Human 暂停了所有真实双订阅试验，旧批准不自动恢复。
+　　从 [#97](https://github.com/waynewayne893/Libravion/pull/97) 的 `0539ea59c7ca3730ca04a761eec207b1a8d830d6` 接续到 `feat/native-productivity-engine`。先看[本线登记与跨线请求](docs/delivery/parallel/TRACK-B.md)、[当前进度](docs/delivery/MULTI-AGENT-IMPLEMENTATION-STATUS.md)及[前端契约](docs/delivery/MULTI-AGENT-FRONTEND-CONTRACT.md)。[Draft PR #100](https://github.com/waynewayne893/Libravion/pull/100) 以 #97 为审阅目标。原计划仍为四轮，选择逐项交付时须核对每项交接的接收者。本分支只做隔离验证。Human 暂停了所有真实双订阅试验，旧批准不自动恢复。
 
 ## #91 历史交接
 

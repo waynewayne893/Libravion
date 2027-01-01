@@ -154,6 +154,148 @@ fn itemized_productivity_keeps_serial_selections_and_a_single_independent_review
 }
 
 #[test]
+fn itemized_parallel_reopen_joins_only_both_authorized_selections() -> Result<()> {
+    let root = tempfile::Builder::new()
+        .prefix("workflow-itemized-")
+        .tempdir()?;
+    let path = root.path().join("isolated.sqlite3");
+    let st = Store::open(&path)?;
+    st.0.execute_batch(
+        "INSERT INTO projects VALUES(1,'Cedar');
+        INSERT INTO sessions VALUES(1,1,'Plan',NULL),(2,1,'First',NULL),(3,1,'Second',NULL);
+        UPDATE selection SET project=1,session=1 WHERE id=1",
+    )?;
+    let call = |st: &Store, cmd: Value| send(st, cmd, now_ms()?);
+    let read = |st: &Store| call(st, json!({"op":"read","id":1}));
+    let control = |st: &Store, f: &Value, action: &str| {
+        call(st, json!({"op":"control","flow":key(f),"action":action}))
+    };
+    let decide = |st: &Store, f: &Value, id: &str, action: &str, text: &str| {
+        call(
+            st,
+            json!({"op":"node","flow":key(f),"nodeId":id,"action":action,"text":text,"agent":null,"evidence":[]}),
+        )
+    };
+    let share = |st: &Store, f: &Value, id: &str, source: &str, excerpt: &str| {
+        call(
+            st,
+            json!({"op":"handoff","flow":key(f),"nodeId":id,"sourceId":source,"excerpt":excerpt,"evidence":[]}),
+        )
+    };
+    let submit = |st: &Store,
+                  f: &Value,
+                  id: &str,
+                  session: i64,
+                  request: &str,
+                  result: Option<&str>|
+     -> Result<Value> {
+        let session_id = session.to_string();
+        let preview = call(
+            st,
+            json!({"op":"preview","flow":key(f),"nodeId":id,"sessionId":session_id,
+            "target":{"runtimeId":"run","model":"offline","effort":null,"catalogEpoch":7}}),
+        )?;
+        let mut b = binding(f, id, &preview)?;
+        if preview["reviewInputs"] == true {
+            b.reviewed_inputs = Some(b.digest.clone());
+        }
+        reserve(st, &b, &preview, &session_id, request, now_ms()?)?;
+        let prompt = preview["prompt"].as_str().unwrap();
+        if id.starts_with("produce-") {
+            assert!(prompt.contains("核准方案"));
+            assert!(!prompt.contains("内部草稿") && !prompt.contains("内部甲"));
+        }
+        inject_at(st, session, request, prompt, result, now_ms()?)?;
+        read(st)
+    };
+    let p = call(
+        &st,
+        json!({"op":"proposeProductivity","splitItems":true,
+        "goal":"学术研究，分别并行\n1. 检查甲\n2. 检查乙"}),
+    )?;
+    assert_eq!(p["parallelItems"], json!(["produce-1", "produce-2"]));
+    let mut d = p["definition"].clone();
+    d["policy"]["parallel"] = json!(2);
+    d["nodes"][5]["dependsOn"] = json!(["brief"]);
+    for i in [1, 3, 5, 9] {
+        d["nodes"][i]["agent"] = json!("codex");
+    }
+    d["nodes"][7]["agent"] = json!("antigravity");
+    let budget = call(&st, json!({"op":"projectBudget"}))?;
+    assert!(budget["limits"].is_null());
+    let limited = call(
+        &st,
+        json!({"op":"setBudget","stamp":budget["stamp"],
+        "change":{"kind":"limit","maxAgentTurns":5,"parallel":2}}),
+    )?;
+    let saved = call(&st, json!({"op":"save","prior":null,"definition":d}))?;
+    assert_eq!(saved["projectBudget"], limited);
+    let f = control(&st, &saved, "start")?;
+    let f = decide(&st, &f, "scope", "complete", "仅合成输入")?;
+    let plan = "核准方案。内部草稿";
+    submit(&st, &f, "plan", 1, REQUEST, Some(plan))?;
+    drop(st);
+    let st = Store::open(&path)?;
+    let f = control(&st, &read(&st)?, "resume")?;
+    let f = decide(&st, &f, "plan", "accept", plan)?;
+    let f = share(&st, &f, "brief", "plan", "核准方案")?;
+    let first = "甲成立。内部甲";
+    let second = "乙待核。内部乙";
+    let f = submit(&st, &f, "produce-1", 2, OTHER, Some(first))?;
+    let third = "c03d7ebd-07bd-4119-99bb-c8f2a538eb6a";
+    assert!(submit(&st, &f, "produce-2", 2, third, None).is_err());
+    let f = submit(&st, &f, "produce-2", 3, third, None)?;
+    assert_eq!(f["usedAgentTurns"], 3);
+    assert_eq!(f["projectBudget"]["outstanding"], 2);
+    assert_eq!(f["projectBudget"]["usedAgentTurns"], 3);
+    assert!(f["projectBudget"]["blocked"].is_string());
+    drop(st);
+    let st = Store::open(&path)?;
+    let f = read(&st)?;
+    assert_eq!(f["state"], "unknown");
+    assert_eq!(f["nodes"][3]["state"], "submitted");
+    assert_eq!(f["nodes"][5]["state"], "unknown");
+    assert_eq!(f["projectBudget"]["unknown"], 1);
+    assert_eq!(f["projectBudget"]["outstanding"], 1);
+    assert!(control(&st, &f, "resume").is_err());
+    assert!(decide(&st, &f, "produce-2", "retry", "").is_err());
+    assert!(decide(&st, &f, "produce-1", "accept", first).is_err());
+    drop(st);
+    let st = Store::open(&path)?;
+    assert_eq!(read(&st)?, f);
+    st.0.execute(
+        "UPDATE turns SET reply=?,state='completed',native_id='other-receipt' WHERE request_id=?",
+        params![second, third],
+    )?;
+    let f = decide(&st, &f, "produce-2", "reconcile", "")?;
+    let f = control(&st, &f, "resume")?;
+    let f = decide(&st, &f, "produce-2", "accept", second)?;
+    let f = share(&st, &f, "share-2", "produce-2", "乙待核")?;
+    assert!(Flow::load(&st.0, 1, 1)?.message(&st, 7).is_err());
+    let f = decide(&st, &f, "produce-1", "accept", first)?;
+    assert!(share(&st, &f, "share-1", "produce-2", "乙待核").is_err());
+    let f = share(&st, &f, "share-1", "produce-1", "甲成立")?;
+    let (agent, msg) = Flow::load(&st.0, 1, 1)?.message(&st, 7)?;
+    assert_eq!(agent, Provider::Antigravity);
+    assert!(msg.contains("甲成立") && msg.contains("乙待核"));
+    assert!(!msg.contains("内部") && !msg.contains("核准方案") && !msg.contains(third));
+    assert_eq!(f["usedAgentTurns"], 3);
+    assert_eq!(f["projectBudget"]["outstanding"], 0);
+    assert_eq!(f["projectBudget"]["usedAgentTurns"], 3);
+    assert_eq!(f["projectBudget"]["unknown"], 0);
+    let counts: (i64, i64) = st.0.query_row(
+        "SELECT count(*),count(DISTINCT request_id) FROM turns",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    assert_eq!(counts, (3, 3));
+    let ids = [1, 3, 5].map(|i| f["nodes"][i]["requestId"].clone());
+    assert_eq!(ids, [json!(REQUEST), json!(OTHER), json!(third)]);
+    assert!(f["projectBudget"]["blocked"].is_null());
+    Ok(())
+}
+
+#[test]
 fn advice_uses_real_budget_and_existing_independence_without_creating_a_flow() -> Result<()> {
     let st = fixture()?;
     let b = send(&st, json!({"op":"projectBudget"}), T)?;
