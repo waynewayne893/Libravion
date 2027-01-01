@@ -6,10 +6,11 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { knownHistory, resolvePoll } from '../../src/previewPolling.ts'
 import { validHistoryTail } from '../../src/nativePreviewModel.ts'
+import { markdownTail, parseMarkdown } from '../../src/markdownParser.ts'
 
 const sha = 'c284e4a36b978a9c2d117404fba74f43fbcfd808'
 const src = 'apps/desktop/src/'
-for (const name of ['previewPolling.ts', 'nativePreviewModel.ts', 'sameProjection.ts']) {
+for (const name of ['previewPolling.ts', 'nativePreviewModel.ts', 'sameProjection.ts', 'markdownParser.ts']) {
   assert.deepEqual(readFileSync(join(process.argv[2], src, name)), execFileSync('git', ['show', sha + ':' + src + name]))
 }
 const reference = await import(pathToFileURL(join(process.argv[2], src, 'previewPolling.ts')).href)
@@ -94,3 +95,31 @@ for (const length of [1, 8, 32, 128]) {
   }
 }
 console.log(tails, 'offline loaded history cases match P2')
+
+// Compare the actual cursors and re-parsed suffixes, even at a split CRLF
+// or surrogate pair. A separately updated full parser could share the bug.
+const oldMarkdown = await import(pathToFileURL(join(process.argv[2], src, 'markdownParser.ts')).href)
+let edits = 0
+for (const eol of ['\n', '\r\n', '\r']) {
+  const prefix = ('开头 **段落** 🚀' + eol + eol).repeat(24)
+  const message = [
+    '标点 "\\\\\u0000 / \ud800 ?\udfff 👩🏽‍💻', '> 引用\n> 二', '~~~ts\na & b\n\nc\n~~~',
+    'a|b\n---|---\n1|2', '- 普通\n- [x] 完成', '$$x^2$$', '[链接](https://example.org/)',
+  ].join('\n\n').replaceAll('\n', eol)
+  for (const stride of [1, 7, 32]) {
+    let previous
+    const check = value => {
+      const old = oldMarkdown.markdownTail(value, previous)
+      assert.deepEqual(markdownTail(value, previous), old)
+      assert.deepEqual(parseMarkdown(value), oldMarkdown.parseMarkdown(value))
+      previous = old.cursor
+      edits++
+    }
+    for (let i = 0; i < message.length; i += stride) check(prefix + message.slice(0, i))
+    check(prefix + message)
+    check(prefix + '改写')
+    check('新会话' + eol + eol + message)
+    check('')
+  }
+}
+console.log(edits, 'offline Markdown edits match P2')
