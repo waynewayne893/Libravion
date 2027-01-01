@@ -209,7 +209,7 @@
 - [x] **T2-Fix**：修 Pack 2 验收的 3 处遗留，建立干净检查点
 - [x] **E-1**：单 Agent 节点重构为「星历铭牌 + 5 大专属天体核」
 - [x] **E-2**：轨道转移弧、1B 深空微星尘背景、三级语义缩放、2B 星域总览
-- [ ] **E-3**：全矩阵视觉回归、Mac WKWebView 原生终验与边界审计
+- [x] **E-3**：全矩阵视觉回归、Mac WKWebView 原生终验与边界审计
 
 ### T2-Fix · Pack 2 的三处遗留
 
@@ -241,3 +241,92 @@
 - **三级语义缩放**：`maxZoom` 由 2.2 收到 **1.6**；`data-zoom` 阈值改为 **far < 0.6 / mid 0.6–1.0 / near ≥ 1.0**；远景隐藏刻度环与角色主刻、核放大 **1.8×**、状态环线宽 ≥ **2.5px**，并只给**成果待验收**与**失败**留一枚分诊旗标（其余状态远景无旗）。
 - **2B 轻量星域总览**：左上角空间切换器升级为星域浮层——每个空间一张**真实微缩星图**（复用 `ConstellationMiniMap`，画的是空间里实例的真实相对位置与连线）+ **状态光点**（宿主上报才有点；当前空间的实例按宿主状态点亮，其余空间没有光，因为宿主没报它们）+ 一行状态计数（「1 成果待验收 · 1 运行中 · 1 已完成」，宿主没报的空间写「运行状态：宿主未报告」）。点击即切换空间，零后端改动。
 - **验收**（绿灯全记）：`npm run typecheck` 通过；`npm run build` 通过；`npm test` 1187 项 0 失败；门禁 wave1 / wave2 / wave3 / wave4 / stage1 / pack1 / pack2 / studio 全绿；`universe-native-check.mjs` 全绿；`webkit-matrix.mjs` 5 状态 0 失败。
+
+### E-3 · 全矩阵回归、原生终验与边界审计
+
+- **新增单测** `apps/desktop/test/universe-ephemeris.test.mjs`（10 项，0 失败）：5 大星核与未编目兜底、角色主刻、6 种状态环与安静状态、三态铭牌的 CSS 契约（默认静默 / 悬停偷看 / 点击钉住 / 拖动不算点击）、远景（刻度隐藏 / 核 1.8× / 环宽 ≥2.5px）、轨道弧的顺时针弯曲与 **72px 上限**与 **26px 裁切**、核圆心与锚点的固定距离、星域总览的状态行（宿主没报就写「运行状态：宿主未报告」）、算力透视的「宿主未报告」降级、深空背景的暗晕 8% 与纸面无星。
+- **新增矩阵门禁** `apps/desktop/harness/universe-ephemeris-check.mjs`：7 张画面落在 `docs/delivery/evidence/universe/ephemeris/`——暗色略缩 Mid、悬停偷看 + 点击钉住、浅色星历印刷 Mid、Near + 算力透视、20 星 Far 分诊、星域总览浮层、窄窗 800×560。断言：控制台 0 error/warning、**核之间零重叠**、**铭牌不被窗口裁切**、**连线不遮字**（文字命中点不是连线）、远景只给「成果待验收 / 失败」留旗标、窄窗不横向滚动、每个核心都带星表编号与自己的星。
+- **Mac WKWebView 原生终验**：`universe-native-check.mjs` 仍是 PASS 85 calls（真实宿主窗口里的实例 left=318 ≥ 12、top=373 ≥ 顶栏 76、right=578 ≤ 1280−12）；`webkit-matrix.mjs` 5 状态 0 失败（0 溢出、0 滚动条）。
+- **两处明确写下来的取舍**（顾问复核后补的，不藏）：① **远景赢过钉住**：远景是「远远读一眼」的静止画面，所以即使铭牌被钉住，远景里也只留核心与分诊旗标（钉住状态本身保留，读者走近时铭牌仍在）。这条规则写死在 CSS 里（`[data-zoom='far'] .uni-planet[data-pinned='true'] .uni-pod-body{display:none}`），不是特异性打平的意外。② **星域总览的状态光点只覆盖宿主已投影的当前空间**：其余空间宿主没有投影，就不编状态，写「运行状态：宿主未报告」（零后端改动下的诚实降级，已知限制）。
+- **连线箭头换了位置**：E-2 把「形状说类型」的箭头从连线末端的 SVG marker 改到**曲线中点自绘**（同一批形状、同一套状态色），因此旧的 marker `<defs>` 无人引用，已删除；wave4 改为读每条连线中点那颗头的 class，并断言「每条连线恰有一颗头、且每颗头都带着自己的类型」。
+- **边界审计（基线 `0539ea59` → `HEAD`，77 个文件）**：`git diff --name-only 0539ea59 HEAD` 的完整清单在下面；**0 个禁改文件被改**（`src-tauri/`、`*.rs`、`main.rs`、`Desktop.tsx`、`Alpha2App.tsx`、`src/workflow/contract.ts` 全未出现在清单里）。全部落在 `apps/desktop/src/universe/`、`apps/desktop/harness/universe-*`、`apps/desktop/test/universe-*`、`docs/delivery/evidence/universe/` 与本文件。零新增 npm 依赖。
+
+```
+  apps/desktop/harness/universe-ephemeris-check.mjs
+  apps/desktop/harness/universe-native-check.mjs
+  apps/desktop/harness/universe-native.tsx
+  apps/desktop/harness/universe-pack2-states.mjs
+  apps/desktop/harness/universe-productivity-pack1-check.mjs
+  apps/desktop/harness/universe-productivity-pack2-check.mjs
+  apps/desktop/harness/universe-stage1-check.mjs
+  apps/desktop/harness/universe-wave2-check.mjs
+  apps/desktop/harness/universe-wave3-check.mjs
+  apps/desktop/harness/universe-wave4-check.mjs
+  apps/desktop/harness/universe.html
+  apps/desktop/harness/universe.tsx
+  apps/desktop/src/universe/CommandCenter.tsx
+  apps/desktop/src/universe/Constellation.tsx
+  apps/desktop/src/universe/ConstellationMiniMap.tsx
+  apps/desktop/src/universe/DesktopUniverse.tsx
+  apps/desktop/src/universe/EnergyCard.tsx
+  apps/desktop/src/universe/GhostPreview.tsx
+  apps/desktop/src/universe/Inspector.tsx
+  apps/desktop/src/universe/Planet.tsx
+  apps/desktop/src/universe/ReplayScrubber.tsx
+  apps/desktop/src/universe/Route.tsx
+  apps/desktop/src/universe/SharedContext.tsx
+  apps/desktop/src/universe/SpaceCanvas.tsx
+  apps/desktop/src/universe/SpaceManager.tsx
+  apps/desktop/src/universe/Universe.tsx
+  apps/desktop/src/universe/adapters/hostWorkflow.ts
+  apps/desktop/src/universe/adapters/workflow.ts
+  apps/desktop/src/universe/adapters/workflowProjection.ts
+  apps/desktop/src/universe/podView.ts
+  apps/desktop/src/universe/spatial.ts
+  apps/desktop/src/universe/templates.ts
+  apps/desktop/src/universe/universe.css
+  apps/desktop/test/universe-constellation-execution.test.mjs
+  apps/desktop/test/universe-contract-alignment.test.mjs
+  apps/desktop/test/universe-energy-xray.test.mjs
+  apps/desktop/test/universe-ephemeris.test.mjs
+  apps/desktop/test/universe-productivity-pack1.test.mjs
+  apps/desktop/test/universe-projection-read.test.mjs
+  apps/desktop/test/universe-replay-and-framing.test.mjs
+  apps/desktop/test/universe-wave4.test.mjs
+  docs/delivery/evidence/universe/ephemeris/01-ephemeris-mid-dark-1280x720.png
+  docs/delivery/evidence/universe/ephemeris/02-ephemeris-pinned-dark-1280x720.png
+  docs/delivery/evidence/universe/ephemeris/03-ephemeris-mid-light-1280x720.png
+  docs/delivery/evidence/universe/ephemeris/04-ephemeris-xray-near-1280x720.png
+  docs/delivery/evidence/universe/ephemeris/05-ephemeris-far-triage-1280x720.png
+  docs/delivery/evidence/universe/ephemeris/06-ephemeris-galaxy-switcher-1280x720.png
+  docs/delivery/evidence/universe/ephemeris/07-ephemeris-narrow-800x560.png
+  docs/delivery/evidence/universe/ephemeris/universe-ephemeris-report.json
+  docs/delivery/evidence/universe/productivity-pack1/01-pack1-cockpit-dark-1280x720.png
+  docs/delivery/evidence/universe/productivity-pack1/02-pack1-command-center-tabs-dark-1280x800.png
+  docs/delivery/evidence/universe/productivity-pack1/03-pack1-light-and-narrow-800x560.png
+  docs/delivery/evidence/universe/productivity-pack1/04-pack1-far-and-reduced-motion.png
+  docs/delivery/evidence/universe/productivity-pack1/universe-productivity-pack1-report.json
+  docs/delivery/evidence/universe/productivity-pack2/01-pack2-live-dark-1280x720.png
+  docs/delivery/evidence/universe/productivity-pack2/01b-pack2-pinned-plate-1280x720.png
+  docs/delivery/evidence/universe/productivity-pack2/02-pack2-narrow-light-800x560.png
+  docs/delivery/evidence/universe/productivity-pack2/03-pack2-replay-readonly-1280x720.png
+  docs/delivery/evidence/universe/productivity-pack2/04-pack2-energy-xray-1280x720.png
+  docs/delivery/evidence/universe/productivity-pack2/04b-pack2-energy-xray-light-1280x720.png
+  docs/delivery/evidence/universe/productivity-pack2/05-pack2-ghost-preview-1280x720.png
+  docs/delivery/evidence/universe/productivity-pack2/06-pack2-far-and-reduced-motion-1440x900.png
+  docs/delivery/evidence/universe/productivity-pack2/universe-productivity-pack2-report.json
+  docs/delivery/evidence/universe/wkwebview/01-review.png
+  docs/delivery/evidence/universe/wkwebview/01b-project-budget.png
+  docs/delivery/evidence/universe/wkwebview/02-handoff.png
+  docs/delivery/evidence/universe/wkwebview/03-approved.png
+  docs/delivery/evidence/universe/wkwebview/04-compact.png
+  docs/delivery/evidence/universe/wkwebview/06-native-wkwebview.png
+  docs/delivery/evidence/universe/wkwebview/matrix/800x560_universe-dark-800x560.png
+  docs/delivery/evidence/universe/wkwebview/matrix/800x560_universe-light-800x560.png
+  docs/delivery/evidence/universe/wkwebview/matrix/800x560_universe-narrow-dark-800x560.png
+  docs/delivery/evidence/universe/wkwebview/matrix/800x560_universe-replay-dark-800x560.png
+  docs/delivery/evidence/universe/wkwebview/matrix/800x560_universe-xray-dark-800x560.png
+  docs/delivery/evidence/universe/wkwebview/matrix/webkit-matrix.json
+  docs/delivery/evidence/universe/wkwebview/wkwebview-report.json
+  docs/delivery/parallel/TRACK-C-NEXT.md
+```

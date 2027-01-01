@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T17:27:17.135Z",
+  "generatedAt": "2027-01-01T19:51:21.533Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -429,10 +429,10 @@
         "h": 35
       },
       "pods": 20,
-      "leftmost": 139,
-      "rightmost": 621,
-      "topmost": -52,
-      "bottommost": 96,
+      "leftmost": 127,
+      "rightmost": 609,
+      "topmost": -120,
+      "bottommost": 28,
       "capsuleHitsTitles": 0,
       "capsuleHitsPods": 0,
       "dockHitsPods": 0,
@@ -460,6 +460,7 @@
   },
   "screenshots": [
     "01-pack2-live-dark-1280x720.png",
+    "01b-pack2-pinned-plate-1280x720.png",
     "02-pack2-narrow-light-800x560.png",
     "03-pack2-replay-readonly-1280x720.png",
     "04-pack2-energy-xray-1280x720.png",

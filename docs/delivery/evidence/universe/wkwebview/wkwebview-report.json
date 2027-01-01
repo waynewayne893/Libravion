@@ -17,12 +17,12 @@
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.478
+      "milliseconds": 0.607
     },
     {
       "op": "proposeReview",
       "failed": false,
-      "milliseconds": 1.381
+      "milliseconds": 1.446
     },
     {
       "op": "save",
@@ -30,7 +30,7 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 1.92
+      "milliseconds": 2.2
     },
     {
       "op": "read",
@@ -38,19 +38,19 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 0.851
+      "milliseconds": 0.727
     },
     {
       "op": "projectBudget",
       "revision": 0,
       "failed": false,
-      "milliseconds": 0.37
+      "milliseconds": 0.38
     },
     {
       "op": "setBudget",
       "revision": 1,
       "failed": false,
-      "milliseconds": 1.101
+      "milliseconds": 1.663
     },
     {
       "op": "read",
@@ -58,122 +58,122 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 0.577
+      "milliseconds": 0.605
     },
     {
       "op": "read",
       "id": 1,
       "revision": 1,
       "state": "draft",
+      "failed": false,
+      "milliseconds": 0.901
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.571
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 0.743
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.249
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 0.895
+    },
+    {
+      "op": "control",
+      "id": 1,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.674
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.645
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 0.874
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.142
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.402
+    },
+    {
+      "op": "control",
+      "id": 1,
+      "revision": 3,
+      "state": "paused",
+      "failed": false,
+      "milliseconds": 1.365
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.649
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 3,
+      "state": "paused",
+      "failed": false,
+      "milliseconds": 0.97
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.143
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 3,
+      "state": "paused",
+      "failed": false,
+      "milliseconds": 1.156
+    },
+    {
+      "op": "control",
+      "id": 1,
+      "revision": 4,
+      "state": "active",
       "failed": false,
       "milliseconds": 1.07
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.751
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 1,
-      "state": "draft",
-      "failed": false,
-      "milliseconds": 0.838
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.246
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 1,
-      "state": "draft",
-      "failed": false,
-      "milliseconds": 0.931
-    },
-    {
-      "op": "control",
-      "id": 1,
-      "revision": 2,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 1.729
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.812
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 2,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 0.938
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.155
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 2,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 1.405
-    },
-    {
-      "op": "control",
-      "id": 1,
-      "revision": 3,
-      "state": "paused",
-      "failed": false,
-      "milliseconds": 1.211
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.866
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 3,
-      "state": "paused",
-      "failed": false,
-      "milliseconds": 1.455
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.155
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 3,
-      "state": "paused",
-      "failed": false,
-      "milliseconds": 1.197
-    },
-    {
-      "op": "control",
-      "id": 1,
-      "revision": 4,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 1.355
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.552
+      "milliseconds": 0.581
     },
     {
       "op": "read",
@@ -181,12 +181,12 @@
       "revision": 4,
       "state": "active",
       "failed": false,
-      "milliseconds": 0.784
+      "milliseconds": 0.788
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.126
+      "milliseconds": 0.124
     },
     {
       "op": "read",
@@ -194,7 +194,7 @@
       "revision": 4,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.108
+      "milliseconds": 1.111
     },
     {
       "op": "read",
@@ -202,17 +202,17 @@
       "revision": 4,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.091
+      "milliseconds": 1.09
     },
     {
       "op": "preview",
       "failed": false,
-      "milliseconds": 1.834
+      "milliseconds": 1.415
     },
     {
       "op": "submit",
       "failed": false,
-      "milliseconds": 7.379
+      "milliseconds": 7.923
     },
     {
       "op": "read",
@@ -220,7 +220,7 @@
       "revision": 6,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.138
+      "milliseconds": 1.179
     },
     {
       "op": "node",
@@ -228,12 +228,12 @@
       "revision": 7,
       "state": "active",
       "failed": false,
-      "milliseconds": 2.222
+      "milliseconds": 2.331
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.703
+      "milliseconds": 0.73
     },
     {
       "op": "read",
@@ -241,12 +241,12 @@
       "revision": 7,
       "state": "active",
       "failed": false,
-      "milliseconds": 0.889
+      "milliseconds": 0.885
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.147
+      "milliseconds": 0.142
     },
     {
       "op": "read",
@@ -254,7 +254,7 @@
       "revision": 7,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.407
+      "milliseconds": 1.424
     },
     {
       "op": "read",
@@ -262,7 +262,7 @@
       "revision": 7,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.29
+      "milliseconds": 1.447
     },
     {
       "op": "handoff",
@@ -270,12 +270,12 @@
       "revision": 8,
       "state": "active",
       "failed": false,
-      "milliseconds": 2.552
+      "milliseconds": 2.295
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.691
+      "milliseconds": 0.797
     },
     {
       "op": "read",
@@ -283,7 +283,38 @@
       "revision": 8,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.027
+      "milliseconds": 0.964
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.113
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.533
+    },
+    {
+      "op": "list",
+      "failed": true,
+      "milliseconds": 0.122
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.844
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.188
     },
     {
       "op": "list",
@@ -291,22 +322,14 @@
       "milliseconds": 0.123
     },
     {
-      "op": "read",
-      "id": 1,
-      "revision": 8,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 1.607
-    },
-    {
       "op": "list",
-      "failed": true,
-      "milliseconds": 0.197
+      "failed": false,
+      "milliseconds": 0.879
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.933
+      "milliseconds": 0.846
     },
     {
       "op": "read",
@@ -314,30 +337,7 @@
       "revision": 8,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.279
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.187
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.84
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.902
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 8,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 1.203
+      "milliseconds": 1.154
     },
     {
       "op": "list",
@@ -350,7 +350,7 @@
       "revision": 8,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.591
+      "milliseconds": 1.547
     },
     {
       "op": "read",
@@ -358,17 +358,17 @@
       "revision": 8,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.316
+      "milliseconds": 1.573
     },
     {
       "op": "preview",
       "failed": false,
-      "milliseconds": 2.293
+      "milliseconds": 2.012
     },
     {
       "op": "submit",
       "failed": false,
-      "milliseconds": 59.313
+      "milliseconds": 60.325
     },
     {
       "op": "read",
@@ -376,7 +376,7 @@
       "revision": 10,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.095
+      "milliseconds": 1.129
     },
     {
       "op": "node",
@@ -384,7 +384,7 @@
       "revision": 11,
       "state": "active",
       "failed": false,
-      "milliseconds": 3.066
+      "milliseconds": 3.127
     },
     {
       "op": "node",
@@ -392,7 +392,7 @@
       "revision": 12,
       "state": "done",
       "failed": false,
-      "milliseconds": 3.091
+      "milliseconds": 3.289
     },
     {
       "op": "publish",
@@ -400,12 +400,12 @@
       "revision": 13,
       "state": "done",
       "failed": false,
-      "milliseconds": 3.808
+      "milliseconds": 3.427
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.985
+      "milliseconds": 1.146
     },
     {
       "op": "read",
@@ -413,12 +413,12 @@
       "revision": 13,
       "state": "done",
       "failed": false,
-      "milliseconds": 1.33
+      "milliseconds": 1.195
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.237
+      "milliseconds": 0.24
     },
     {
       "op": "read",
@@ -426,7 +426,7 @@
       "revision": 13,
       "state": "done",
       "failed": false,
-      "milliseconds": 1.612
+      "milliseconds": 1.653
     },
     {
       "op": "read",
@@ -434,7 +434,7 @@
       "revision": 13,
       "state": "done",
       "failed": false,
-      "milliseconds": 1.929
+      "milliseconds": 1.568
     },
     {
       "op": "save",
@@ -442,7 +442,7 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 1.599
+      "milliseconds": 1.554
     },
     {
       "op": "read",
@@ -450,7 +450,7 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 0.833
+      "milliseconds": 0.77
     },
     {
       "op": "read",
@@ -458,12 +458,12 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 1.085
+      "milliseconds": 1.035
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 1.018
+      "milliseconds": 1.109
     },
     {
       "op": "read",
@@ -471,12 +471,12 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 0.768
+      "milliseconds": 0.519
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.293
+      "milliseconds": 0.324
     },
     {
       "op": "read",
@@ -484,7 +484,7 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 1.061
+      "milliseconds": 0.992
     },
     {
       "op": "control",
@@ -492,12 +492,12 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.601
+      "milliseconds": 1.556
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 1.317
+      "milliseconds": 1.246
     },
     {
       "op": "read",
@@ -505,12 +505,12 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 0.941
+      "milliseconds": 0.776
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.187
+      "milliseconds": 0.22
     },
     {
       "op": "read",
@@ -518,7 +518,7 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.464
+      "milliseconds": 1.399
     },
     {
       "op": "read",
@@ -526,7 +526,7 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.362
+      "milliseconds": 1.202
     },
     {
       "op": "read",
@@ -534,12 +534,12 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.34
+      "milliseconds": 1.395
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 1.05
+      "milliseconds": 0.959
     },
     {
       "op": "read",
@@ -547,12 +547,12 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 0.782
+      "milliseconds": 0.829
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.224
+      "milliseconds": 0.191
     },
     {
       "op": "read",
@@ -560,7 +560,7 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.352
+      "milliseconds": 1.366
     },
     {
       "op": "control",
@@ -568,12 +568,12 @@
       "revision": 3,
       "state": "stopped",
       "failed": false,
-      "milliseconds": 1.373
+      "milliseconds": 1.425
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 1.254
+      "milliseconds": 1.32
     },
     {
       "op": "read",
@@ -581,12 +581,12 @@
       "revision": 3,
       "state": "stopped",
       "failed": false,
-      "milliseconds": 0.868
+      "milliseconds": 0.791
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.217
+      "milliseconds": 0.227
     }
   ],
   "errors": [],
@@ -623,86 +623,86 @@
     "list": {
       "samples": 29,
       "unit": "ms",
-      "p50": 0.478,
-      "p95": 1.254,
-      "max": 1.317
+      "p50": 0.571,
+      "p95": 1.246,
+      "max": 1.32
     },
     "proposeReview": {
       "samples": 1,
       "unit": "ms",
-      "p50": 1.381,
-      "p95": 1.381,
-      "max": 1.381
+      "p50": 1.446,
+      "p95": 1.446,
+      "max": 1.446
     },
     "save": {
       "samples": 2,
       "unit": "ms",
-      "p50": 1.599,
-      "p95": 1.92,
-      "max": 1.92
+      "p50": 1.554,
+      "p95": 2.2,
+      "max": 2.2
     },
     "read": {
       "samples": 37,
       "unit": "ms",
-      "p50": 1.108,
-      "p95": 1.612,
-      "max": 1.929
+      "p50": 1.111,
+      "p95": 1.573,
+      "max": 1.653
     },
     "projectBudget": {
       "samples": 1,
       "unit": "ms",
-      "p50": 0.37,
-      "p95": 0.37,
-      "max": 0.37
+      "p50": 0.38,
+      "p95": 0.38,
+      "max": 0.38
     },
     "setBudget": {
       "samples": 1,
       "unit": "ms",
-      "p50": 1.101,
-      "p95": 1.101,
-      "max": 1.101
+      "p50": 1.663,
+      "p95": 1.663,
+      "max": 1.663
     },
     "control": {
       "samples": 5,
       "unit": "ms",
-      "p50": 1.373,
-      "p95": 1.729,
-      "max": 1.729
+      "p50": 1.425,
+      "p95": 1.674,
+      "max": 1.674
     },
     "preview": {
       "samples": 2,
       "unit": "ms",
-      "p50": 1.834,
-      "p95": 2.293,
-      "max": 2.293
+      "p50": 1.415,
+      "p95": 2.012,
+      "max": 2.012
     },
     "submit": {
       "samples": 2,
       "unit": "ms",
-      "p50": 7.379,
-      "p95": 59.313,
-      "max": 59.313
+      "p50": 7.923,
+      "p95": 60.325,
+      "max": 60.325
     },
     "node": {
       "samples": 3,
       "unit": "ms",
-      "p50": 3.066,
-      "p95": 3.091,
-      "max": 3.091
+      "p50": 3.127,
+      "p95": 3.289,
+      "max": 3.289
     },
     "handoff": {
       "samples": 1,
       "unit": "ms",
-      "p50": 2.552,
-      "p95": 2.552,
-      "max": 2.552
+      "p50": 2.295,
+      "p95": 2.295,
+      "max": 2.295
     },
     "publish": {
       "samples": 1,
       "unit": "ms",
-      "p50": 3.808,
-      "p95": 3.808,
-      "max": 3.808
+      "p50": 3.427,
+      "p95": 3.427,
+      "max": 3.427
     }
   }
 }

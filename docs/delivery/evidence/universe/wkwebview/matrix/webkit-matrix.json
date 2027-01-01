@@ -1,7 +1,7 @@
 {
   "label": "run",
   "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
-  "generatedAt": "2027-01-01T19:35:56.276Z",
+  "generatedAt": "2027-01-01T19:52:33.363Z",
   "node": "v24.24.0",
   "platform": "darwin",
   "sizes": [
@@ -29,7 +29,7 @@
       "clientHeight": 560,
       "clientWidth": 800,
       "devicePixelRatio": 2,
-      "domNodes": 420,
+      "domNodes": 334,
       "drag": [],
       "dragRegions": 0,
       "errors": [],
@@ -43,6 +43,7 @@
       },
       "intervals": {
         "50": 1,
+        "1000": 1,
         "30000": 1
       },
       "keyboardPanes": {
@@ -80,7 +81,7 @@
       "clientHeight": 560,
       "clientWidth": 800,
       "devicePixelRatio": 2,
-      "domNodes": 420,
+      "domNodes": 334,
       "drag": [],
       "dragRegions": 0,
       "errors": [],
@@ -131,7 +132,7 @@
       "clientHeight": 560,
       "clientWidth": 800,
       "devicePixelRatio": 2,
-      "domNodes": 420,
+      "domNodes": 334,
       "drag": [],
       "dragRegions": 0,
       "errors": [],
@@ -182,7 +183,7 @@
       "clientHeight": 560,
       "clientWidth": 800,
       "devicePixelRatio": 2,
-      "domNodes": 460,
+      "domNodes": 374,
       "drag": [],
       "dragRegions": 0,
       "errors": [],
@@ -233,7 +234,7 @@
       "clientHeight": 560,
       "clientWidth": 800,
       "devicePixelRatio": 2,
-      "domNodes": 415,
+      "domNodes": 329,
       "drag": [],
       "dragRegions": 0,
       "errors": [],

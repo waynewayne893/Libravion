@@ -21,9 +21,9 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { UniversePlanetNode, planetNodeData, type UniverseFlowNode } from './Planet'
-import { starNumber } from './spatial'
+import { starNumber, zoomBand } from './spatial'
 import { XRAY_HEIGHT, type XrayView } from './EnergyCard.tsx'
-import { UniverseRouteEdge, UniverseRouteMarkers, routeEdgeData, type UniverseFlowEdge } from './Route'
+import { UniverseRouteEdge, routeEdgeData, type UniverseFlowEdge } from './Route'
 import { GhostPreview } from './GhostPreview'
 import { PLANET_HEIGHT, PLANET_WIDTH } from './layout'
 import { hasSelection, relatedIds, routeAnchors } from './routing'
@@ -71,7 +71,7 @@ function ZoomLevel({
   useEffect(() => {
     const node = target.current
     if (!node) return
-    const band = zoom < 0.6 ? 'far' : zoom < 1 ? 'mid' : 'near'
+    const band = zoomBand(zoom)
     node.dataset.zoom = band
     if (onBand) onBand(band)
   }, [zoom, target, onBand])
@@ -647,7 +647,6 @@ function CanvasInner({
       onContextMenu={handleContextMenu}
     >
       <ZoomLevel target={canvasRef} onBand={setBand} />
-      <UniverseRouteMarkers />
       <DeepSpace />
       <ReactFlow
         nodes={nodes}

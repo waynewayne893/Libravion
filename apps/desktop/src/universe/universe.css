@@ -1274,6 +1274,15 @@
   transform: scale(1.8);
 }
 
+/* The far view is a still picture of the board: even a plate the reader
+   pinned open is read from far away, and the far view wins. The pin is
+   kept, so the plate opens again when the reader comes closer. */
+.uni-canvas[data-zoom='far'] .uni-planet[data-pinned='true'] .uni-pod-body,
+.uni-canvas[data-zoom='far'] .uni-planet[data-pinned='true'] .uni-pod-foot,
+.uni-canvas[data-zoom='far'] .uni-planet[data-pinned='true'] .uni-pod-actions {
+  display: none;
+}
+
 /* The far view keeps the rings and drops the ticks: a board read from
    far away has stars and states, not a scale. */
 .uni-canvas[data-zoom='far'] .uni-star-ticks,

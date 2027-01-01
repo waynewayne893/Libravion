@@ -56,6 +56,19 @@ export function starPrefix(agent: string | null | undefined): string {
 }
 
 /**
+ * How close the board is read.
+ *
+ * Far away the space shows its stars and its states, in the middle it
+ * shows the words of the instances, and close by it shows everything.
+ */
+export function zoomBand(zoom: number): 'far' | 'mid' | 'near' {
+  if (!Number.isFinite(zoom)) return 'near'
+  if (zoom < 0.6) return 'far'
+  if (zoom < 1) return 'mid'
+  return 'near'
+}
+
+/**
  * The number of an instance in the catalogue of its agent: the prefix of
  * the star and the number of the instance among the stars of that agent.
  */

@@ -7,7 +7,7 @@
 // an execution.
 
 import { BaseEdge, EdgeLabelRenderer, type Edge, type EdgeProps } from '@xyflow/react'
-import { ROUTE_KINDS, type RouteKind, type RouteStatus, type UniverseRoute } from './model.ts'
+import { type RouteKind, type RouteStatus, type UniverseRoute } from './model.ts'
 import { isStructuralRoute, LAYOUT_ROUTE_HINT } from './podView.ts'
 
 export type UniverseEdgeData = {
@@ -52,9 +52,6 @@ const statusColors: Record<RouteStatus, string> = {
   blocked: 'var(--lr-status-danger-fg)',
   unknown: 'var(--lr-status-unknown-fg)',
 }
-
-const kinds: RouteKind[] = [...ROUTE_KINDS]
-const statuses: RouteStatus[] = ['planned', 'waiting', 'active', 'done', 'blocked', 'unknown']
 
 // The arrow tells the types apart without relying on colour. Every kind has
 // its own head: a filled triangle for a dependency, a double chevron for a
@@ -105,32 +102,6 @@ function ArrowHead({ kind, color }: { kind: RouteKind | 'reference'; color: stri
     return <circle cx="4.5" cy="5" r="2.7" fill="none" stroke={color} strokeWidth="1.6" />
   if (kind === 'gate') return <rect x="1.2" y="1.4" width="6.6" height="7.2" rx="1" fill={color} />
   return <path d="M 0 1 L 9 5 L 0 9 z" fill={color} />
-}
-
-// One marker per kind and state, so the head always matches its line.
-export function UniverseRouteMarkers() {
-  return (
-    <svg className="uni-markers" aria-hidden="true" focusable="false">
-      <defs>
-        {kinds.map((kind) =>
-          statuses.map((status) => (
-            <marker
-              key={kind + '-' + status}
-              id={'uni-arrow-' + kind + '-' + status}
-              viewBox="0 0 10 10"
-              refX="9"
-              refY="5"
-              markerWidth="7"
-              markerHeight="7"
-              orient="auto-start-reverse"
-            >
-              <ArrowHead kind={kind} color={statusColors[status]} />
-            </marker>
-          )),
-        )}
-      </defs>
-    </svg>
-  )
 }
 
 /* The orbit of a relation ---------------------------------------------- */

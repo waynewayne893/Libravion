@@ -242,7 +242,9 @@ try {
     "    layoutAnimations: [...document.querySelectorAll('.uni-route.is-layout')].map(n => getComputedStyle(n).animationName),",
     "    layoutFilters: [...document.querySelectorAll('.uni-route.is-layout')].map(n => getComputedStyle(n).filter),",
     "    layoutActive: [...document.querySelectorAll('.uni-route.is-layout')].filter(n => n.classList.contains('is-active')).length,",
-    "    layoutMarkers: [...document.querySelectorAll('.uni-route.is-layout')].map(n => n.getAttribute('marker-end') || ''),",
+    "    layoutMarkers: [...document.querySelectorAll('.uni-route.is-layout')].map(n => { const head = n.parentElement ? n.parentElement.querySelector('.uni-route-head') : null; return head ? (head.getAttribute('class') || '') : ''; }),",
+    "    routeCount: document.querySelectorAll('.uni-route').length,",
+    "    headCount: document.querySelectorAll('.uni-route-head').length,",
     "    dispatched: (() => {",
     "      const pod = document.querySelector('.uni-planet[data-phase=dispatched]');",
     "      if (!pod) return null;",
@@ -289,6 +291,8 @@ try {
   )
   assert.ok(
     space.layoutMarkers.every((marker) => !marker.includes('-active')),
+  assert.equal(space.headCount, space.routeCount, 'every relation carries one head'),
+  assert.ok(space.layoutMarkers.every((marker) => marker.includes('is-')), 'every relation names its kind in the head'),
     'the head of a layout line is not the head of a running one',
   )
   assert.ok(space.dispatched, 'the run the host only registered is on the canvas')
