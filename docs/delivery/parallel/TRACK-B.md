@@ -26,10 +26,13 @@
 | [ ] 最小接线请求 · C 与集成人 | `workflowScope.inspect` 已复读检查动作，请 `hostWorkflow.view` 共用 `projectProductivity`，以当前面板填充候选。`DesktopUniverse.tsx` 给 `Run` 传 `requestedAction={page.action} requestedReason={page.reason}`，免去重复抄写。详细接口见 [B 契约](../MULTI-AGENT-FRONTEND-CONTRACT.md)。仅宿主读法和可编辑预填，不改变权限 |
 | [√] 三类产物 · 合成 | 接续 `ce939371`。实际 SQLite 引擎、ACP 测试进程和 Codex 模拟账本每例运行 5 轮，验证未决锁、原请求对账、驳回、改派、两次重开及跨项目复用。验证器复算并拒绝被改动的导出副本，重跑见[实施状态](../MULTI-AGENT-IMPLEMENTATION-STATUS.md) |
 | [√] 响应贯通 | 从 `f8e0fe41` 接续。重放三例共 129 份合成响应，测试进程将 Rust 当前回包送入宿主与 Universe，识别改派后旧星球失配。只存检查名与计数 |
-| [ ] D 兼容性 · 最小请求 | 在临时目录按文件从 D `4ac5b230`（含 #97 `1eae8b2d`）与 B `f8e0fe41` 取互无重叠的增量，独立构建和桌面结构通过。前端 1,187/1,188，通过之外的一项为 `test/agent-status-words.test.mjs`。请 D 在 `src/macRuntimeRecovery.ts` 的连接异常分支沿用 `AGENT_STATUS_WORDS.pending` 或对应已核实词条，保留核对原因和断开操作。另 [#98 Mac CI](https://github.com/waynewayne893/Libravion/actions/runs/53085023528/job/164383305477) 原生守卫命中 `windows_image.rs` 同名类型，已见 D 本地 `0fc7786` 改名，待复验。无 B 协议变更 |
+| D 兼容性 · 早期组合 | 在临时目录按文件从 D `4ac5b230`（含 #97 `1eae8b2d`）与 B `f8e0fe41` 取互无重叠的增量，独立构建和桌面结构通过。前端 1,187/1,188，通过之外的一项为 `test/agent-status-words.test.mjs`。请 D 在 `src/macRuntimeRecovery.ts` 的连接异常分支沿用 `AGENT_STATUS_WORDS.pending` 或对应已核实词条，保留核对原因和断开操作。另 [#98 Mac CI](https://github.com/waynewayne893/Libravion/actions/runs/53085023528/job/164383305477) 原生守卫命中 `windows_image.rs` 同名类型，已见 D 本地 `0fc7786` 改名，待复验。无 B 协议变更 |
 | [√] 宿主与人工节点 | 从 `93aefc80` 接续。增加 `gates` 读模型，人工核对和最终审批均可复查相关附件，不增加 Agent 输入。D `77fc783` 已沿用 `STATUS.pending`，待组合验证 |
 | [√] 集成参考 | #97 已更新到 Build 820 `1eae8b2df51feb15e19dd2cb1600c8ba7d6d1510`，Windows 与 macOS [CI](https://github.com/waynewayne893/Libravion/actions/runs/53084311101) 均完成并通过。相对原始输入的 11 个文件与本线现有增量互不重叠。保持分支历史，以该树做隔离组合验证，未合并或替换安装版 |
 | [√] 分工与身份 | 从 `612542e8` 接续。候选每步重排，避免两个上游偏好占完独立复核资源。仅接受本机执行清单，显式退出、非订阅、无效回执或受限读数不转为无额度数据的候选。D 仍负责授权与执行，E 登录不参与该判据 |
+| [√] C、D 接口演练 | 只读采集 C 在 `0539ea59` 上的未提交界面、接线与测试，补丁摘要 `ec78a964419987e34392bb76cbca41155bc07a2b99f05f6e3aec2e6489cc3c22`。D `e4929f71` 与 B `a53a1c01` 的隔离组合中，C 唯一重叠处是 `DesktopUniverse.tsx`。保留 B 的 `Editor sessions={panel.sessions}` 后 C 四处增量可同时使用。C 现将模型置于算力页签，B 回归已实际切换页签。组合的工作流、Universe、状态词与账户回归 365 项通过，C 待正式提交 |
+| [√] B 消费 D 的恢复警告 | 在 `workflow/destination.ts` 接受 `macConnectionWarning` 的否决。与 D `e4929f71` 的独立合成验证通过 1 种正常及 9 种连接漂移情况。先前状态词冲突已在 D 修正并复验 |
+| [ ] D 测试请求 | D `e4929f71` 单独运行 `node --test --test-name-pattern="DSH result gate" test/desktop-connection.test.mjs` 可复现新会话失败，B 加 D 连续三次失败，B 单独三次通过。`previewAgent` 保留 `jobActive: null, hello: null`，模拟的连接不足以证明已启动。请 D 使应发送的测试连接包含有效进程与握手观察，保留缺失证据时不允许发送的反例。只涉及测试数据，不放宽判断 |
 | [ ] 验收 | 两家真实订阅的交接、独立复核与人工验收由 Human 暂停。离线的两次传输确认与程序复核不等同于真实模型复核或计费验证 |
 
 ## #91 历史工作树与基线

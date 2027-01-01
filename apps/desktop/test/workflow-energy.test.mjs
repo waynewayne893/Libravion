@@ -40,7 +40,7 @@ const cx = choice('codex','cx-planner','cx-1',3), agy = choice('antigravity','ge
 const alt = choice('antigravity','claude-pro','agy-1'), mm = choice('minimax-code','mm-local','mm-1')
 const route = agent => ({ agent, blocked:null, active:0, unknown:0 })
 test('the workflow drops AGY evidence on a revoked grant, lost process or incompatible handshake', () => {
-  for (const delta of [{ safeToStart: false }, { loginAtConnect: false }, { macLifecycle: { phase:'connected', authorized:false } },
+  for (const delta of [{ reason:'无法确认 ACP 进程已退出，请核对原连接' }, { safeToStart: false }, { loginAtConnect: false }, { macLifecycle: { phase:'connected', authorized:false } },
     { jobActive: 0 }, { jobActive: null }, { transport: '' }, { hello: null }, { hello: { protocolVersion: 2 } }]) {
     const h = host()
     Object.assign(h.previewSnapshot.agents.antigravity, delta)

@@ -207,8 +207,15 @@ test('the real command center renders the projected budget and the current model
     }))
   })
   t.after(() => act(async () => root.unmount()))
-  const text = textOf(root.root)
-  assert.match(text, /3\s*\/\s*8/)
-  assert.match(text, /cx-test/)
-  assert.doesNotMatch(text, /private-/)
+  assert.match(textOf(root.root), /3\s*\/\s*8/)
+  // The original control room shows the model directly. Track C places the
+  // same evidence on the energy tab. Exercise whichever UI is mounted.
+  const tabs = root.root.findAllByProps({role:'tab'})
+  if (tabs.length) {
+    const energy = tabs.find(tab => textOf(tab) === '算力')
+    assert.ok(energy)
+    await act(async () => energy.props.onClick())
+  }
+  assert.match(textOf(root.root), /cx-test/)
+  assert.doesNotMatch(textOf(root.root), /private-/)
 })

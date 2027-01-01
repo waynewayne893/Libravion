@@ -3,6 +3,7 @@ import { productForDisplay } from '../productAgents.ts'
 import { flashModel, routable, sameDestination, validDestination } from './model.ts'
 import type { AgentCapabilityManifest } from '../agentCapability'
 import type { UnifiedSession } from '../unifiedSession'
+import { macConnectionWarning } from '../macRuntimeRecovery.ts'
 import { currentPreviewRuntime, type PreviewAgent, type PreviewSnapshot } from '../nativePreviewModel.ts'
 import type { Agent, Destination, SessionChoice, SendSelection, WorkflowBinding } from './contract'
 
@@ -36,7 +37,9 @@ export function linkedSession(sessions: readonly SessionChoice[], agent: string 
 // snapshots can omit the newer process fields. Explicit nulls mean unknown.
 export function observedPeer(snapshot: PreviewSnapshot | null, key: PreviewAgent) {
   const state = currentPreviewRuntime(snapshot, key)
-  if (!state || state.safeToStart !== true || state.authState === 'needsLogin' || state.loginAtConnect === false ||
+  // Treat the account host's own recovery warning as a veto, including
+  // older peers whose last exit is uncertain even with a cached catalog.
+  if (!state || macConnectionWarning(state) || state.safeToStart !== true || state.authState === 'needsLogin' || state.loginAtConnect === false ||
       (state.macLifecycle && 'bindingRevision' in state.macLifecycle &&
         (typeof state.macLifecycle.bindingRevision !== 'string' || !/^[a-f0-9]{16}$/.test(state.macLifecycle.bindingRevision) ||
           state.jobActive === undefined || !state.transport || !state.hello)) ||

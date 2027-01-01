@@ -94,6 +94,7 @@ test('a paused, stale, changed or unauthenticated ACP session cannot be a fallba
     s => { s.snapshot.noProviderMode = true }, s => { s.snapshot.storeError = 'error' },
     s => { s.snapshot.agents.dsh.authState = 'needsLogin' }, s => { s.snapshot.agents.dsh.connected = false },
     s => { s.snapshot.agents.dsh.sendBlockedReason = '连接需核对' },
+    s => { s.snapshot.agents.dsh.reason = '无法确认 ACP 进程已退出，请核对原连接' },
     s => { s.snapshot.agents.dsh.macLifecycle = { phase: 'recovering' } },
     s => { s.snapshot.agents.dsh.macLifecycle = { phase:'connected', authorized:true, bindingRevision:'a'.repeat(16) }
       delete s.snapshot.agents.dsh.hello },
