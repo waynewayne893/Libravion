@@ -137,7 +137,8 @@ def launch(binary, folder, init):
 def run(bundle, fixture, out, version, pair):
     meta = plistlib.loads((bundle/"Contents/Info.plist").read_bytes())
     assert meta["CFBundleIdentifier"] in ("org.libravion.lab.p686." + version,
-                                         "org.libravion.lab.p686.p2." + version) and meta["OfflineBenchmarkOnly"]
+                                         "org.libravion.lab.p686.p2." + version,
+                                         "org.libravion.lab.p686.p3." + version) and meta["OfflineBenchmarkOnly"]
     binary = bundle/"Contents/MacOS/Libravion"
     assert binary.resolve() == binary
     sp.run(["codesign","--verify","--deep","--strict",bundle],check=True)
