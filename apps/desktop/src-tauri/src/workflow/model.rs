@@ -157,6 +157,8 @@ pub(super) struct Node {
     pub handoff: Option<super::handoff::Selection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub citations: Vec<super::handoff::Citation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub local_files: Vec<super::handoff::File>,
     pub evidence: Vec<String>,
     pub session_id: Option<String>,
     pub request_id: Option<String>,
@@ -186,6 +188,8 @@ pub(super) struct Event {
     pub handoff: Option<super::handoff::Selection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub citations: Vec<super::handoff::Citation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub local_files: Vec<super::handoff::File>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_scope: Option<String>,
     pub seq: i64,
@@ -346,6 +350,8 @@ pub(crate) enum Command {
         agent: Option<Provider>,
         #[serde(default)]
         citations: Vec<super::handoff::Citation>,
+        #[serde(default)]
+        local_files: Vec<super::handoff::File>,
     },
     TakeOver {
         flow: Ref,

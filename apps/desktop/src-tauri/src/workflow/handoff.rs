@@ -10,7 +10,7 @@ const BAD_FILE: &str = "请使用不带路径的文件名与有效的校验信�
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct File {
+pub(crate) struct File {
     name: String,
     bytes: u64,
     sha256: String,
@@ -95,6 +95,68 @@ impl Flow {
     }
 }
 
+fn validate_files(files: &[File]) -> Result<()> {
+    if files.len() > 4 {
+        return Err(BAD_FILE.into());
+    }
+    let mut names = HashSet::new();
+    for f in files {
+        text(&f.name, 120, false)?;
+        if f.name.trim() != f.name
+            || f.name.starts_with('.')
+            || f.name.ends_with('.')
+            || !f
+                .name
+                .chars()
+                .all(|c| c.is_alphanumeric() || " ._-()".contains(c))
+            || !names.insert(f.name.to_lowercase())
+            || f.bytes > 16 * 1024 * 1024
+            || f.sha256.len() != 64
+            || !f
+                .sha256
+                .bytes()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        {
+            return Err(BAD_FILE.into());
+        }
+        if let Some(excerpt) = &f.excerpt {
+            text(excerpt, 1000, false)?;
+            if excerpt.len() as u64 > f.bytes {
+                return Err(BAD_FILE.into());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_complete(files: &[File]) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    for file in files {
+        let bytes = file.excerpt.as_deref().unwrap_or_default().as_bytes();
+        if bytes.len() as u64 != file.bytes {
+            continue;
+        }
+        let digest: String = Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        if digest != file.sha256 {
+            return Err("文件完整摘录与所附校验值不一致。请重新选择原件核对。".into());
+        }
+    }
+    Ok(())
+}
+
+// Local verification records are not handoffs. Their descriptors can be
+// checked in this project, never cited as file contents or sent by dispatch.
+pub(super) fn check_local_files(files: &[File]) -> Result<()> {
+    if files.iter().any(|file| file.excerpt.is_some()) {
+        return Err("本地交付物只保留名称、字节数与摘要，不附带摘录。".into());
+    }
+    validate_files(files)?;
+    check_complete(files)
+}
+
 impl Selection {
     pub(super) fn new(parent: &Node, material: Material) -> Result<Self> {
         let selected = Self {
@@ -112,18 +174,7 @@ impl Selection {
     // file (including the empty file) we can reject contradictory evidence
     // without fetching any bytes or changing the readability of old ledgers.
     pub(super) fn check_complete_files(&self) -> Result<()> {
-        use sha2::{Digest, Sha256};
-        for file in &self.material.files {
-            let bytes = file.excerpt.as_deref().unwrap_or_default().as_bytes();
-            if bytes.len() as u64 != file.bytes {
-                continue;
-            }
-            let digest: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
-            if digest != file.sha256 {
-                return Err("文件完整摘录与所附校验值不一致。请重新选择原件核对。".into());
-            }
-        }
-        Ok(())
+        check_complete(&self.material.files)
     }
 
     fn check_diff(&self, result: &str) -> Result<()> {
@@ -148,29 +199,7 @@ impl Selection {
                 return Err(MISMATCH.into());
             }
         }
-        if data.files.len() > 4 {
-            return Err(BAD_FILE.into());
-        }
-        let mut names = HashSet::new();
-        for f in &data.files {
-            text(&f.name, 120, false)?;
-            if f.name.trim() != f.name || f.name.starts_with('.') || f.name.ends_with('.')
-                || !f.name.chars().all(|c| c.is_alphanumeric() || " ._-()".contains(c))
-                || !names.insert(f.name.to_lowercase())
-                || f.bytes > 16 * 1024 * 1024
-                || f.sha256.len() != 64
-                || !f.sha256.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-            {
-                return Err(BAD_FILE.into());
-            }
-            if let Some(excerpt) = &f.excerpt {
-                text(excerpt, 1000, false)?;
-                if excerpt.len() as u64 > f.bytes {
-                    return Err(BAD_FILE.into());
-                }
-            }
-        }
-        Ok(())
+        validate_files(&data.files)
     }
 
     pub(super) fn validate(&self, flow: &Flow, i: usize) -> Result<()> {

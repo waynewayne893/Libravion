@@ -89,6 +89,96 @@ fn confirm_pair(st: &Store, f: &Value, choices: Value) -> Result<Value> {
     )
 }
 
+fn confirm_with_files(st: &Store, f: &Value, files: &Value, quotes: Value) -> Result<Value> {
+    send(
+        st,
+        json!({"op":"node","flow":key(f),"nodeId":"check","action":"complete",
+          "text":"本人已核对结果与复算记录。","agent":null,"evidence":[],
+          "citations":quotes,"localFiles":files}),
+        T + 300,
+    )
+}
+
+#[test]
+fn local_files_belong_to_one_human_decision_not_the_next_prompt_or_retry() -> Result<()> {
+    let (st, f) = accepted_pair()?;
+    let quotes = json!([quote("beta", "另算 41")]);
+    let file = json!({"name":"本项目复验.json","bytes":4,"sha256":"c".repeat(64)});
+    let files = json!([file,{"name":"私有结果.tsv","bytes":7,"sha256":"9".repeat(64)}]);
+    for (key, value) in [
+        ("name", json!("../上层.tsv")),
+        ("name", json!("路径\\私有结果.tsv")),
+        ("bytes", json!(16 * 1024 * 1024 + 1)),
+        ("bytes", json!(0)),
+        ("sha256", json!("abcd")),
+        ("excerpt", json!("text")),
+        ("path", json!("/private/tmp")),
+    ] {
+        let mut bad = files.clone();
+        bad[0][key] = value;
+        assert!(confirm_with_files(&st, &f, &bad, quotes.clone()).is_err());
+    }
+    let mut collision = file.clone();
+    collision["name"] = json!("本项目复验.JSON");
+    assert!(confirm_with_files(&st, &f, &json!([file, collision]), quotes.clone()).is_err());
+    let too_many: Vec<_> = (0..5)
+        .map(|i| json!({"name":format!("F{i}"),"bytes":2,"sha256":"a".repeat(64)}))
+        .collect();
+    assert!(confirm_with_files(&st, &f, &json!(too_many), quotes.clone()).is_err());
+    assert_eq!(read(&st, &f)?, f);
+    let done = confirm_with_files(&st, &f, &files, quotes.clone())?;
+    assert_eq!(read(&st, &done)?, done);
+    assert_eq!(done["nodes"][2]["localFiles"], files);
+    assert_eq!(done["nodes"][2]["citations"], quotes);
+    assert_eq!(done["usedAgentTurns"], 2);
+    assert!(confirm_with_files(&st, &f, &files, quotes.clone()).is_err());
+    assert!(send(
+        &st,
+        json!({"op":"node","flow":key(&done),"nodeId":"judge","action":"approve",
+        "text":"","agent":null,"evidence":[],"localFiles":files}),
+        T + 300
+    )
+    .is_err());
+    let (_, prompt) = Flow::load(&st.0, 1, 1)?.message(&st, 3)?;
+    assert!(prompt.contains("另算 41") && prompt.contains("本人已核对"));
+    for item in files.as_array().unwrap() {
+        assert!(!prompt.contains(item["name"].as_str().unwrap()));
+        assert!(!prompt.contains(item["sha256"].as_str().unwrap()));
+    }
+    let failed = act(&st, &done, "judge", "reject", "补充复算")?;
+    let retry = act(&st, &failed, "judge", "rework", "check")?;
+    assert!(retry["nodes"][2].get("localFiles").is_none());
+    let next = control(&st, &retry, "resume")?;
+    let done = act(&st, &next, "check", "complete", "再次核验，无新增文件。")?;
+    assert!(done["nodes"][2].get("localFiles").is_none());
+    assert_eq!(done["nodes"][2]["attempt"], 2);
+    assert!(done["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|event| event["localFiles"] == files
+            && event["attempt"] == 1
+            && event["citations"] == quotes));
+    Ok(())
+}
+
+#[test]
+fn local_files_cannot_be_relabelled_even_if_snapshot_and_event_agree() -> Result<()> {
+    let (st, f) = accepted_pair()?;
+    let files = json!([{"name":"验收.tsv","bytes":2,"sha256":"d".repeat(64)}]);
+    let f = confirm_with_files(&st, &f, &files, json!([]))?;
+    st.0.execute_batch(
+        "UPDATE workflows SET snapshot=json_set(snapshot,'$.nodes[2].localFiles[0].name','其他.tsv');
+         UPDATE workflow_events SET event=json_set(event,'$.localFiles[0].name','其他.tsv')
+         WHERE json_type(event,'$.localFiles')='array';",
+    )?;
+    let stopped = read(&st, &f)?;
+    assert_eq!(stopped["state"], "stopped");
+    assert_eq!(stopped["usedAgentTurns"], 2);
+    assert!(Flow::load(&st.0, 1, 1)?.message(&st, 3).is_err());
+    Ok(())
+}
+
 #[test]
 fn human_citations_bind_each_accepted_attempt_and_only_forward_selected_fragments() -> Result<()> {
     let (st, f) = accepted_pair()?;

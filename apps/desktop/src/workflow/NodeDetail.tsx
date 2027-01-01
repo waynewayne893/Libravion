@@ -8,13 +8,13 @@ import { FollowUp, Replanning } from './Governance'
 import { RequirementLine, RouteOptions } from './EnergyPanel'
 import { InputSources, SelectionList } from './ProjectNotes'
 import { Handoff } from './Handoff'
-import { CitedText, MaterialDetails, SelectCitations, SelectMaterial } from './Materials'
-import { citationsMatch, originalLines, selectedText, validMaterial } from './material'
+import { CitedText, LocalDetails, MaterialDetails, SelectCitations, SelectLocalFiles, SelectMaterial, type LocalEvidence } from './Materials'
+import { citationsMatch, originalLines, selectedText, validLocalFiles, validMaterial } from './material'
 import type { Mutation } from './host'
 import type { ReviewIntent } from './reviewIntent'
 import { publicationView } from './publication'
 import { canPublish, directRecipients, requestLock } from './observation'
-import { canTakeOver, earlierSelections, sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
+import { canTakeOver, earlierSelections, verificationFiles, sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
 import { AgentSelect, InputScope, Stamp, Status, TextField } from './Parts'
 
 type Args = Pick<WorkflowPanelProps, 'onOpenSession' | 'sessions' | 'energy'> & {
@@ -108,14 +108,17 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
   const [original, setOriginal] = useState(true)
   const [material, setMaterial] = useState<HandoffMaterial>()
   const [citations, setCitations] = useState<Citation[]>([])
+  const [local, setLocal] = useState<LocalEvidence>()
+  const badFiles = !!local && (flow.suspended || !!local.pending || !!local.failed || !validLocalFiles(local.files))
   const badCitations = !!citations.length && (flow.suspended || !citationsMatch(flow, node, citations))
   const badMaterial = !!(source && material && !validMaterial(material, source.result))
   const [checking, setChecking] = useState(false)
   function act(action: Exclude<Action, 'dispatch'>, text = '', refs: string[] = [], agent: Agent | null = null) {
     if (disabled || !allowed(action) || (unknown && action !== 'reconcile')) return
-    if (action === 'complete' && badCitations) return
+    if (action === 'complete' && (badCitations || badFiles)) return
     change({ op: 'node', flow: reference(flow), nodeId: node.id, action, text, evidence: refs, agent,
-      ...(action === 'complete' && citations.length > 0 && { citations }) })
+      ...(action === 'complete' && citations.length > 0 && { citations }),
+      ...(action === 'complete' && local && { localFiles:local.files }) })
   }
   const [takeover, setTakeover] = useState<number>()
   const eligible = canTakeOver(flow, node, run)
@@ -180,7 +183,7 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
     {allowed('complete') && node.kind === 'human' && <>
       {source && <label className="wf-check">
         <input type="checkbox" checked={original} disabled={disabled}
-          onChange={e => { setOriginal(e.target.checked); setNote(''); setMaterial(undefined); setCitations([]) }} />
+          onChange={e => { setOriginal(e.target.checked); setNote(''); setMaterial(undefined); setCitations([]); setLocal(undefined) }} />
         从已验收成果选取连续原文（取消勾选可手动整理）
       </label>}
       {source && original && <>
@@ -195,6 +198,8 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
         disabled={disabled} limit={limits.result} />
       {!(source && original) && <SelectCitations flow={flow} node={node} items={citations}
         change={setCitations} disabled={disabled} />}
+      {!(source && original) && <SelectLocalFiles draft={local} change={setLocal} disabled={disabled} />}
+      {badFiles && flow.suspended && <small className="wf-error">登记已暂停，请取消登记或等待恢复。</small>}
       {badCitations && <small className="wf-error">{flow.suspended ? '交接暂停，请先取消引用或等待恢复。'
         : '请核对每份引文的来源、连续原文和字数，或取消该项引用。'}</small>}
       <TextField label="交付证据（可选）" rows={2} value={proof} onChange={setProof} disabled={disabled} hint={linkHint} />
@@ -206,7 +211,7 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
             disabled={disabled || flow.suspended || !note.trim() || invalidNote || badMaterial || !source.result.includes(note.trim())}
             onClick={() => change({ op: 'handoff', flow: reference(flow), nodeId: node.id,
               sourceId: source.id, excerpt: note.trim(), evidence, ...(material ? { material } : {}) })}>确认交接摘录</button>
-        : <button tabIndex={0} type="button" className="wf-primary" disabled={disabled || !note.trim() || invalidNote || badCitations}
+        : <button tabIndex={0} type="button" className="wf-primary" disabled={disabled || !note.trim() || invalidNote || badCitations || badFiles}
             onClick={() => act('complete', note.trim(), evidence)}>提交交付结果</button>}
     </>}
     {node.kind === 'approval' && (run.state === 'waiting' || allowed('approve') || allowed('reject')) && <>
@@ -263,6 +268,7 @@ export function NodeDetail(props: Args) {
   const lock = requestLock(run)
   const recipients = directRecipients(flow, node.id)
   const selections = earlierSelections(flow, node)
+  const localRecords = verificationFiles(flow, node)
   const materialScope = JSON.stringify([flow.projectId, flow.id, flow.revision, node.id, run.attempt])
   const { publicationSummary: publication, publicationCount } = publicationView(flow, node, run)
   return <section className="lr-detail wf-stack" aria-label="节点详情">
@@ -324,6 +330,10 @@ export function NodeDetail(props: Args) {
         </div>
       })}
     </section>}
+    {localRecords.map(item => <section key={item.id} className="wf-stack">
+      <strong>复查本地交付 · {item.title} · 第 {item.attempt} 次</strong>
+      <LocalDetails scope={materialScope} files={item.files} />
+    </section>)}
     {selections.length > 0 && <section className="wf-stack" aria-label="上游交接文件">
       <strong>复查上游交接材料</strong>
       <small>仅供本机核对。此处显示的文件和摘录不会自动加入后续任务。</small>
@@ -337,6 +347,7 @@ export function NodeDetail(props: Args) {
       {run.result && !(run.decision && 'reason' in run.decision) && <p className="wf-text">{conversationText(run.result)}</p>}
       {run.evidence.length > 0 && <Evidence items={run.evidence} />}
     </div>}
+    {run.state === 'done' && run.localFiles && <LocalDetails scope={materialScope} files={run.localFiles} />}
     {run.state === 'done' && run.citations && <CitedText items={run.citations} />}
     {run.handoff && <MaterialDetails scope={materialScope} selection={run.handoff} />}
     {publicationCount && <small>本项目已保存 {publicationCount} 条摘录，使用时会重新核对来源。</small>}

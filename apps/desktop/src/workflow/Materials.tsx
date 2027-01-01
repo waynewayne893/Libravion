@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { conversationText } from '../conversationText'
-import type { Citation, Flow, NodeSpec, FileReference, HandoffMaterial, HandoffSelection } from './contract'
-import { inspectFile, originalLines, selectedText, verifyFiles, type FileCheck } from './material'
+import type { Citation, Flow, NodeSpec, FileReference, LocalFile, HandoffMaterial, HandoffSelection } from './contract'
+import { inspectFile, originalLines, selectedText, validLocalFiles, verifyFiles, type FileCheck } from './material'
 import { TextField } from './Parts'
 import { lengthOf } from './model'
 
@@ -108,6 +108,60 @@ function VerifyFiles({ files }: { files: FileReference[] }) {
       本次核对 {checks.filter(v => v === 'matched').length} / {files.length} 份一致
     </small>}
   </div>
+}
+
+export type LocalEvidence = { files: LocalFile[]; pending?: true; failed?: true }
+
+// One local read at a time. Discard the result when the user cancels or
+// the task, project or intended recipients change while the picker is open.
+export function SelectLocalFiles({ draft, change, disabled }: {
+  draft: LocalEvidence | undefined; change: (value?: LocalEvidence) => void; disabled: boolean
+}) {
+  const generation = useRef(0)
+  useEffect(() => () => { generation.current++ }, [])
+  async function add(input: HTMLInputElement) {
+    const selected = input.files?.[0]
+    input.value = ''
+    if (!selected || disabled || !draft || draft.pending || draft.files.length >= 4) return
+    const token = ++generation.current
+    const { files } = draft
+    change({ files, pending:true })
+    try {
+      const { reference:{ name, bytes, sha256 } } = await inspectFile(selected, false)
+      if (token === generation.current) change({ files:[...files, { name, bytes, sha256 }] })
+    } catch {
+      if (token === generation.current) change({ files, failed:true })
+    }
+  }
+  return <div className="wf-stack">
+    <label className="wf-check">
+      <input type="checkbox" aria-label="登记本地交付文件" checked={!!draft} disabled={disabled}
+        onChange={e => { generation.current++; change(e.target.checked ? { files:[] } : undefined) }} />
+      登记本地交付文件（可选，仅供本项目人工复查）
+    </label>
+    {draft && <>
+      <small>只记录文件名、字节数和 SHA-256。文件内容不保存，登记信息不发给 Agent。请自行保留原件。</small>
+      {draft.files.map((file,i) => <div key={i} className="wf-stack">
+        <FileLabel file={file} />
+        <button type="button" tabIndex={0} disabled={disabled || draft.pending}
+          onClick={() => change({ files:draft.files.filter((_,index) => index !== i) })}>移除 {file.name}</button>
+      </div>)}
+      {draft.files.length < 4 && <label>选择本地交付文件（最多 4 份，每份 16 MiB 以内）
+        <input type="file" aria-label="选择本地交付文件" disabled={disabled || draft.pending} onChange={e => add(e.currentTarget)} />
+      </label>}
+      {draft.pending && <small role="status">正在本机计算校验值…</small>}
+      {draft.failed && <small role="alert">无法登记。请核对文件名与大小后重新选择，或取消登记。</small>}
+      {!!draft.files.length && !validLocalFiles(draft.files) && <small role="alert">请核对文件名。同名文件只保留一份。</small>}
+    </>}
+  </div>
+}
+
+export function LocalDetails({ files, scope }: { files: LocalFile[]; scope: string }) {
+  return <details>
+    <summary>本地交付文件 · {files.length} 份</summary>
+    <small>仅本项目人工复查。重新选择原件可核对登记信息，核对结果只在本次查看时有效。</small>
+    <VerifyFiles key={JSON.stringify([scope,files])} files={files} />
+  </details>
 }
 
 export function MaterialDetails({ selection, scope }: { selection: HandoffSelection; scope: string }) {

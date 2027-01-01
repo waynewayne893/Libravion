@@ -228,6 +228,7 @@ impl Flow {
             n.state = State::Pending;
             n.handoff = None;
             n.citations.clear();
+            n.local_files.clear();
             n.session_id = None;
             n.request_id = None;
             n.evidence.clear();

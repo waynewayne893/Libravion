@@ -77,6 +77,19 @@ export function earlierSelections(flow: Flow, node: NodeSpec) {
   })
 }
 
+// Include direct and indirect ancestors for the human checker. The agent
+// input panel and the prompt builder never receive these local descriptors.
+export function verificationFiles(flow: Flow, node: NodeSpec) {
+  if (node.kind !== 'human' && node.kind !== 'approval') return []
+  const ids = upstreamIds(flow.definition.nodes,node)
+  const selected = new Map(flow.nodes.map(n => [n.id,n]))
+  return flow.definition.nodes.flatMap(spec => {
+    const run = selected.get(spec.id)
+    if (spec.kind !== 'human' || !ids.has(spec.id) || run?.state !== 'done' || !run.localFiles?.length) return []
+    return [{ id:spec.id, title:spec.title, attempt:run.attempt, files:run.localFiles }]
+  })
+}
+
 // This projection describes what the host omits from the handoff. Never
 // turn a transitive dependency into permission to share its content.
 export function indirectInputs(nodes: NodeSpec[], node: NodeSpec) {

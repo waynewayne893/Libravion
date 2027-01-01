@@ -2,7 +2,7 @@ import { isLegacyGrok } from '../productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { prepareLayout, type LayoutReview, type ProposedLayout } from './layout.ts'
 import { validPublication } from './publication.ts'
-import { citationsMatch, validCitations, validMaterial, validSelection } from './material.ts'
+import { citationsMatch, validCitations, validLocalFiles, validMaterial, validSelection } from './material.ts'
 import { conversationText } from '../conversationText.ts'
 import { matchesPage, nodeStates, runStates } from './events.ts'
 import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodParameter, MethodOrigin, MethodPattern } from './contract.ts'
@@ -135,6 +135,11 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
         flow.nodes.find(n => n.id === source.id)?.state === 'done' &&
         known(opt.auditors, [...agents]) && opt.auditors.every(a => routable(a) && a !== source.agent && a !== source.fallback))
     }
+    if (node.localFiles !== undefined) {
+      const spec = flow.definition.nodes.find(n => n.id === node.id)
+      check(spec?.kind === 'human' && node.handoff === undefined && node.attempt > 0 && node.result.trim() &&
+        !node.requestId && !node.sessionId && (node.state === 'done' || node.state === 'stopped') && validLocalFiles(node.localFiles))
+    }
     if (node.citations !== undefined) {
       const spec = flow.definition.nodes.find(n => n.id === node.id)
       check(spec && node.handoff === undefined && node.attempt > 0 && node.result.trim() &&
@@ -211,6 +216,9 @@ function checkEvents(events: WorkflowEvent[]) {
       (event.methodOrigin === undefined || event.seq === 1 && event.nodeId === null && event.state === 'draft' && validOrigin(event.methodOrigin)) &&
       (event.citations === undefined || event.state === 'done' && event.nodeId && event.attempt > 0 &&
         event.agent === null && event.handoff === undefined && validCitations(event.citations)) &&
+      (event.localFiles === undefined || event.state === 'done' && event.nodeId && event.attempt > 0 &&
+        event.agent === null && !event.requestId && !event.sessionId && event.handoff === undefined &&
+        event.result?.trim() && validLocalFiles(event.localFiles)) &&
       (event.handoff === undefined || validSelection(event.handoff)) &&
       (event.rejectionReason === undefined || event.state === 'failed' && event.nodeId && event.attempt > 0 &&
         typeof event.rejectionReason === 'string' && !!event.rejectionReason.trim() &&
@@ -388,7 +396,7 @@ export async function change(projectId: number, request: Mutation) {
     check(updated.revision === request.flow.revision + 1 && ['paused','failed'].includes(updated.state) &&
       updated.definition.nodes.some(n => n.id === request.nodeId && n.kind === 'human') &&
       run?.state === 'pending' && run.continuedFrom && !run.result && !run.sessionId && !run.requestId &&
-      !run.decision && !run.execution && !run.canTakeOver && !run.handoff && !run.citations?.length && !run.evidence.length)
+      !run.decision && !run.execution && !run.canTakeOver && !run.handoff && !run.citations?.length && !run.localFiles?.length && !run.evidence.length)
   }
   return updated
 }

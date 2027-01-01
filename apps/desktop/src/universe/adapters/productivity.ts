@@ -19,9 +19,10 @@ function gateObservations(flow: Flow) {
     const run = flow.nodes.find(n => n.id === spec.id)
     const task = observeTask(flow, spec.id)
     if (!run || !task) return []
-    const { decision, rejectionReason, followUp, delivery, dependsOn, recipients, citationSources } = task.fields
+    const { decision, rejectionReason, followUp, delivery, dependsOn, recipients, citationSources, localFileCount } = task.fields
     return [{ id: spec.id, kind: spec.kind, title: spec.title, state: run.state, attempt: run.attempt,
       dependsOn, recipients, decision, rejectionReason, followUp, delivery, citationSources,
+      ...(localFileCount && { localFileCount }),
       ...(spec.kind === 'human' && run.continuedFrom && { continuedFrom: run.continuedFrom }) }]
   })
 }

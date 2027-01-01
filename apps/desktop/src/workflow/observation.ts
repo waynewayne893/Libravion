@@ -89,6 +89,9 @@ export function observeTask(flow: Flow, nodeId: string, panel?: Panel, now = Dat
       decision, rejectionReason: decision?.kind === 'rejected' ? decision.reason : undefined,
       lock: requestLock(run), budget, energy: taskEnergy(flow, spec, run, panel, now),
       recipients: directRecipients(flow, spec.id), dependsOn: [...spec.dependsOn], outputs: spec.outputs?.slice(),
+      ...(spec.kind === 'human' && run.localFiles?.length && run.state === 'done' && !['stopped','stopping'].includes(flow.state) && {
+        localFileCount: run.localFiles.length,
+      }),
       ...(run.citations && run.state === 'done' && !['stopped','stopping'].includes(flow.state) && {
         citationSources: run.citations.map(({ sourceId, sourceAttempt }) => ({ sourceId, sourceAttempt })),
       }),

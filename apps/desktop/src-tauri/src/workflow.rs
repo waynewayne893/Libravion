@@ -206,8 +206,9 @@ fn execute(
             evidence,
             agent,
             citations,
+            local_files,
         } => {
-            if !citations.is_empty() {
+            if !citations.is_empty() || !local_files.is_empty() {
                 if action != Action::Complete {
                     return Err(ledger::STALE.into());
                 }
@@ -232,9 +233,11 @@ fn execute(
                 if matches!(action, Action::Approve | Action::Complete | Action::Accept) {
                     f.verify_inputs(store, i, dependencies::Sources::Inspect(host))?;
                 }
-                if !citations.is_empty() {
+                if !citations.is_empty() || !local_files.is_empty() {
                     f.check_citation_sources(i, &citations)?;
+                    handoff::check_local_files(&local_files)?;
                     f.data.nodes[i].citations = citations;
+                    f.data.nodes[i].local_files = local_files;
                 }
                 if action == Action::Assign {
                     f.assign(&tx, i, agent.ok_or(ledger::STALE)?, &text, &evidence)?;

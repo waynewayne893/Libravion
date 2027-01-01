@@ -24,6 +24,7 @@ impl Node {
             result: String::new(),
             handoff: None,
             citations: vec![],
+            local_files: vec![],
             evidence: vec![],
             session_id: None,
             request_id: None,
@@ -68,12 +69,14 @@ impl Flow {
 
     pub(super) fn record(&mut self, index: Option<usize>, title: &str) {
         let node = index.map(|i| &self.data.nodes[i]);
+        let completed = node.filter(|n| n.state == State::Done);
         self.changes.push(Event {
             accepted: None,
             method_origin: None,
             rejection_reason: None,
             handoff: node.and_then(|n| n.handoff.clone()),
-            citations: node.filter(|n| n.state == State::Done).map(|n| n.citations.clone()).unwrap_or_default(),
+            citations: completed.map(|n| n.citations.clone()).unwrap_or_default(),
+            local_files: completed.map(|n| n.local_files.clone()).unwrap_or_default(),
             decision_scope: None,
             seq: 0,
             time: 0,
@@ -343,6 +346,7 @@ impl Flow {
                 node.state = State::Pending;
                 node.handoff = None;
                 node.citations.clear();
+                node.local_files.clear();
                 node.result.clear();
                 node.evidence.clear();
                 node.session_id = None;

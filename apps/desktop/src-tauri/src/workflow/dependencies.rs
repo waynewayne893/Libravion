@@ -19,6 +19,11 @@ impl Flow {
         let n = &self.data.nodes[i];
         let scope = super::hash(("human-decision/v1", self.project, self.id, &d.goal, &d.nodes[i],
                                  n.attempt, &n.result, &n.evidence))?;
+        let scope = if n.local_files.is_empty() {
+            scope
+        } else {
+            super::hash(("human-local-files/v1", scope, &n.local_files))?
+        };
         if !n.citations.is_empty() {
             return super::hash(("human-citations/v1", scope, &n.citations));
         }
@@ -62,11 +67,14 @@ impl Flow {
             {
                 return Err(INVALID.into());
             }
-            if !n.citations.is_empty() {
-                if !matches!(n.state, State::Done | State::Stopped) {
+            if !n.citations.is_empty() || !n.local_files.is_empty() {
+                if !matches!(n.state, State::Done | State::Stopped) || n.attempt == 0
+                    || spec.kind != Kind::Human || n.handoff.is_some()
+                {
                     return Err(INVALID.into());
                 }
                 self.check_citation_sources(i, &n.citations)?;
+                super::handoff::check_local_files(&n.local_files)?;
             }
             if let Some(selection) = &n.handoff {
                 selection.validate(self, i)?;
@@ -94,6 +102,7 @@ impl Flow {
                 || e.result != n.result
                 || e.handoff != n.handoff
                 || e.citations != n.citations
+                || e.local_files != n.local_files
                 || e.evidence != n.evidence
                 || (spec.kind == Kind::Agent) != n.request_id.is_some()
                 || (spec.kind == Kind::Approval && e.label != "人工批准")

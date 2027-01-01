@@ -43,16 +43,24 @@ function validFile(name: string, bytes: number) {
     /^[\p{L}\p{N} ._()-]+$/u.test(name) && Number.isSafeInteger(bytes) && bytes >= 0 && bytes <= maxBytes
 }
 
+function validReferences(files: readonly FileReference[]) {
+  return Array.isArray(files) && files.length <= 4 && files.every(f => f &&
+      Object.keys(f).every(k => ['name','bytes','sha256','excerpt'].includes(k)) &&
+      validFile(f.name, f.bytes) && typeof f.sha256 === 'string' && sha.test(f.sha256) &&
+      (f.excerpt === undefined || clean(f.excerpt, 1000) && new TextEncoder().encode(f.excerpt).length <= f.bytes)) &&
+    new Set(files.map(f => f.name.toLowerCase())).size === files.length
+}
+
+export function validLocalFiles(files: readonly FileReference[]) {
+  return validReferences(files) && files.length > 0 && files.every(f => !('excerpt' in f))
+}
+
 export function validMaterial(m: HandoffMaterial, source?: string) {
   return !!m && Object.keys(m).every(k => ['files', 'diff', 'acceptance'].includes(k)) &&
     clean(m.acceptance, 1000) && m.acceptance === m.acceptance.trim() &&
     (m.diff === undefined || clean(m.diff, 4000) && /^(?:@@ |diff --git )/m.test(m.diff) &&
       (source === undefined || source.includes(m.diff))) &&
-    Array.isArray(m.files) && m.files.length <= 4 && m.files.every(f => f &&
-      Object.keys(f).every(k => ['name','bytes','sha256','excerpt'].includes(k)) &&
-      validFile(f.name, f.bytes) && typeof f.sha256 === 'string' && sha.test(f.sha256) &&
-      (f.excerpt === undefined || clean(f.excerpt, 1000) && new TextEncoder().encode(f.excerpt).length <= f.bytes)) &&
-    new Set(m.files.map(f => f.name.toLowerCase())).size === m.files.length
+    validReferences(m.files)
 }
 
 // Historical entries keep the text selected at the time, even when a
@@ -86,7 +94,7 @@ export function validSelection(item: HandoffSelection) {
 
 // The user chooses a file in the system picker. Never retain a path, send
 // bytes to the host, or include full text in the serializable reference.
-export async function inspectFile(file: File) {
+export async function inspectFile(file: File, allowExcerpt = true) {
   if (!validFile(file.name, file.size)) throw new Error('invalid file')
   const bytes = await file.arrayBuffer()
   if (bytes.byteLength !== file.size) throw new Error('file changed')
@@ -94,7 +102,7 @@ export async function inspectFile(file: File) {
   const sha256 = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('')
   const reference: FileReference = { name: file.name, bytes: file.size, sha256 }
   let preview = ''
-  if (file.size <= 128 * 1024) {
+  if (allowExcerpt && file.size <= 128 * 1024) {
     try {
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
       if (clean(text, 128 * 1024)) preview = text
@@ -129,7 +137,7 @@ export async function verifyFiles(expected: readonly FileReference[], selected: 
 
 export async function verifyFile(file: File, expected: FileReference) {
   if (file.name !== expected.name || file.size !== expected.bytes) return false
-  const { reference, preview } = await inspectFile(file)
+  const { reference, preview } = await inspectFile(file, expected.excerpt !== undefined)
   return reference.name === expected.name && reference.bytes === expected.bytes &&
     reference.sha256 === expected.sha256 && (expected.excerpt === undefined || preview.includes(expected.excerpt))
 }

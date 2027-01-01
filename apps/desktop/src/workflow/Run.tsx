@@ -9,7 +9,7 @@ import type { Draft } from './Editor'
 import { earlierEvents, type Mutation } from './host'
 import { agentName, limits, reference } from './model'
 import { Evidence, NodeDetail } from './NodeDetail'
-import { CitedText } from './Materials'
+import { CitedText, LocalDetails } from './Materials'
 import { NodePicker, Stamp, Status } from './Parts'
 import { ShareMethod } from './SharedMethods'
 import { EnergyPanel } from './EnergyPanel'
@@ -126,6 +126,7 @@ function History({ flow, selected, sessions, onOpenSession, disabled }: HistoryP
           <summary>查看本次结果</summary>
           <p className="wf-text">{conversationText(event.result)}</p>
           {event.citations && <CitedText items={event.citations} />}
+          {event.localFiles && <LocalDetails files={event.localFiles} scope={JSON.stringify([flow.projectId,flow.id,flow.revision,event.seq])} />}
         </details>}
         {event.requestId && <small>请求 <code>{event.requestId}</code></small>}
         {event.sessionId && <div className="wf-line">

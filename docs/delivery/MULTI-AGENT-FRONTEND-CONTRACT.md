@@ -90,6 +90,12 @@
 
 　　`earlierBefore` 有值时先为该序号取游标，再用上节的 `earlierEvents` 读取。响应返回后把此时的最新投影、原游标、响应交给 `withEarlierEvents`，仅接纳非空返回值。旧页附加到前端时已选序号不变。不可存入空间或由此生成派发凭据。
 
+### 人工核验的本地文件
+
+　　`node` 的 `action: "complete"` 可附 `localFiles: Array<{name,bytes,sha256}>`，限 Human 自行提交结果，允许同时提交 `citations`。至多 4 个不同名的文件，每份至多 16 MiB。不保存路径、原件或摘录。与显式转交的 `handoff.material` 独立，不进入 Agent 提示、方法、项目摘录或复用草稿。未选文件时省略此字段，旧记录按原规则核验。
+
+　　`NodeRun` 和 `WorkflowEvent` 以同名字段保留本次登记。核验依据绑定当前流程、节点、尝试和人工决定。退回后旧记录只留在历史。当前节点、后续人工检查与最终审批可在本机重新选原件比对。匹配只证明本次选中的文件与登记值一致，不能替代内容验收。流程版本或复查对象变化即清除比对状态。`gates[].localFileCount` 只为有效的已完成人工节点给出数量，画布不接收登记明细。
+
 ### 人工选定交接
 
 　　`node` 的 `action: "complete"` 允许人工节点在独立结论 `text` 外增加可选 `citations: [{sourceId,sourceAttempt,excerpt}]`。每个来源限一段连续原文，仅限当前已验收的直接 Agent 依赖。上限 5 个来源，每段 1,000 字，合计 4,000 字。保留原换行。手动提交与 `handoff.material` 为不同操作。发送预览只在直接输入中附加「人工选定引文」，不递归转交证据、文件或会话。该项同存于节点与完成事件，退回后须重新选择。`projectProductivity` 的 `citationSources` 只给来源与尝试。未声明则沿用原有交付。

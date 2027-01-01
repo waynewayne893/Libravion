@@ -240,6 +240,134 @@ test('manual citations require explicit contiguous selections and send no privat
   assert.doesNotMatch(JSON.stringify(sent),/私有附录|producer|reviewer|requestId|sessionId/)
 })
 
+test('manual file evidence is opt-in, local and compatible with selected quotations', async t => {
+  const { NodeDetail } = await loadDesktopModule('/src/workflow/NodeDetail.tsx')
+  const { inspectFile } = await import('../src/workflow/material.ts')
+  const flow=pairedResults(), sent=[]
+  const ui=await mount(t,()=>assert.fail('local form'),{flow,node:flow.definition.nodes[2],
+    run:flow.nodes[2],change:r=>sent.push(r)},NodeDetail)
+  const action='提交交付结果', opt='登记本地交付文件'
+  const input=()=>ui.all('input').find(n=>n.props['aria-label']==='选择本地交付文件')
+  await ui.input('交付结果','手工复核的结论')
+  await ui.input('引用 beta 的原文',true)
+  await ui.input('引文 · beta','复算 41')
+  assert.equal(input(),undefined)
+  await ui.input(opt,true)
+  assert.ok(ui.button(action).props.disabled)
+  const add=async f=>{
+    const picker={files:[f],value:'private'}
+    await act(async()=>input().props.onChange({currentTarget:picker}))
+    assert.equal(picker.value,'')
+  }
+  const one=new File(['严禁共享的原始数据'],'本地记录.csv')
+  const two=new File(['第二份本机记录'],'复核.md')
+  await add(one)
+  assert.match(ui.text(),/本地记录.csv/)
+  assert.doesNotMatch(ui.text(),/严禁共享|文件摘录/)
+  await add(new File(['duplicate'],'本地记录.CSV'))
+  assert.match(ui.text(),/同名/)
+  assert.ok(ui.button(action).props.disabled)
+  await ui.click('移除 本地记录.CSV')
+  await add(two)
+  assert.equal(ui.button(action).props.disabled,false)
+  await ui.input(opt,false)
+  assert.doesNotMatch(ui.text(),/本地记录.csv|复核.md/)
+  await ui.input(opt,true)
+  await add(two)
+  await ui.click(action)
+  assert.deepEqual(sent,[{op:'node',action:'complete',flow:{id:9,revision:1},nodeId:'check',text:'手工复核的结论',
+    evidence:[],agent:null,citations:[{sourceId:'beta',sourceAttempt:1,excerpt:'复算 41'}],
+    localFiles:[(await inspectFile(two)).reference]}])
+  assert.doesNotMatch(JSON.stringify(sent),/严禁共享|第二份本机记录|本地记录|private/)
+})
+
+test('an unfinished file read blocks submit and cannot repopulate a replaced handover', async t => {
+  const { NodeDetail }=await loadDesktopModule('/src/workflow/NodeDetail.tsx')
+  const flow=pairedResults()
+  const props=()=>({flow,node:flow.definition.nodes[2],run:flow.nodes[2],change:()=>assert.fail('not submitted')})
+  const ui=await mount(t,()=>assert.fail('local only'),props(),NodeDetail)
+  const opt='登记本地交付文件', action='提交交付结果'
+  const input=()=>ui.all('input').find(n=>n.props['aria-label']==='选择本地交付文件')
+  const start=async file=>{
+    let task
+    await act(async()=>{ task=input().props.onChange({currentTarget:{files:[file],value:'private'}}) })
+    return {task}
+  }
+  for (const mode of ['cancel','recipient']) {
+    await ui.input('交付结果','留存结论')
+    await ui.input(opt,true)
+    const first=new File(['A'],'现有文件.csv')
+    await act(async()=>input().props.onChange({currentTarget:{files:[first],value:''}}))
+    assert.equal(ui.button(action).props.disabled,false)
+    let finish
+    const wait=new Promise(resolve=>{finish=resolve})
+    const {task}=await start({name:'上次原件.csv',size:1,arrayBuffer:()=>wait})
+    assert.equal(ui.button(action).props.disabled,true)
+    if(mode==='cancel') await ui.input(opt,false)
+    else {
+      flow.revision++
+      flow.definition.nodes[3].agent='antigravity'
+      await ui.update(props())
+    }
+    assert.equal(input(),undefined)
+    await act(async()=>{finish(new Uint8Array([48]).buffer);await task})
+    assert.doesNotMatch(ui.text(),/现有文件.csv|上次原件.csv/)
+    assert.equal(input(),undefined)
+  }
+  await ui.input(opt,true)
+  await act(async()=>input().props.onChange({currentTarget:{files:[new File(['x'],'../拒绝.txt')],value:''}}))
+  assert.match(ui.text(),/无法登记/)
+  assert.ok(ui.button(action).props.disabled)
+})
+
+test('only project-local human reviewers can recheck a saved file, including at an indirect final gate', async t => {
+  const { NodeDetail } = await loadDesktopModule('/src/workflow/NodeDetail.tsx')
+  const { observeTask } = await loadDesktopModule('/src/workflow/observation.ts')
+  const { inspectFile } = await import('../src/workflow/material.ts')
+  const host=await loadDesktopModule('/src/workflow/host.ts')
+  const flow=pairedResults()
+  const original=new File(['41'],'本地验证.csv')
+  const file=(await inspectFile(original)).reference
+  Object.assign(flow.nodes[2],{state:'done',result:'人工核对',attempt:1,allowed:[],localFiles:[file]})
+  const server=await mount(t,()=>structuredClone(flow))
+  const snapshot=await host.read(7,9)
+  const task=observeTask(snapshot,'check')
+  assert.equal(task.fields.localFileCount,1)
+  assert.ok(!JSON.stringify(task).includes(file.sha256))
+  assert.doesNotMatch(JSON.stringify(task),/本地验证/)
+  for(const bad of [[],null,[{...file,excerpt:'41'}],[{...file,path:'secret'}],[file,file],
+    [{...file,name:'../result'}],[{...file,sha256:'z'.repeat(64)}]]) {
+    flow.nodes[2].localFiles=bad
+    await assert.rejects(host.read(7,9))
+  }
+  flow.nodes[2].localFiles=[file]
+  flow.nodes[0].localFiles=[file]
+  await assert.rejects(host.read(7,9))
+  delete flow.nodes[0].localFiles
+  assert.ok(server.calls.every(c=>c.request.op==='read'))
+  flow.definition.nodes.push({...flow.definition.nodes[2],id:'final',kind:'approval',dependsOn:['deliver']})
+  flow.nodes.push({...flow.nodes[2],id:'final',state:'waiting',attempt:0,result:'',localFiles:undefined,
+    allowed:['approve','reject'],decision:{kind:'pending'}})
+  const props=index=>({flow,node:flow.definition.nodes[index],run:flow.nodes[index]})
+  const ui=await mount(t,()=>assert.fail('local recheck'),props(3),NodeDetail)
+  assert.doesNotMatch(ui.text(),/本地验证/)
+  await ui.update(props(4))
+  assert.match(ui.text(),/本地验证.csv/)
+  const input=()=>ui.all('input').find(n=>n.props.type==='file')
+  const verify=file=>act(async()=>input().props.onChange({currentTarget:{files:[file],value:''}}))
+  await verify(new File(['40'],original.name))
+  assert.match(ui.text(),/不一致，请检查原始文件/)
+  await verify(original)
+  assert.match(ui.text(),/本次文件名、大小和 SHA-256 一致/)
+  assert.equal(ui.calls.length,0)
+  flow.revision++
+  await ui.update(props(4))
+  assert.doesNotMatch(ui.text(),/本次文件名、大小和 SHA-256 一致/)
+  flow.nodes[2].state='pending'
+  await ui.update(props(4))
+  assert.doesNotMatch(ui.text(),/本地验证.csv/)
+})
+
 test('manual citations are checked against the source attempt on reload, with no excerpts in Universe', async t => {
   const host = await loadDesktopModule('/src/workflow/host.ts')
   const { observeTask } = await loadDesktopModule('/src/workflow/observation.ts')

@@ -396,13 +396,14 @@ fn events(db: &Connection, id: i64, cursor: Option<(i64, i64)>) -> Result<Vec<Ev
         if seq != event.seq {
             return Err(INVALID.into());
         }
-        if !event.citations.is_empty() {
+        if !event.citations.is_empty() || !event.local_files.is_empty() {
             if event.node_id.is_none() || event.state != "done" || event.agent.is_some()
                 || event.handoff.is_some() || event.attempt == 0
             {
                 return Err(INVALID.into());
             }
             super::handoff::check_citations(&event.citations)?;
+            super::handoff::check_local_files(&event.local_files)?;
         }
         if let Some(selection) = &event.handoff {
             selection.validate_record()?;
