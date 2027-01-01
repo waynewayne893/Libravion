@@ -95,15 +95,28 @@ function storePosition(key: string, position: ReadingPosition) {
 
 /** The message at the top of the reading surface, and how deep into it the reader is. */
 export function readingAnchor(rows: readonly MessageRow[], scrollTop: number): ReadingAnchor | null {
-  if (!rows.length) return null
-  let chosen: MessageRow | undefined
-  for (const row of rows) {
-    if (row.top <= scrollTop) chosen = row
-    else break
+  return measureReadingAnchor(rows.length, scrollTop, i => rows[i]!.top, i => rows[i]!.id)
+}
+
+// Message rows are in reading order in a single column. Find the last top
+// at or above the viewport, using the first row in the padding before it.
+// Query current positions on demand: wrapping and formula layout can change
+// between scrolls. No cached heights or DOM nodes survive the event.
+export function measureReadingAnchor(count: number, viewportTop: number,
+  topAt: (index: number) => number, idAt: (index: number) => string): ReadingAnchor | null {
+  if (!count) return null
+  let first = 0, end = count
+  let top = topAt(0)
+  while (top <= viewportTop && first + 1 < end) {
+    const middle = Math.floor((first + end) / 2)
+    const y = topAt(middle)
+    if (y > viewportTop) end = middle
+    else {
+      first = middle
+      top = y
+    }
   }
-  const row = chosen ?? rows[0]
-  if (!row) return null
-  return { anchorId: row.id, offset: scrollTop - row.top }
+  return { anchorId: idAt(first), offset: viewportTop - top }
 }
 
 /**

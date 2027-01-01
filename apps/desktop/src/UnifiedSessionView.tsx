@@ -28,7 +28,7 @@ import type { AgentCapabilityManifest, AgentId } from './agentCapability'
 import type { UnifiedMessage } from './unifiedSession'
 import {
   flushReadingPosition,
-  readingAnchor,
+  measureReadingAnchor,
   readingPosition,
   rememberReadingPosition,
   scrollTopForAnchor,
@@ -273,22 +273,21 @@ export function scrollPaneWithKeyboard(event: {
 // 来自本地库的回合账本，重启之后还是同一条，所以这个位置也能跨启动留下。
 export type { ReadingPosition } from './readingPosition'
 
-// 阅读面里的消息行，和它们相对内容的偏移。与滚动无关，所以读到的位置
-// 在滚动前后是同一个数。
-function messageRows(pane: HTMLElement, anchorId?: string): MessageRow[] {
-  const scroll = pane.scrollTop
-  const origin = pane.getBoundingClientRect().top - scroll
-  const rows: MessageRow[] = []
+function paneAnchor(pane: HTMLElement) {
+  const rows = pane.querySelectorAll<HTMLElement>('[data-message-id]:not([data-message-id=""])')
+  return measureReadingAnchor(rows.length, pane.getBoundingClientRect().top,
+    i => rows[i]!.getBoundingClientRect().top, i => rows[i]!.getAttribute('data-message-id')!)
+}
+
+// Restoration looks up a specific id and needs its content-relative offset.
+function messageRows(pane: HTMLElement, anchorId: string): MessageRow[] {
   for (const element of pane.querySelectorAll<HTMLElement>('[data-message-id]')) {
     const id = element.getAttribute('data-message-id')
-    if (!id || (anchorId !== undefined && id !== anchorId)) continue
-    const top = element.getBoundingClientRect().top - origin
-    rows.push({ id, top })
-    // A restore needs only the matching row. readingAnchor stops at
-    // the first row below the viewport's top, even if it is the first.
-    if (anchorId !== undefined || top > scroll) break
+    if (!id || id !== anchorId) continue
+    const origin = pane.getBoundingClientRect().top - pane.scrollTop
+    return [{ id, top: element.getBoundingClientRect().top - origin }]
   }
-  return rows
+  return []
 }
 
 // Coalesce the display before walking the row list and composer. A correction,
@@ -507,7 +506,7 @@ const SessionSurface = memo(function SessionSurface({
           // Live output has no saved message id. Still track manual scrolls,
           // but don't walk a growing reply looking for a nonexistent anchor.
           if (!view.rows.length) return
-          const anchor = readingAnchor(messageRows(currentTarget), currentTarget.scrollTop)
+          const anchor = paneAnchor(currentTarget)
           if (!anchor) return
           rememberReadingPosition(sessionKey, {
             anchorId: anchor.anchorId,
