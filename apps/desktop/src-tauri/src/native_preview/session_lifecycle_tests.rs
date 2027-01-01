@@ -273,7 +273,9 @@ fn unconfirmed_exit_is_not_a_settled_offline_history() {
 #[cfg(target_os = "macos")]
 #[test]
 fn archived_or_moved_history_cannot_hide_an_unresolved_mac_owner_after_restart() {
-    let root = tempfile::tempdir().unwrap();
+    // The production marker rejects links in every ancestor. Like the Mac
+    // ownership fixtures, resolve the runner's /var or /tmp alias first.
+    let root = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     let bytes = save(root.path(), &legacy_book());
     let agent = PreviewAgent::from_key("dsh").unwrap();
     drop(mac_personal_acp::acquire_marker(root.path(), agent).unwrap());

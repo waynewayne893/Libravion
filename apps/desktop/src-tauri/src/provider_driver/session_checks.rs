@@ -101,6 +101,26 @@ fn cancel(open: &Value) -> Value {
     }})
 }
 
+// One ACP launch is not necessarily one Windows process. ProcessTree::active
+// counts the entire Job Object. Count starts separately, retain the IDs and
+// check for growth during the idle period and after another job exits.
+fn check_single_launch(row: &Value, initial: Option<&Value>) {
+    assert_eq!(row["connected"], true);
+    assert_eq!(row["hello"]["protocolVersion"], 1);
+    assert_eq!(row["startAttempts"], 1);
+    let active = row["jobActive"].as_u64().expect("missing process count");
+    #[cfg(windows)]
+    assert!(active > 0, "empty Job Object");
+    #[cfg(not(windows))]
+    assert_eq!(active, 1);
+    if let Some(first) = initial {
+        assert_eq!(first["startAttempts"], 1);
+        assert_eq!(row["runtime"], first["runtime"]);
+        assert_eq!(row["transport"], first["transport"]);
+        assert!(active <= first["jobActive"].as_u64().unwrap(), "job grew without a new launch");
+    }
+}
+
 // Four real child processes, separate data roots, one host per window.
 // This does not change the single dispatch slot of any one workspace.
 fn exercise_lanes(idle: Duration) {
@@ -131,10 +151,7 @@ fn exercise_lanes(idle: Duration) {
         for (i, h) in hosts.iter().enumerate() {
             let state = call(h, json!({"op":"status","recent":true}));
             let row = &state["agents"]["dsh"];
-            assert_eq!(row["runtime"], opened[i]["agents"]["dsh"]["runtime"]);
-            assert_eq!(row["connected"], true);
-            assert_eq!(row["jobActive"], 1);
-            assert_eq!(row["startAttempts"], 1);
+            check_single_launch(row, Some(&opened[i]["agents"]["dsh"]));
             assert!(h.active_tasks().is_empty());
             assert_eq!(prompt_count(roots[i].path()), None);
         }
@@ -360,9 +377,7 @@ fn one_workspace_keeps_distinct_providers_and_rejects_duplicate_connects() {
     let mut channels = std::collections::BTreeSet::new();
     for (_, slot) in products {
         let state = &connected["agents"][slot];
-        assert_eq!(state["jobActive"], 1);
-        assert_eq!(state["hello"]["protocolVersion"], 1);
-        assert_eq!(state["startAttempts"], 1);
+        check_single_launch(state, None);
         assert!(runtimes.insert(state["runtime"].as_str().unwrap()));
         assert!(channels.insert(state["transport"].as_str().unwrap()));
     }
@@ -385,11 +400,11 @@ fn one_workspace_keeps_distinct_providers_and_rejects_duplicate_connects() {
     let after = status();
     assert_eq!(after["agents"][AGY]["manualDisconnect"], true);
     assert!(after["agents"][AGY]["runtime"].is_null());
+    assert!(after["agents"][AGY]["jobActive"].is_null());
+    assert_eq!(after["agents"][AGY]["connected"], false);
     for (_, slot) in products.into_iter().filter(|(_, key)| *key != AGY) {
         let state = &after["agents"][slot];
-        assert_eq!(state["runtime"], connected["agents"][slot]["runtime"]);
-        assert_eq!(state["jobActive"], 1);
-        assert_eq!(state["startAttempts"], 1);
+        check_single_launch(state, Some(&connected["agents"][slot]));
     }
     assert!(h.close());
     let reopened = host(root.path(), "normal");

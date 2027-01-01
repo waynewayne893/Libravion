@@ -74,6 +74,29 @@
 
 　　只在应用数据目录写入 codex-windows-program-v1，保存配置目录、绝对路径和程序内容的 32 字节联合摘要。临时文件独占创建、同步、替换并读回。摘要仅用于本机选择匹配，不证明发布者、登录或计费资格。没有新增凭据、数据库迁移或依赖。Mac 的 4 项跨平台合成用例通过，含取消、重开、同路径替换、迁移、配置隔离、选择变更及异常文件。前端自动连接先复现失败，修复后 6 项通过。Windows 单独用未运行的测试程序副本检验文件占用和替换，弹窗及浏览器登录留给安装态验证。
 
+### 给 Track A 的最小共享接线请求
+
+　　静态核对发现 Windows 的手动连接、启动发现后的自动连接和断线恢复最终经过 native_preview/mod.rs 的 Host::open_connection。这里在 build_command 得到最终程序后可直接创建进程。仅在手动连接入口确认，不能防止自动路径启动更换过的程序。Windows Antigravity 的既有握手版本判据发生在启动后，不能代替启动前核验。
+
+　　建议在该函数内 build_command 之后、增加 start_attempts 之前增加下列局部。D 在 windows_runtime 下复用程序选择核对，返回只读文件句柄，未确认时返回错误。自动路径不得弹窗或写入选择。仅用户手动连接和已有官方登录入口可以申请确认。保留原合成对端、厂商权限、工作流、计费和真实握手判据。无需更改执行或共享数据库契约。
+
+```rust
+#[cfg(windows)]
+let _program = if is_test_peer {
+    None
+} else {
+    Some(crate::windows_runtime::pin_acp_launch(agent, &command)?)
+};
+```
+
+　　Human 已将上面一处 Windows 核对接线授权给 D，最终仍由 A 集成。其余共享代码维持原样。
+
+　　[Windows 作业 164401248258](https://github.com/waynewayne893/Libravion/actions/runs/53090675950/job/164401248258) 的版本资源、文件句柄和程序确认测试均通过。共 690 项通过、5 项忽略、2 项失败，失败点为 D 的 session_checks.rs 第 136、363 行，都读到 jobActive 为 2，原断言为 1。process_host.rs 的 active 读取整个 Windows Job Object 的 ActiveProcesses，不能据此推断另一个进程的身份或多启动了一个 Agent。改为仍严格检查每家只启动一次、握手有效、运行时与通道不变、进程树非空且不增长、断开后不再持有活动作业。Mac 仍要求单个合成对端进程。
+
+　　[Mac 作业 164401248510](https://github.com/waynewayne893/Libravion/actions/runs/53090675950/job/164401248510) 1,119 项通过、17 项忽略、1 项失败。用同一个测试二进制和同一目录复现 session_lifecycle_tests.rs 第 279 行失败。经 /tmp 别名写入被 O_NOFOLLOW_ANY 拒绝，经 /private/tmp 路径写入通过。复用 mac_personal_lifecycle.rs 中的做法，仅让合成测试在创建临时目录前解析真实路径，保留全部生产检查和断言。
+
+　　修复后在 Mac ARM64 重新通过 /tmp 别名运行归档与并发回归。四路取消、同库三类连接检查和重启时归档保护均通过。Windows 的同一组测试仍以原生作业结果为准。
+
 ## Codex 断线恢复
 
 　　原自动重连只排除运行中和结果未知的轮次。合成输入复现了另一会话仍处于 checking 以及运行事件缺失时仍获准重连。改为遵循 stateContract 的结算语义，失败待核对、对账中、对账受阻、未知新状态，以及有取消请求但缺少停止回执时均保留现场。用既有状态机逐项比对后，connection-lifecycle.test.mjs 的 5 项测试通过。仅影响异常断线后的自动尝试，不发消息，不改变手动核对或更新门禁。
