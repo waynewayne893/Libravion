@@ -170,7 +170,8 @@ test('disables update while background Agent tasks are running and surfaces back
   const r = await mount(blocked.api)
   await click(button(r.root, '检查更新'))
   let text = textOf(r.root)
-  assert.match(text, /检测到 2 个后台任务/)
+  assert.match(text, /暂不能安装更新（2 项原因）/)
+  assert.doesNotMatch(text, /2 个后台任务/)
   assert.match(text, /Codex 正在处理请求/)
   assert.equal(button(r.root, '一键更新到').props.disabled, true)
 
@@ -409,6 +410,44 @@ test('the update blocker distinguishes an active check from an unsettled MCP pro
     assert.deepEqual(calls.install,[])
     await act(async () => view.unmount())
   }
+})
+
+test('temporary contention refreshes the status only, then honours a real connection', async t => {
+  const pending = '正在核对本机 Agent 状态，请稍后重试。'
+  const live = '请先断开本机 Agent 并核对进程退出。'
+  const { api, calls, setState } = makeApi({ activeTasks: [pending], retryPreviewStatus: true })
+  const view = await mount(api, 'simple', true)
+  t.after(async () => { await act(async () => view.unmount()) })
+  await click(button(view.root, '检查更新'))
+  const install = () => button(view.root, '更新到 v')
+  assert.equal(install().props.disabled, true)
+  assert.match(textOf(view.root), /正在核对本机 Agent 状态/)
+  assert.doesNotMatch(textOf(view.root), /断开|个后台任务/)
+  setState(baseStatus({ activeTasks: [live] }))
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 950)) })
+  assert.match(textOf(view.root), /请先断开本机 Agent/)
+  assert.equal(install().props.disabled, true)
+  assert.equal(calls.check.length, 1)
+  assert.deepEqual(calls.install, [])
+  setState(baseStatus())
+  await click(button(view.root, '检查更新'))
+  assert.equal(install().props.disabled, false)
+  assert.doesNotMatch(textOf(view.root), /请先断开|正在核对本机 Agent 状态/)
+  assert.deepEqual(calls.install, [])
+})
+
+test('transient lock release restores eligibility without another check or installation', async t => {
+  const {api, calls, setState} = makeApi({retryPreviewStatus:true, activeTasks:['正在核对本机 Agent 状态']})
+  const view = await mount(api)
+  t.after(async () => { await act(async () => view.unmount()) })
+  await click(button(view.root, '检查更新'))
+  assert.equal(button(view.root, '一键更新到').props.disabled, true)
+  setState(baseStatus())
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 950)) })
+  assert.equal(button(view.root, '一键更新到').props.disabled, false)
+  assert.equal(calls.check.length, 1)
+  assert.deepEqual(calls.install, [])
+  assert.deepEqual(calls.rollback, [])
 })
 
 test('Mac Personal names the offline source and provides no public channel switches', async () => {

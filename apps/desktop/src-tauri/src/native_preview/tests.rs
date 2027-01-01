@@ -18,6 +18,34 @@ mod book_tests;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+#[cfg(target_os = "macos")]
+#[test]
+fn update_probe_distinguishes_contention_from_connections_and_recovers() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = Host::new(dir.path().join("native-preview"))
+        .with_mac_opt_in_root(dir.path().to_owned());
+    for _ in 0..10 {
+        let guard = host.inner.lock().unwrap();
+        let busy = host.update_tasks();
+        assert_eq!(busy.len(), 1, "{busy:?}");
+        assert!(busy[0].contains("正在核对") && !busy[0].contains("断开"));
+        drop(guard);
+        assert!(host.update_tasks().is_empty());
+    }
+    host.inner.lock().unwrap().connecting.insert("dsh".into());
+    assert_eq!(host.update_tasks(), ["Preview Agent 正在连接"]);
+    host.inner.lock().unwrap().connecting.clear();
+    assert!(host.update_tasks().is_empty());
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = host.inner.lock().unwrap();
+        panic!("synthetic poisoned state");
+    }));
+    assert!(host.inner.is_poisoned());
+    let blocked = host.update_tasks();
+    assert_eq!(blocked.len(), 1);
+    assert!(blocked[0].contains("未知") && !blocked[0].contains("断开"));
+}
+
 fn temp_root(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "libravion-native-preview-{}-{name}-{}",

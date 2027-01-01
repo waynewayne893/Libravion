@@ -424,9 +424,12 @@ export function usePreviewHost(
   useEffect(() => {
     if (loading) return
     let disposed = false
-    let recovering = false
+    // A slow runtime check may take longer than one tick. Keep only one
+    // observation (including its optional recovery) in flight.
+    let observing = false
     const timer = window.setInterval(() => {
-      if (disposed || busyRef.current || recovering) return
+      if (disposed || busyRef.current || observing) return
+      observing = true
       const token = ++generation.current
       const current = () => !disposed && !busyRef.current && token === generation.current
       const started = performance.now()
@@ -442,15 +445,11 @@ export function usePreviewHost(
           measureLocal('status', started)
           if (next.reconnectPending !== true || next.closed || next.noProviderMode ||
               next.storeError || pending.current.size || !current()) return
-          recovering = true
-          try {
-            const recovered = await provider.reconnectLost<PreviewSnapshot>()
-            if (current()) commit(recovered)
-          } finally {
-            recovering = false
-          }
+          const recovered = await provider.reconnectLost<PreviewSnapshot>()
+          if (current()) commit(recovered)
         })
         .catch(() => {})
+        .finally(() => { observing = false })
     }, 3000)
     return () => {
       disposed = true
