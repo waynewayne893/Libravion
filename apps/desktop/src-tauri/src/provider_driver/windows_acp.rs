@@ -195,7 +195,13 @@ pub(crate) fn confirm_acp(app: &tauri::AppHandle, agent: PreviewAgent) -> Result
             if current.data_root != core.data_root || Entry::locate(&current, agent)? != entry {
                 return Err(CHANGED.into());
             }
-            launch.current()
+            launch.current()?;
+            if agent == PreviewAgent::MiniMaxCode
+                && launch.program.needs_confirmation(&core.data_root)?
+            {
+                app.state::<crate::agent_auth::Host>().changing_minimax_program()?;
+            }
+            Ok(())
         },
     )
 }

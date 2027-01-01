@@ -111,7 +111,9 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
   // Only project our exact native refusal. Never display provider errors
   // (which can include local paths) or use an error to enable an action.
   const needsProgram = !codex && !locked && !restricted && connected === false && !state?.macLifecycle &&
-    state?.lastError === '本机程序尚未确认或已变更，请在「Agent 与账户」手动重新连接。'
+    (state?.lastError === '本机程序尚未确认或已变更，请在「Agent 与账户」手动重新连接。' ||
+      (entry?.auth.status === 'blocked' && entry.auth.reason === 'programUnconfirmed'))
+  const programAction = key === 'minimax-code' ? '在「更多操作」中点「重新连接运行时」' : '点「重新连接运行时」'
   const reason = !codex && preview?.storeError ? PREVIEW_STORAGE_NOTICE
     : offline ? null
     : !codex && !state ? '尚未取得本机检测结果。'
@@ -120,7 +122,7 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     : missing ? '入口尚未确认，请重新核对。'
     : pending ? '有未结束或结果未知的会话，请先核对结果。'
     : busy ? '正在处理任务，请稍后再操作。'
-    : needsProgram ? '本机程序首次使用或已更新。请点「重新连接运行时」，在系统窗口核对程序位置和指纹。'
+    : needsProgram ? `本机程序首次使用或已更新。请${programAction}，在系统窗口核对程序位置和指纹。`
     : activeSession && verifyLogin ? '当前连接仍有打开的会话，请先结束会话再核对新登录。'
     : verifyLogin ? '登录流程已结束。请手动重新连接，核对授权和可用模型。'
     : loginRequired ? '当前连接要求厂商登录。请完成官方登录，再核对账户和模型。'

@@ -102,7 +102,7 @@ test('synchronous refusal and cancellation after stop can never trigger a second
   }
 })
 
-function card(fields, root = {}, which = agent) {
+function card(fields, root = {}, which = agent, auth = null) {
   const preview = { ...snapshot('current', { authState: 'verified', catalog: { models: [{ value: 'm' }] }, ...fields }), ...root }
   if (which !== agent) {
     const name = which === 'deepseek-harness' ? 'dsh' : which
@@ -110,9 +110,9 @@ function card(fields, root = {}, which = agent) {
     preview.agents = { [name]: { ...state, install: { ...state.install, kind: name } } }
   }
   const nowMs = 1_800_000_000_000
-  const row = buildAccountRows({ preview, nowMs }).find(item => item.id === which)
+  const row = buildAccountRows({ preview, nowMs, auth }).find(item => item.id === which)
   const manifest = { agentId: which, availability: 'ready', models: [{ label: 'm' }], capabilities: { plainTextChat: true } }
-  return describeConnection(row, { previewSnapshot: preview, manifests: [manifest], noProviderMode: false }, null, null, nowMs)
+  return describeConnection(row, { previewSnapshot: preview, manifests: [manifest], noProviderMode: false }, auth, null, nowMs)
 }
 
 test('account cards distinguish a live handshake, a lost child, a login challenge and a verified model', () => {
@@ -234,6 +234,7 @@ test('a first or changed Windows program has a manual path, independent of login
     const model = (fields = {}) => card({ ...stopped, ...fields }, {}, key)
     const pending = model()
     assert.match(pending.reason, /重新连接运行时.*核对程序/)
+    if (key === 'minimax-code') assert.match(pending.reason, /更多操作.*重新连接运行时/)
     assert.equal(pending.lockConnection, false)
     assert.equal(pending.connection, AGENT_STATUS_WORDS.disconnected)
     assert.notEqual(pending.authorization, '已授权')
@@ -243,4 +244,19 @@ test('a first or changed Windows program has a manual path, independent of login
     assert.equal(model({ blocked: true }).lockConnection, true)
     assert.doesNotMatch(model({ blocked: true }).reason, /重新连接运行时/)
   }
+})
+
+test('a declined Windows MiniMax program probe does not send users through Codex login', () => {
+  const key = 'minimax-code'
+  const agents = { [key]: {
+    auth: { status: 'blocked', reason: 'programUnconfirmed', billingSource: 'unknown' },
+    flow: { state: 'idle' },
+  } }
+  const login = buildAccountRows({ auth: { agents }, nowMs: 1_800_000_000_000 }).find(row => row.id === key).login
+  assert.doesNotMatch(login.detail, /Codex/)
+  const result = card({ ...snapshot(null).agents[agent], lastError: null, macLifecycle: null }, {}, key, { agents })
+  assert.match(result.reason, /更多操作.*重新连接运行时/)
+  assert.equal(result.lockConnection, false)
+  assert.notEqual(result.authorization, '已授权')
+  assert.notEqual(result.run, '可运行')
 })
