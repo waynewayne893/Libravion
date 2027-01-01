@@ -12,10 +12,35 @@ pub(super) const CHANGED: &str =
 const DAMAGED: &str = "部分本机会话记录无法核验。仅可查看可辨认的历史，请保留原文件并核对备份。";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Version {
+enum Tag {
     Missing,
     Stored([u8; 32]),
     Blocked,
+}
+
+pub(super) struct Version {
+    tag: Tag,
+    original: Option<Box<[u8]>>,
+}
+
+// Retain at most one small, already validated image per open host. A large
+// ledger uses only its digest. Never retain a damaged or partial image.
+const EXACT_LIMIT: usize = 8 * 1024 * 1024;
+
+impl Version {
+    fn stored(bytes: Vec<u8>) -> Self {
+        Self {
+            tag: stamp(&bytes),
+            original: (bytes.len() <= EXACT_LIMIT).then(|| bytes.into_boxed_slice()),
+        }
+    }
+
+    fn unverified(tag: Tag) -> Self {
+        Self {
+            tag,
+            original: None,
+        }
+    }
 }
 
 fn checked_file(path: &Path) -> Result<Option<(File, u64)>, String> {
@@ -68,18 +93,21 @@ pub(super) fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(bytes))
 }
 
-fn stamp(bytes: &[u8]) -> Version {
-    Version::Stored(Sha256::digest(bytes).into())
+fn stamp(bytes: &[u8]) -> Tag {
+    Tag::Stored(Sha256::digest(bytes).into())
 }
 
-// Status and history paging need only the version. Check the same descriptor
-// through EOF every time, without retaining a second ledger-sized allocation.
-fn read_stamp(mut file: impl Read, mut remaining: u64) -> io::Result<Version> {
-    let mut digest = Sha256::new();
+// Read the checked descriptor through EOF every time, including on short
+// reads. Neither metadata nor an earlier successful poll establishes equality.
+fn read_chunks(
+    mut file: impl Read,
+    mut remaining: u64,
+    mut take: impl FnMut(&[u8]),
+) -> io::Result<()> {
     let mut buf = vec![0; remaining.clamp(1, 512 * 1024) as usize];
     loop {
         let n = match file.read(&mut buf) {
-            Ok(0) if remaining == 0 => return Ok(Version::Stored(digest.finalize().into())),
+            Ok(0) if remaining == 0 => return Ok(()),
             Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
             Ok(n) => n,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -88,8 +116,27 @@ fn read_stamp(mut file: impl Read, mut remaining: u64) -> io::Result<Version> {
         remaining = remaining
             .checked_sub(n as u64)
             .ok_or(io::ErrorKind::InvalidData)?;
-        digest.update(&buf[..n]);
+        take(&buf[..n]);
     }
+}
+
+fn read_stamp(file: impl Read, len: u64) -> io::Result<Tag> {
+    let mut digest = Sha256::new();
+    read_chunks(file, len, |chunk| digest.update(chunk))?;
+    Ok(Tag::Stored(digest.finalize().into()))
+}
+
+fn read_equal(file: impl Read, len: u64, mut original: &[u8]) -> io::Result<bool> {
+    if original.len() as u64 != len {
+        return Ok(false);
+    }
+    let mut equal = true;
+    read_chunks(file, len, |chunk| {
+        let (head, rest) = original.split_at(chunk.len());
+        equal &= head == chunk;
+        original = rest;
+    })?;
+    Ok(equal)
 }
 
 #[cfg(test)]
@@ -139,40 +186,78 @@ mod version_tests {
             }
         }
         assert!(read_stamp(b"ledger".as_slice().chain(Fault), 6).is_err());
+        assert!(read_equal(b"ledger".as_slice().chain(Fault), 6, b"ledger").is_err());
+    }
+
+    #[test]
+    fn exact_read_checks_every_chunk_and_the_declared_file_size() {
+        let original = vec![123u8; 1024 * 1024 + 1];
+        let len = original.len() as u64;
+        let eq = |file: &[u8], n| read_equal(file, n, &original).unwrap_or(false);
+        assert!(eq(&original, len));
+        assert!(!eq(&original[1..], len));
+        assert!(!eq(&original[1..], len - 1));
+        assert!(!eq(&original, len + 1));
+        assert!(!eq(&original, len - 1));
+        assert!(read_equal(&[][..], 0, &[]).unwrap());
+        assert!(!read_equal(&original[..], 0, &[]).unwrap_or(false));
+        for i in [0, 524287, 524288, 524289, original.len() - 1] {
+            let mut changed = original.clone();
+            changed[i] ^= 1;
+            assert!(!eq(&changed, len));
+        }
+    }
+
+    #[test]
+    fn small_opened_versions_keep_one_exact_image_and_all_writes_keep_the_digest() {
+        for len in [0, EXACT_LIMIT, EXACT_LIMIT + 1] {
+            let bytes = vec![42; len];
+            let tag = stamp(&bytes);
+            let version = Version::stored(bytes);
+            assert!(version.tag == tag);
+            assert_eq!(version.original.is_some(), len <= EXACT_LIMIT);
+        }
     }
 }
 
-impl Version {
-    fn matches(self, path: &Path) -> bool {
+impl Tag {
+    fn matches(self, path: &Path, original: Option<&[u8]>) -> bool {
         if self == Self::Blocked {
             return false;
         }
         match checked_file(path) {
             Ok(None) => self == Self::Missing,
-            Ok(Some((file, len))) => read_stamp(file, len).is_ok_and(|v| v == self),
+            Ok(Some((file, len))) => match (self, original) {
+                (Self::Stored(_), Some(bytes)) => read_equal(file, len, bytes).unwrap_or(false),
+                _ => read_stamp(file, len).is_ok_and(|v| v == self),
+            },
             Err(_) => false,
         }
     }
 
-    fn current(self, path: &Path) -> bool {
+    fn current(self, path: &Path, original: Option<&[u8]>) -> bool {
         matches!(path.with_extension("json.tmp").symlink_metadata(),
             Err(e) if e.kind() == io::ErrorKind::NotFound)
-            && self.matches(path)
+            && self.matches(path, original)
     }
 }
 
 pub(super) fn open(path: &Path) -> (Book, Version, Option<String>) {
     match read(path) {
-        Ok(None) => (Book::default(), Version::Missing, None),
+        Ok(None) => (Book::default(), Version::unverified(Tag::Missing), None),
         Ok(Some(bytes)) => match parse_book(&bytes) {
-            Ok(book) => (book, stamp(&bytes), None),
+            Ok(book) => (book, Version::stored(bytes), None),
             Err(_) => (
                 history(&bytes).unwrap_or_default(),
-                Version::Blocked,
+                Version::unverified(Tag::Blocked),
                 Some(DAMAGED.into()),
             ),
         },
-        Err(_) => (Book::default(), Version::Blocked, Some(CHANGED.into())),
+        Err(_) => (
+            Book::default(),
+            Version::unverified(Tag::Blocked),
+            Some(CHANGED.into()),
+        ),
     }
 }
 
@@ -329,7 +414,7 @@ fn publish(
         .map_err(|e| PersistError::PostRenameDirSync(format!("sync preview state directory: {e}")))
 }
 
-fn replace(path: &Path, bytes: &[u8], version: Version) -> Result<(), PersistError> {
+fn replace(path: &Path, bytes: &[u8], version: Tag) -> Result<(), PersistError> {
     publish(
         path,
         bytes,
@@ -340,7 +425,7 @@ fn replace(path: &Path, bytes: &[u8], version: Version) -> Result<(), PersistErr
         |tmp, dest| {
             // Holding the exclusive staging name excludes other cooperative
             // writers. A host that passed preflight earlier can still be stale.
-            if !version.matches(dest) {
+            if !version.matches(dest, None) {
                 return Err(io::Error::other(CHANGED));
             }
             fs::rename(tmp, dest)
@@ -353,12 +438,14 @@ impl Host {
     pub(super) fn book_current(&self) -> bool {
         self.book_version
             .lock()
-            .is_ok_and(|v| v.current(&self.book_path))
+            .is_ok_and(|v| v.tag.current(&self.book_path, v.original.as_deref()))
     }
 
     pub(super) fn persist_book(&self, book: &Book) -> Result<(), PersistError> {
         let mut version = self.book_version.lock().map_err(|_| pre(CHANGED))?;
-        if !version.current(&self.book_path) {
+        // Both write preflight and the final check under the staging name
+        // always re-hash. The optional exact image is only for observation.
+        if !version.tag.current(&self.book_path, None) {
             return Err(pre(CHANGED));
         }
         let bytes = serde_json::to_vec_pretty(book).map_err(pre)?;
@@ -367,11 +454,11 @@ impl Host {
             if let Some(hook) = &self.persist_hook {
                 return hook(&self.book_path, book);
             }
-            replace(&self.book_path, &bytes, *version)
+            replace(&self.book_path, &bytes, version.tag)
         };
         let result = save();
         if result.is_ok() || result.as_ref().is_err_and(|e| e.is_post_rename()) {
-            *version = stamp(&bytes);
+            *version = Version::stored(bytes);
         }
         result
     }
@@ -383,7 +470,7 @@ pub(super) fn persist_book(path: &Path, book: &Book) -> Result<(), PersistError>
     replace(
         path,
         &serde_json::to_vec_pretty(book).map_err(pre)?,
-        current.as_deref().map_or(Version::Missing, stamp),
+        current.as_deref().map_or(Tag::Missing, stamp),
     )
 }
 
