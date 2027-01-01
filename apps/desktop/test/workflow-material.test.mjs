@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { inspectFile, validMaterial, validSelection, verifyFile } from '../src/workflow/material.ts'
+import { inspectFile, originalLines, selectedText, validMaterial, validSelection, verifyFile } from '../src/workflow/material.ts'
 
 test('reselecting the same file checks the exact bytes and excerpt, with no path or body in the reference', async () => {
   const data = '字段,结果\r\n甲,41\r\n未选行,私有内容\r\n'
@@ -28,6 +28,24 @@ test('reselecting the same file checks the exact bytes and excerpt, with no path
   assert.equal(validMaterial({ ...material, files:[selected, selected] }), false)
   assert.equal(validSelection({ ...packet, sourceAttempt:0 }), false)
   assert.equal(validSelection({ ...packet, grant:true }), false)
+})
+
+test('a selected range maps to the original occurrence across mixed line endings and UTF-16 offsets', async () => {
+  const original = '🙂未选\r\n甲\n乙\r保留\r\n甲\r\n乙\r\n未选'
+  const value = original.replace(/\r\n?/g,'\n')
+  const field = { value,selectionStart:value.lastIndexOf('甲'),selectionEnd:value.lastIndexOf('乙') + 1 }
+  const excerpt = selectedText(original,field)
+  assert.equal(excerpt,'甲\r\n乙')
+  const file = new File([original],'sample.txt')
+  const { reference } = await inspectFile(file)
+  assert.ok(await verifyFile(file,{...reference,excerpt}))
+  assert.equal(selectedText('X' + original,field),'')
+  assert.equal(selectedText(original,{ ...field,selectionStart:0,selectionEnd:1 }),'')
+  assert.equal(originalLines(original,'乙\n保留\n甲'),'乙\r保留\r\n甲')
+  assert.equal(originalLines(original,'乙\n外加文字'),'乙\n外加文字')
+  const ambiguous = '甲\r\n乙\n甲\r乙'
+  assert.equal(originalLines(ambiguous,'甲\n乙'),'甲\n乙')
+  assert.equal(ambiguous.includes(originalLines(ambiguous,'甲\n乙')),false)
 })
 
 test('unreadable, changed or oversized input cannot provide a file proof', async () => {

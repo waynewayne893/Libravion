@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FileReference, HandoffMaterial, HandoffSelection } from './contract'
-import { inspectFile, verifyFile } from './material'
+import { inspectFile, originalLines, selectedText, verifyFile } from './material'
 import { TextField } from './Parts'
 import { lengthOf } from './model'
 
@@ -79,11 +79,10 @@ function ChooseFile({ add }: { add: (f: FileReference) => void }) {
       <FileLabel file={file.reference} />
       {file.preview ? <>
         <textarea readOnly rows={4} aria-label="文件原文，仅本机查看" value={file.preview} onSelect={e => {
-          const el = e.currentTarget
-          const part = el.value.slice(el.selectionStart, el.selectionEnd)
+          const part = selectedText(file.preview,e.currentTarget)
           setExcerpt(part.trim() ? part : '')
         }} />
-        <TextField label="文件摘录（可选，须为原文）" rows={2} value={excerpt} onChange={setExcerpt} limit={1000} />
+        <TextField label="文件摘录（可选，须为原文）" rows={2} value={excerpt} onChange={v => setExcerpt(originalLines(file.preview,v))} limit={1000} />
       </> : <small>仅 128 KiB 以内的可显示 UTF-8 文本支持摘录。</small>}
       <button tabIndex={0} type="button" disabled={!!excerpt && (!excerpt.trim() ||
         !file.preview.includes(excerpt) || lengthOf(excerpt) > 1000)}
@@ -111,7 +110,7 @@ export function SelectMaterial({ source, value, change, disabled }: {
         onChange={acceptance => change({ ...value, acceptance })} rows={2} limit={1000} />
       <TextField label="Diff 原文（可选）" rows={3} value={value.diff ?? ''} limit={4000}
         hint="从已验收回复中选取含 @@ 或 diff --git 行的连续原文。"
-        onChange={diff => change({ files:value.files, acceptance:value.acceptance, ...(diff ? { diff } : {}) })} />
+        onChange={diff => change({ files:value.files, acceptance:value.acceptance, ...(diff ? { diff:originalLines(source,diff) } : {}) })} />
       {value.diff && !source.includes(value.diff) && <small role="alert">差异与上游原文不符。</small>}
       {value.files.map((file, index) => <div key={index} className="wf-stack">
         <FileLabel file={file} />

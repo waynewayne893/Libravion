@@ -9,7 +9,7 @@ import { RequirementLine, RouteOptions } from './EnergyPanel'
 import { SelectionList } from './ProjectNotes'
 import { Handoff } from './Handoff'
 import { MaterialDetails, SelectMaterial } from './Materials'
-import { validMaterial } from './material'
+import { originalLines, selectedText, validMaterial } from './material'
 import type { Mutation } from './host'
 import type { ReviewIntent } from './reviewIntent'
 import { publicationView } from './publication'
@@ -75,10 +75,9 @@ function PublishResult({ flow, run, disabled, change }: Pick<Args, 'flow' | 'run
         <small>只保存选中的连续原文，供本项目其他任务按需引用。不会发送给 Agent。修订或删除资料后，已引用的版本失效。</small>
         <textarea readOnly aria-label="已验收原文，选中要保存的部分" rows={4} value={conversationText(run.result)}
           disabled={blocked} onSelect={e => {
-            const el = e.currentTarget
-            setSelection(el.value.slice(el.selectionStart, el.selectionEnd).trim())
+            setSelection(selectedText(run.result,e.currentTarget).trim())
           }} />
-        <TextField label="项目成果摘录" rows={3} value={selection} onChange={setSelection} disabled={blocked} limit={limits.result} />
+        <TextField label="项目成果摘录" rows={3} value={selection} onChange={v => setSelection(originalLines(run.result,v))} disabled={blocked} limit={limits.result} />
         {excerpt && !valid && <small className="wf-error">请选取已验收成果中的连续原文。</small>}
         <button tabIndex={0} type="button" disabled={blocked || !valid}
           onClick={() => change({ op: 'publish', flow: reference(flow), nodeId: run.id, excerpt })}>确认存入项目资料</button>
@@ -104,7 +103,8 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
   const invalid = linkProblem(evidence)
   const invalidNote = !!invalid || lengthOf(note) > limits.result
   const direct = node.dependsOn.length === 1 && flow.definition.nodes.find(n => n.id === node.dependsOn[0])
-  const source = direct && direct.kind === 'agent' && flow.nodes.find(n => n.id === direct.id && n.state === 'done')
+  const source = direct && direct.kind === 'agent' && flow.nodes.find(n =>
+    n.id === direct.id && n.state === 'done' && conversationText(n.result) === n.result)
   const [original, setOriginal] = useState(true)
   const [material, setMaterial] = useState<HandoffMaterial>()
   const badMaterial = !!(source && material && !validMaterial(material, source.result))
@@ -167,12 +167,12 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
         <small>选择需要转交的部分，核对后再提交。下游只收到摘录、所附证据和明确指定的输入。</small>
         <textarea readOnly aria-label="上游原文，选中要交接的部分" rows={4} value={source.result}
           disabled={disabled} onSelect={e => {
-            const el = e.currentTarget
-            setNote(el.value.slice(el.selectionStart, el.selectionEnd).trim())
+            setNote(selectedText(source.result,e.currentTarget).trim())
           }} />
       </>}
       <TextField label={source && original ? '交接摘录' : '交付结果'} rows={4} value={note}
-        onChange={setNote} disabled={disabled} limit={limits.result} />
+        onChange={v => setNote(source && original ? originalLines(source.result,v) : v)}
+        disabled={disabled} limit={limits.result} />
       <TextField label="交付证据（可选）" rows={2} value={proof} onChange={setProof} disabled={disabled} hint={linkHint} />
       {invalid && <small className="wf-error">{invalid}</small>}
       {source && original && <SelectMaterial source={source.result} value={material} change={setMaterial} disabled={disabled} />}

@@ -3,6 +3,37 @@ import type { FileReference, HandoffMaterial, HandoffSelection } from './contrac
 
 const maxBytes = 16 * 1024 * 1024
 const sha = /^[a-f0-9]{64}$/
+// Browsers expose textarea offsets in UTF-16 with every CRLF or CR shown
+// as one LF. Apply those offsets to the source, never to a second matching
+// occurrence or to a string that may have changed since the user selected it.
+function sourceSlice(source: string, start: number, end: number) {
+  for (const pair of source.matchAll(/\r\n/g)) {
+    if (pair.index >= end) break
+    if (pair.index < start) start++
+    end++
+  }
+  const part = source.slice(start,end)
+  return /[\uD800-\uDFFF]/u.test(part) ? '' : part
+}
+
+type TextRange = Pick<HTMLTextAreaElement, 'value' | 'selectionStart' | 'selectionEnd'>
+
+export function selectedText(source: string, field: TextRange) {
+  const { value, selectionStart:start, selectionEnd:end } = field
+  if (start < 0 || end <= start || end > value.length || value !== source.replace(/\r\n?/g,'\n')) return ''
+  return sourceSlice(source,start,end)
+}
+
+// For text typed or pasted into an excerpt field, recover line endings
+// only for a unique match. Subsequent validation still requires verbatim text.
+export function originalLines(source: string, value: string) {
+  if (!value.includes('\n') || !source.includes('\r') || source.includes(value)) return value
+  const shown = source.replace(/\r\n?/g,'\n')
+  const start = shown.indexOf(value)
+  if (start < 0 || start !== shown.lastIndexOf(value)) return value
+  return sourceSlice(source,start,start + value.length) || value
+}
+
 function clean(text: string, limit: number) {
   return typeof text === 'string' && !!text.trim() && [...text].length <= limit && conversationText(text) === text &&
     !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u200E\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/u.test(text)

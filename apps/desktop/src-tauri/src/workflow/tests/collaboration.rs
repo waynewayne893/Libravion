@@ -117,6 +117,13 @@ fn selected_material_binds_the_exact_attempt_without_forwarding_the_rest() -> Re
         *wrong.pointer_mut(path).unwrap() = value;
         assert!(hand(&wrong).is_err(), "{path}");
     }
+    // An excerpt that has the entire file's byte count is independently
+    // checkable. A plausible but unrelated digest must fail before approval.
+    let mut full = material.clone();
+    full["files"][0]["bytes"] = json!(4);
+    assert!(hand(&full).is_err(), "whole-file digest mismatch");
+    full["files"][0] = json!({"name":"empty.csv","bytes":0,"sha256":mark});
+    assert!(hand(&full).is_err(), "empty file digest mismatch");
     let mut forged = material.clone();
     forged["files"][0]["path"] = json!("/tmp/other");
     assert!(hand(&forged).is_err());
@@ -137,6 +144,40 @@ fn selected_material_binds_the_exact_attempt_without_forwarding_the_rest() -> Re
     }
     let revoked = act(&st, &approved, "produce", "revoke", "原证据变化")?;
     assert_eq!(read(&st, &revoked)?["state"], "stopped");
+    Ok(())
+}
+
+#[test]
+fn handoff_checks_complete_utf8_bytes_including_windows_newlines_and_empty_files() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let st = fixture()?;
+    let answer = "核定结论\r\n第二行\r\n未选的最后一行";
+    let offered = offer_with(&st, answer)?;
+    let accepted = act(&st, &offered, "produce", "accept", answer)?;
+    let text = "名称,数值\r\n甲,41\r\n";
+    let make_file = |name: &str, bytes: &str| {
+        let mut file = json!({
+            "name": name,
+            "bytes": bytes.len(),
+            "sha256": Sha256::digest(bytes.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>(),
+        });
+        if !bytes.is_empty() {
+            file["excerpt"] = json!(bytes);
+        }
+        file
+    };
+    let command = json!({"op":"handoff", "flow":key(&accepted), "nodeId":"share",
+        "sourceId":"produce", "excerpt":"核定结论\r\n第二行", "evidence":[],
+        "material":{"acceptance":"复核字节", "files":[make_file("数值.csv",text),make_file("empty.txt","")]}});
+    let mut wrong = command.clone();
+    wrong["material"]["files"][0]["excerpt"] = json!(text.replace("41", "40"));
+    assert!(send(&st, wrong, T + 300).is_err());
+    let stored = send(&st, command.clone(), T + 300)?;
+    assert_eq!(stored["nodes"][1]["handoff"]["material"], command["material"]);
+    let (_, preview) = Flow::load(&st.0, 1, 1)?.message(&st, 2)?;
+    assert!(preview.contains(&serde_json::to_string(text)?));
+    assert!(preview.contains(&serde_json::to_string("核定结论\r\n第二行")?));
+    assert!(!preview.contains("未选的最后一行"));
     Ok(())
 }
 

@@ -181,6 +181,50 @@ test('a human picks only the approved excerpt and explicit references', async t 
   assert.doesNotMatch(JSON.stringify(ui.calls), /私人附录/)
 })
 
+test('native textareas preserve approved Windows lines in the handoff, diff and file', async t => {
+  const plan = single().definition
+  const task = plan.nodes[0]
+  const human = { ...task, kind:'human', agent:null, id:'share', dependsOn:[task.id], title:'摘录' }
+  const flow = fixture({ ...plan, nodes:[task, human] }, { state:'active' })
+  const review = '第一行\r\n第二行'
+  const diff = '@@ -1 +1 @@\r\n-40\r\n+41'
+  const raw = '私人前缀\r\n' + review + '\r\n' + diff + '\r\n私人附录'
+  Object.assign(flow.nodes[0], { state:'done', attempt:1, result:raw, sessionId:'1', requestId:'first' })
+  Object.assign(flow.nodes[1], { state:'waiting', allowed:['complete'] })
+  const ui = await mount(t, req => req.op === 'list' ? [flow] : flow)
+  await ui.open()
+  const choose = async (label, original, selected) => {
+    const element = ui.all('textarea').find(item => item.props['aria-label'] === label)
+    const value = original.replaceAll('\r\n','\n')
+    const shown = selected.replaceAll('\r\n','\n')
+    const selectionStart = value.indexOf(shown)
+    assert.ok(selectionStart >= 0)
+    await act(async () => element.props.onSelect({currentTarget:{
+      value, selectionStart, selectionEnd:selectionStart + shown.length,
+    }}))
+  }
+  await choose('上游原文，选中要交接的部分',raw,review)
+  assert.equal(ui.button('确认交接摘录').props.disabled,false)
+  await ui.input('附加交接材料',true)
+  await ui.input('交接验收要求','核对原始换行和差异')
+  await ui.input('Diff 原文（可选）',diff.replaceAll('\r\n','\n'))
+  const picker = ui.all('input').find(n => n.props.type === 'file')
+  const contents = '未选行\r\n第一行\n第二行\r\n未选行\r\n' + review
+  const file = new File([contents], 'windows.txt')
+  await act(async () => picker.props.onChange({currentTarget:{files:[file],value:''}}))
+  const text = ui.all('textarea').find(n => n.props['aria-label'] === '文件原文，仅本机查看')
+  const value = contents.replaceAll('\r\n','\n')
+  await act(async () => text.props.onSelect({currentTarget:{value,selectionEnd:value.length,
+    selectionStart:value.lastIndexOf('第一行')}}))
+  await ui.click('加入文件引用与摘录')
+  await ui.click('确认交接摘录')
+  const req = ui.calls.at(-1).request
+  assert.equal(req.excerpt,review)
+  assert.equal(req.material.diff,diff)
+  assert.equal(req.material.files[0].excerpt,review)
+  assert.doesNotMatch(JSON.stringify(req),/私人前缀|私人附录|未选行/)
+})
+
 test('material selection forwards only approved lines and clears the additions on switching to manual', async t => {
   const plan = single().definition
   const task = plan.nodes[0]

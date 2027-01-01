@@ -43,8 +43,27 @@ impl Selection {
             material,
         };
         selected.validate_record()?;
+        selected.check_complete_files()?;
         selected.check_diff(&parent.result)?;
         Ok(selected)
+    }
+
+    // A partial excerpt cannot attest to the rest of a file. For a complete
+    // file (including the empty file) we can reject contradictory evidence
+    // without fetching any bytes or changing the readability of old ledgers.
+    pub(super) fn check_complete_files(&self) -> Result<()> {
+        use sha2::{Digest, Sha256};
+        for file in &self.material.files {
+            let bytes = file.excerpt.as_deref().unwrap_or_default().as_bytes();
+            if bytes.len() as u64 != file.bytes {
+                continue;
+            }
+            let digest: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+            if digest != file.sha256 {
+                return Err("文件完整摘录与所附校验值不一致。请重新选择原件核对。".into());
+            }
+        }
+        Ok(())
     }
 
     fn check_diff(&self, result: &str) -> Result<()> {

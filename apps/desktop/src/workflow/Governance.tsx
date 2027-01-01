@@ -4,6 +4,7 @@ import type { Mutation } from './host'
 import { agentName, lengthOf, limits, reference } from './model'
 import { TextField } from './Parts'
 import { conversationText } from '../conversationText'
+import { originalLines, selectedText } from './material'
 
 type Props = {
   flow: Flow
@@ -44,10 +45,9 @@ export function FollowUp({ flow, run, disabled, change, sessions, back }: Omit<P
       : !candidates.length && <small>当前没有同时符合轮次、独立性与会话条件的复核候选。</small>}
     <textarea readOnly aria-label="已验收原文，选中要补查的部分" rows={3} value={conversationText(source.result)}
       disabled={disabled} onSelect={e => {
-        const el = e.currentTarget
-        setSelection(el.value.slice(el.selectionStart, el.selectionEnd).trim())
+        setSelection(selectedText(source.result,e.currentTarget).trim())
       }} />
-    <TextField label="补查摘录" rows={2} value={selection} onChange={setSelection} disabled={disabled} limit={limits.result} />
+    <TextField label="补查摘录" rows={2} value={selection} onChange={v => setSelection(originalLines(source.result,v))} disabled={disabled} limit={limits.result} />
     {excerpt && !canShare && <small className="wf-error">请选取已验收成果中的连续原文。</small>}
     <TextField label="补查问题" rows={3} value={reason} onChange={setReason} disabled={disabled} limit={1000} />
     <div className="lr-toolbar">

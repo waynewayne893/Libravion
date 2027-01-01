@@ -111,6 +111,7 @@ impl Flow {
                 "证据":n.evidence,"轮次":n.attempt});
             if let Some(selection) = &n.handoff {
                 selection.validate(self, j)?;
+                selection.check_complete_files()?;
                 input["人工选定交接"] = json!(selection);
                 input["文件范围"] = json!("仅含用户选择的文件标识与可选摘录，来源和内容须独立核验。没有授予文件访问权限。");
             }
