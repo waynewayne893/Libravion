@@ -128,6 +128,7 @@ pub(super) fn serve(
                             | "save"
                             | "control"
                             | "node"
+                            | "takeOver"
                             | "propose"
                             | "proposeReview"
                             | "proposeProductivity"

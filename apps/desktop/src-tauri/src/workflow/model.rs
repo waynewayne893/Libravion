@@ -347,6 +347,10 @@ pub(crate) enum Command {
         #[serde(default)]
         citations: Vec<super::handoff::Citation>,
     },
+    TakeOver {
+        flow: Ref,
+        node_id: String,
+    },
     Isolate {
         flow: Ref,
         node_id: String,

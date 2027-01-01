@@ -2,6 +2,7 @@
 //! may consume a one-use preview. No timer or restore path sends messages.
 mod budget;
 mod constellation;
+mod continuation;
 mod dependencies;
 mod dispatch;
 mod editing;
@@ -245,6 +246,18 @@ fn execute(
                 } else {
                     f.act(i, action, text, evidence, agent)?;
                 }
+            }
+            f.advance(&tx)?;
+            f.save(&tx, now)?;
+            f.view(&tx)?
+        }
+        TakeOver { flow, node_id } => {
+            interlock::open(&tx)?;
+            let mut f = Flow::current(&tx, project, flow, now)?;
+            let i = f.index(&node_id)?;
+            f.expire(now);
+            if f.changes.is_empty() {
+                f.take_over(store, host, i)?;
             }
             f.advance(&tx)?;
             f.save(&tx, now)?;

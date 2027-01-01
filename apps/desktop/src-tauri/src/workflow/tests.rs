@@ -936,6 +936,7 @@ fn personal_subscription_relay() -> Result<()> {
 }
 mod collaboration;
 mod productivity;
+mod continuation;
 mod scenarios;
 mod dependencies;
 

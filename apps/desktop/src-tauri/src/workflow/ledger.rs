@@ -192,7 +192,7 @@ impl Flow {
     // Only a matching decision on this exact attempt belongs on the node.
     // Superseded decisions stay in history, including after a retry. Do not
     // guess a legacy rejection reason from free-form status text.
-    fn decision(&self, db: &Connection, i: usize) -> Result<Option<Value>> {
+    pub(super) fn decision(&self, db: &Connection, i: usize) -> Result<Option<Value>> {
         let n = &self.data.nodes[i];
         let spec = &self.data.definition.nodes[i];
         let kind = match (spec.kind, n.state) {
@@ -320,6 +320,12 @@ impl Flow {
         if super::energy::annotate(db, self, &mut out).is_err() {
             // Never turn a corrupt preference into an execution lock or a recommendation.
             out["requirementsUnavailable"] = json!(true);
+        } else if !closed && observations.is_ok() {
+            for i in 0..self.data.nodes.len() {
+                if self.manual_plan(db, i, &history)?.is_some() {
+                    out["nodes"][i]["canTakeOver"] = json!(true);
+                }
+            }
         }
         for row in observations.unwrap_or_default() {
             out["nodes"][row.index]["execution"] = row.value;
@@ -335,6 +341,7 @@ impl Flow {
         {
             out["publicationsUnavailable"] = json!(true);
         }
+        self.continuations(db, &mut out)?;
         out["events"] = json!(events(db, self.id, None)?);
         Ok(out)
     }
