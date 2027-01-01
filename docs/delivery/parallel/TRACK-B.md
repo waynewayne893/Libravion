@@ -1,6 +1,20 @@
 # Track B · 原生多 Agent 核心
 
-## 工作树与基线
+## 原生生产力引擎 · 当前阶段
+
+| 项目 | 登记 |
+| --- | --- |
+| 独立工作树与研发分支 | `$HOME/Desktop/Libravion/native-productivity-engine` · `feat/native-productivity-engine`。本阶段初始 HEAD 与输入相同，当前检查点以 `git rev-parse HEAD` 和远端分支复核 |
+| 已核实的预集成输入 | [#97](https://github.com/waynewayne893/Libravion/pull/97) · `integration/preflight-030-four-track` · `0539ea59c7ca3730ca04a761eec207b1a8d830d6` · 树 `e3161f01fe41c637121064de58412e921e5dc794`。含 #90 Build 686、B #91 `08eee803`、C #95 `fa324219`、D #92 `d2a4ce49`、#93 `dd05ff42` 和 #96 `c284e4a3`，不重复移植 |
+| 目标与实现 | 复用 `workflow/` 的规划、DAG、派发回执、交接与方法库及 `project_context/`。补足任务交付契约、三类可编辑计划、精选成果接续、经确认的方法复用与 Universe 读模型。以三类产物、恢复和审核实证验收 |
+| 本线写入范围 | `src-tauri/src/workflow.rs` 及 `workflow/`，`src/workflow/`、工作流面板、`universe/adapters/` 和 `DesktopUniverse.tsx` 的宿主接线，专属测试与交接。共享 `workflow/contract.ts`、`workflow/host.ts` 仅由 B 兼容扩展请求、响应和校验，继续使用 `workflow_request` |
+| 隔离与禁区 | 独立 node_modules、dist、Cargo target、临时 SQLite、工作区和日志。保留 #91 工作树。A 安装与签发、C 视觉与其测试、D 账户和运行时、共享注册、迁移及依赖均不写入。真实双订阅按 Human 指令暂停 |
+| [√] 输入自测 | 离线前端构建、工作流及 Universe 等 296 项、Rust workflow 121 项通过，1 项忽略。真实验收仍待授权 |
+| [ ] 跨线请求 · 集成人与 D | [#97 CI](https://github.com/waynewayne893/Libravion/actions/runs/53081222962) Windows 原生测试失败，本机独立复现。`native_preview/tests.rs` 251/256 把内部 `#[serde(skip)] Request::Poll` 当公开 JSON 解析。请改用经 `provider_driver.rs` 校验的 `status { knownHistory, recent }` 路由，或在该测试直接向 `Host::handle` 传入类型化 Poll，保留 Flash 与历史增量断言。无需开放 poll 或变更生产协议 |
+| [ ] 跨线请求 · C | `test/universe-contract-alignment.test.mjs` 把缺字段登记为断言。B 新增真实投影后，请 C 同步将相应缺失断言换成字段与消费行为断言，核对 `UNIVERSE-FRONTEND-SYNC-STATUS.md`。B 保持 C 文件原样并独立验证接线 |
+| [ ] 验收 | 离线先核对每次请求对应的原生会话、独立复核与人工决定，再验证三类任务的产物和重启恢复。两家真实订阅的交接与复核待 Human 恢复和另行核验 |
+
+## #91 历史工作树与基线
 
 | 项目 | 已核对的值 |
 | --- | --- |
