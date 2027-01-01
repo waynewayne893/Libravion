@@ -16,11 +16,13 @@ import overlap
 import repeat
 import report
 import rich
+import viewport
 
 PRIMARY = "p3"
 EXTRAS = {
     "idle": (idle, 3), "control": (idle, 3), "history": (history, 8),
     "repeat": (repeat, 3), "rich": (rich, 3), "overlap": (overlap, 3),
+    **{key: (viewport, 3) for key in viewport.PANELS},
 }
 
 
@@ -47,11 +49,16 @@ def record(path, data):
 
 def supplement(folder, key, resume):
     module, count = EXTRAS[key]
-    script = module.control_scenario() if key == "control" else module.scenario()
+    if module is viewport:
+        script = module.scenario(key)
+    else:
+        script = module.control_scenario() if key == "control" else module.scenario()
     idle.capture(folder, count, key, script, resume)
     options = dict(baseline=BASE) if key == "rich" else dict(primary=PRIMARY)
     if key == "control":
         options["control"] = True
+    if module is viewport:
+        options["key"] = key
     result = module.summarize(folder, count, **options)
     record(folder/(key+"-mac-686.json"), result)
     print(key, result.get("stats", result.get("medians")))
@@ -110,6 +117,25 @@ def reliability_panel(data):
 <p>最后一列只计同一对中 P3 严格降低的次数。400 MiB 是主场景的门槛，完整回看在主场景结束后单列。</p></section>"""
 
 
+def viewport_panel(data):
+    rows = []
+    for key, title in (("bare", "页面根部"), ("hosted", "桌面宿主")):
+        info = data[key]["stats"]
+        for phase, name in (("paced", "定速"), ("burst", "密集")):
+            a, b = [info[v][phase] for v in ("before", "after")]
+            def visible(x):
+                return f'{x["tails"]}/{x["panes"]}，{x["inputs"]}/{x["panes"]}'
+            rows.append(f'<tr><td>{title} · {name}</td><td>{visible(a)}</td><td>{visible(b)}</td>'
+                        f'<td>{a["peakMiB"]:.2f} → {b["peakMiB"]:.2f}</td>'
+                        f'<td>{a["frameMs"]:.1f} → {b["frameMs"]:.1f}</td></tr>')
+    return f"""<section class="card" id="panes"><h2>四路输出的实际可见范围</h2>
+<div class="scroll"><table><thead><tr><th>独立补测</th><th>P2 末行，输入框</th><th>P3 末行，输入框</th>
+<th>峰值（MiB）</th><th>完成（ms）</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>
+<p>每种布局各三对，每次四窗格。页面根部沿用原测试位置，桌面宿主将同一面板置于实际工作台内。
+在每段正文摘要核对后读取末行和输入框的几何范围。表中分别计入可见次数，不代表人工目视验收。
+末两列是三对中位数，按 P2 → P3 排列。补测不改变原场景和六项门槛。</p></section>"""
+
+
 def check_workload(raw):
     """Additional consistency checks for the frozen P1 scenario, including warm-ups."""
     events = raw["loaded"]["events"]
@@ -140,6 +166,9 @@ def validate(folder, candidate):
     assert "repeat" in data and "confirmation" in data and "lookup" not in data
     data["overlap"] = overlap.summarize(folder, 3, primary=PRIMARY)
     assert data["overlap"] == json.loads((folder/"overlap-mac-686.json").read_text())
+    for key in viewport.PANELS:
+        data[key] = viewport.summarize(folder, EXTRAS[key][1], primary=PRIMARY, key=key)
+        assert data[key] == json.loads((folder/(key+"-mac-686.json")).read_text())
     assert data["ids"]["html"] == json.loads((P2/"p2-mac-686.json").read_text())["ids"]["html"]
     for name in ("captures", "confirm-captures"):
         for version in ("before", "after"):
@@ -162,6 +191,8 @@ def render(data):
         "[gates[3],['historyPeakMiB','完整回看峰值','MiB'],['burstPeakMiB','密集输出峰值','MiB']].map(")
     start = template.index('<div class="grid">')
     template = template[:start] + reliability_panel(data) + template[start:]
+    start = template.index('<details class="card" id="repeat"')
+    template = template[:start] + viewport_panel(data) + template[start:]
     return report.render(data, template=template)
 
 
@@ -187,4 +218,4 @@ if __name__ == "__main__":
         elif command in EXTRAS:
             supplement(folder, command, bool(options))
         else:
-            raise ValueError("phases | idle | control | history | repeat | rich | overlap | verify")
+            raise ValueError("phases | " + " | ".join(EXTRAS) + " | verify")
