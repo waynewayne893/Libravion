@@ -8,7 +8,7 @@ import { codexBillingSource, codexOrdinaryQuota, codexSpendCapped, parseQuotaEvi
   type CodexAccountSnapshot } from '../agentAccountModel.ts'
 import { conversationText } from '../conversationText.ts'
 import { agents, type Advice, type Definition, type Route, type Requirement, type Agent, type Destination, type Flow, type NodeRun, type NodeSpec, type SessionChoice } from './contract.ts'
-import { flashModel, incompatible, independentPeers, routable, validDestination } from './model.ts'
+import { flashModel, incompatible, independentPeers, layers, routable, validDestination } from './model.ts'
 import type { UnifiedSession } from '../unifiedSession'
 
 type Reading = { name: string; remaining: number | null; reset: number | null }
@@ -236,23 +236,59 @@ export function suggestDraft(def: Definition, advice: Advice, sessions: readonly
     const choices = ranked.filter(r => routable(r.agent) && r.agent !== task.fallback && !excluded.includes(r.agent))
     return [{ task, choices }]
   })
-  // Recompute scarcity after every pick. Reserving a provider for the
-  // reviewer can change which choices are still possible for its authors.
-  // Only the draft suggestions change. Manual assignments remain fixed.
-  const pending = todo.slice()
-  const picks = new Map<string,Pick>()
-  while (pending.length) {
-    pending.sort((a,b) => a.choices.length - b.choices.length)
-    const {task,choices} = pending.shift()!
-    const best = choices[0]
-    if (!best?.model) continue
-    picks.set(task.id, { id:task.id, agent:best.agent, model:best.model, checked:best.checked })
-    const peers = independentPeers(def.nodes,task)
-    for (const row of pending) {
-      if (peers.has(row.task)) row.choices = row.choices.filter(r => r.agent !== best.agent)
+  // Try the same scarce-first, native-ranked choices. A locally good
+  // assignment can leave two later auditors competing for the only fresh
+  // provider. Reconsider draft picks only, keeping the best partial result
+  // within a bounded amount of work on the UI thread (up to 32 nodes).
+  const peers = new Map(todo.map(({task}) => [task.id,independentPeers(def.nodes,task)]))
+  const trial = new Map<string,Pick>()
+  let picks = new Map<string,Pick>()
+  let remaining = 512
+  function explore(rows: typeof todo) {
+    if (trial.size > picks.size) picks = new Map(trial)
+    const open = rows.filter(row => row.choices.length)
+    if (trial.size + open.length <= picks.size) return
+    open.sort((a,b) => a.choices.length - b.choices.length)
+    const {task,choices} = open.shift()!
+    const conflicts = peers.get(task.id)!
+    for (const choice of choices) {
+      if (!remaining || trial.size + open.length + 1 <= picks.size) return
+      if (!choice.model) continue
+      remaining--
+      trial.set(task.id, { id:task.id, agent:choice.agent, model:choice.model, checked:choice.checked })
+      explore(open.map(row => !conflicts.has(row.task) ? row :
+        { ...row, choices:row.choices.filter(item => item.agent !== choice.agent) }))
+      trial.delete(task.id)
+      if (!open.some(row => conflicts.has(row.task))) return
+    }
+  }
+  explore(todo)
+
+  // Only redistribute equivalent, measured options once the review slots
+  // are settled. Do not trade away a quota observation or a preferred model
+  // for concurrency. No session, provider capacity or turn is reserved here.
+  const width = Math.min(def.policy.parallel, budget.limits ?
+    budget.limits.parallel - budget.outstanding : def.policy.parallel)
+  if (width > 1) for (const level of layers(def.nodes) ?? []) {
+    const counts = new Map<Agent,number>()
+    for (const task of level) {
+      const id = task.agent ?? picks.get(task.id)?.agent
+      if (id) counts.set(id,(counts.get(id) ?? 0) + 1)
+    }
+    for (const task of level.slice().reverse()) {
+      if (counts.size >= width) break
+      const pick = picks.get(task.id)
+      if (!pick || (counts.get(pick.agent) ?? 0) < 2 || task.energy?.candidate?.agent === pick.agent) continue
+      const peersTaken = new Set([...peers.get(task.id)!].map(node => picks.get(node.id)?.agent))
+      const alternate = todo.find(row => row.task === task)?.choices.find(choice =>
+        choice.checked && !counts.has(choice.agent) && !peersTaken.has(choice.agent))
+      if (!alternate?.model) continue
+      counts.set(pick.agent,counts.get(pick.agent)! - 1)
+      counts.set(alternate.agent,1)
+      picks.set(task.id, { id:task.id,agent:alternate.agent,model:alternate.model,checked:true })
     }
   }
   const ordered = tasks.flatMap(n => picks.get(n.id) ?? [])
-  if (picks.size < todo.length) return { picks:ordered, problem:'部分节点缺少可用或独立的会话，请核对后手动指派。' }
+  if (picks.size < todo.length) return { picks:ordered, problem:'部分节点未找到可用或独立的会话，请核对后手动指派。' }
   return { picks:ordered }
 }

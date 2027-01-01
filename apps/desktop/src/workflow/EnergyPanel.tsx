@@ -156,7 +156,8 @@ export function DraftAssignments({ projectId, definition, sessions, energy, appl
         {' · '}{agentName(p.agent)} / {p.model} · {p.checked ? '额度有可用读数' : '额度未知，需核对套餐'}</small>)}
       {result.problem && <small role="status">{result.problem}</small>}
       {result.picks.length > 0 && <>
-        <small>仅按连接、模型目录、独立性、项目历史与额度排序。保留已有指派，不切换模型。实际发送前须重新核对。</small>
+        <small>分工参考连接、模型目录、独立性、项目历史与额度。保留已有指派，不切换模型。实际发送前须重新核对。</small>
+        {definition.policy.parallel > 1 && <small>并发预算允许时，同层任务会尽量分给有可用额度读数的不同 Agent。建议不预留会话或轮次。</small>}
         <button tabIndex={0} type="button" onClick={accept}>填入 {result.picks.length} 项建议</button>
       </>}
     </div>}

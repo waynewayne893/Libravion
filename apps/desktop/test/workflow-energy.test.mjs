@@ -123,6 +123,92 @@ test('recommendations keep a provider available for independent review even when
   assert.equal(proposals().picks.some(p => p.id === 'review'),false)
 })
 
+test('independent tasks can use distinct checked agents only within current parallel capacity', () => {
+  const nodes = ['left','right'].map(id=>({id,kind:'agent',role:'executor',agent:null,dependsOn:[]}))
+  const def = {nodes,policy:{parallel:2,maxAgentTurns:2}}
+  const budget = {projectId:4,limits:{parallel:2,maxAgentTurns:6},outstanding:0,usedAgentTurns:2,blocked:null}
+  const tasks = nodes.map(n=>({nodeId:n.id,routes:['codex','antigravity','minimax-code'].map(route)}))
+  const advice = {projectId:4,suspended:false,projectBudget:budget,tasks}
+  const assignment = (sessions = [cx,agy,mm]) => suggestDraft(def,advice,sessions,view(),now).picks.map(p => p.agent)
+  assert.deepEqual(assignment(),['codex','antigravity'])
+  // No switch to an unknown allowance just for parallelism.
+  assert.deepEqual(assignment([cx,mm]),['codex','codex'])
+  budget.outstanding=1
+  assert.deepEqual(assignment(),['codex','codex'])
+  budget.outstanding=0
+  nodes[1].dependsOn=['left']
+  assert.deepEqual(assignment(),['codex','codex'])
+  nodes[1].dependsOn=[]
+  nodes[1].agent='codex'
+  assert.deepEqual(assignment(),['antigravity'])
+  assert.equal(nodes[1].agent,'codex')
+  nodes[0].energy={complexity:'standard',preference:'balanced',candidate:{agent:'codex',model:cx.target.model}}
+  assert.deepEqual(assignment(),['codex'])
+  delete nodes[0].energy
+  tasks[0].routes[1].unknown=1
+  assert.deepEqual(assignment(),['codex'])
+})
+
+test('a choice for the producer may be revised to leave two independent reviews possible', () => {
+  const nodes = [
+    {id:'produce',kind:'agent',role:'executor',agent:null,dependsOn:[]},
+    {id:'prior',kind:'agent',role:'auditor',agent:'minimax-code',dependsOn:['produce']},
+    {id:'review',kind:'agent',role:'auditor',agent:null,dependsOn:['produce']},
+    {id:'second',kind:'agent',role:'auditor',agent:null,dependsOn:['produce','review']},
+  ]
+  const def = {nodes,policy:{parallel:1,maxAgentTurns:4}}
+  const advice = {projectId:4,suspended:false,projectBudget:{projectId:4,limits:null,blocked:null},
+    tasks:nodes.map(n=>({nodeId:n.id,routes:['codex','antigravity','minimax-code'].map(route)}))}
+  const choices = [cx,{...agy,empty:false},mm,{...mm,id:'other-mm'}]
+  const before = structuredClone({def,advice,choices})
+  const run = () => suggestDraft(def,advice,choices,view(),now)
+  const result=run()
+  assert.equal(result.problem,undefined)
+  assert.deepEqual(result.picks.map(p=>[p.id,p.agent]),[
+    ['produce','antigravity'],['review','codex'],['second','minimax-code'],
+  ])
+  assert.equal(result.picks[2].checked,false)
+  assert.deepEqual({def,advice,choices},before)
+  advice.tasks[3].routes[2].active=1
+  assert.deepEqual(run().picks.map(p=>p.agent),['antigravity','minimax-code','codex'])
+  advice.tasks[2].routes[2].unknown=1
+  assert.ok(run().problem)
+  assert.ok(run().picks.every(p=>p.agent!=='minimax-code'))
+})
+
+test('all 343 nonempty three-provider lists preserve independent review and admit each feasible small plan', () => {
+  const providers = ['codex','antigravity','minimax-code']
+  const nodes = [
+    {id:'x',kind:'agent',role:'executor',agent:null,dependsOn:[]},
+    {id:'y',kind:'agent',role:'executor',agent:null,dependsOn:[]},
+    {id:'gate',kind:'agent',role:'auditor',agent:null,dependsOn:['x','y']},
+  ]
+  const def = {nodes,policy:{parallel:2,maxAgentTurns:3}}
+  const frame = view()
+  const allowed = Array.from({length:7},(_,mask)=>providers.filter((_,index)=>(mask+1) & (1<<index)))
+  for (const x of allowed) for (const y of allowed) for (const reviewer of allowed) {
+    const eligible = [x,y,reviewer]
+    const advice = {projectId:4,suspended:false,projectBudget:{projectId:4,limits:null,blocked:null},
+      tasks:nodes.map(({id},i)=>({nodeId:id,routes:providers.map(agent=>({
+        ...route(agent),blocked:eligible[i].includes(agent) ? null : '不能指派',
+      }))}))}
+    // Independent oracle for this graph, without using the host rank or peer helpers.
+    const feasible = reviewer.some(r=>x.some(a=>a!==r) && y.some(b=>b!==r))
+    const {picks,problem}=suggestDraft(def,advice,[cx,agy,mm],frame,now)
+    assert.equal(picks.length===3,feasible)
+    assert.equal(!problem,feasible)
+    const gate = picks.find(p=>p.id==='gate')
+    for (const pick of picks) {
+      const index=nodes.findIndex(n=>n.id===pick.id)
+      assert.ok(eligible[index].includes(pick.agent))
+      if (gate && index<2) assert.notEqual(pick.agent,gate.agent)
+    }
+    if (x.length===3 && y.length===3 && reviewer.length===3) {
+      assert.ok(picks.every(p=>p.checked),'do not divert a reviewer to an unknown allowance for concurrency')
+    }
+  }
+})
+
 test('an explicit Codex sign-out, failed identity, or blocked allowance cannot become an unknown-quota suggestion', () => {
   const {suggest} = setup()
   for (const change of [
