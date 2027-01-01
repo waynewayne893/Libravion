@@ -195,3 +195,30 @@ test('a partial stop or a stale handshake cannot admit a new owner', async () =>
     assert.deepEqual(calls, [])
   }
 })
+
+test('a Windows job exit invalidates a fresh quota and blocks input without Mac-only recovery', async () => {
+  const now = 1700000000000
+  const live = snapshot('windows-job', {
+    macLifecycle: null, jobActive: 2, authState: 'verified',
+    install: { available: true, kind: agent, isolation: { safe: true, quotaAllowed: true } },
+    quota: { status: 'ok', runtimeId: 'windows-job', sampledAt: now / 1000, buckets: [
+      { group: 'Gemini Models', bucketId: 'weekly', window: 'weekly', disabled: false,
+        remainingPercent: 60, usedPercent: 40, resetTime: new Date(now + 20000).toISOString() },
+    ] },
+  })
+  const state = live.agents[agent]
+  const view = () => previewQuota(agent, { noProviderMode: false, previewSnapshot: live,
+    manifests: [{ agentId: agent, availability: 'ready', models: [] }] }, null, now)
+  assert.match(view().title, /60%/)
+  assert.equal(macConnectionIssue(state), '')
+  for (const patch of [{ jobActive: 0 }, { jobActive: null }, { jobActive: 2, hello: { protocolVersion: 0 } }]) {
+    Object.assign(state, patch)
+    assert.equal(view().state, 'unavailable')
+    assert.doesNotMatch(view().title, /60%/)
+    assert.equal(view().connection, AGENT_STATUS_WORDS.pending)
+    assert.ok(view().readBlock)
+    assert.ok(macConnectionIssue(state))
+    assert.equal(macRecovery(state), null)
+    assert.deepEqual(await reconnect(stopped, fresh, live), ['disconnectUnknown', []])
+  }
+})

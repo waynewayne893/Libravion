@@ -84,7 +84,13 @@ export function macRecovery(state?: PreviewAgentState): Recovery | null {
 export function macConnectionWarning(state?: PreviewAgentState) {
   const recovery = macRecovery(state)
   if (recovery) return { label: recovery.label, reason: recovery.label + '。请在「Agent 与账户」核对本机运行时。' }
-  return state?.macLifecycle?.phase === 'failed'
+  // Windows Job Objects share the runtime/transport evidence but have no
+  // Mac lifecycle. Suppress a stale reading without offering Mac controls.
+  if (!state?.macLifecycle) {
+    const issue = previewLinkProblem(state)
+    return issue ? { label: STATUS.pending, reason: issue } : null
+  }
+  return state.macLifecycle.phase === 'failed'
     ? { label: '连接失败', reason: '上次连接失败。请在「Agent 与账户」查看原因。' } : null
 }
 
