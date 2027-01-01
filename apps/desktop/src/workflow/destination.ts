@@ -3,7 +3,7 @@ import { productForDisplay } from '../productAgents.ts'
 import { flashModel, routable, sameDestination, validDestination } from './model.ts'
 import type { AgentCapabilityManifest } from '../agentCapability'
 import type { UnifiedSession } from '../unifiedSession'
-import type { PreviewAgent, PreviewSnapshot } from '../nativePreviewModel'
+import { currentPreviewRuntime, type PreviewAgent, type PreviewSnapshot } from '../nativePreviewModel.ts'
 import type { Agent, Destination, SessionChoice, SendSelection, WorkflowBinding } from './contract'
 
 type Scope = {
@@ -31,6 +31,22 @@ export function linkedSession(sessions: readonly SessionChoice[], agent: string 
   return matches.length === 1 ? matches[0] : undefined
 }
 
+// Consume the host observation only. A positive catalog entry must not
+// override a lost grant, process, handshake or connection login. Legacy
+// snapshots can omit the newer process fields. Explicit nulls mean unknown.
+export function observedPeer(snapshot: PreviewSnapshot | null, key: PreviewAgent) {
+  const state = currentPreviewRuntime(snapshot, key)
+  if (!state || state.safeToStart !== true || state.authState === 'needsLogin' || state.loginAtConnect === false ||
+      (state.macLifecycle && 'bindingRevision' in state.macLifecycle &&
+        (typeof state.macLifecycle.bindingRevision !== 'string' || !/^[a-f0-9]{16}$/.test(state.macLifecycle.bindingRevision) ||
+          state.jobActive === undefined || !state.transport || !state.hello)) ||
+      (state.macLifecycle && state.macLifecycle.authorized !== true) ||
+      (state.jobActive !== undefined && (!Number.isSafeInteger(state.jobActive) || (state.jobActive ?? 0) < 1)) ||
+      (state.transport !== undefined && !state.transport?.trim()) ||
+      (state.hello !== undefined && state.hello?.protocolVersion !== 1)) return null
+  return state
+}
+
 // The workspace can include multiple products in the legacy cursor-agent
 // ledger. It cannot provide an unambiguous workflow identity.
 export function destinations(scope: Scope): SessionChoice[] {
@@ -53,13 +69,10 @@ export function destinations(scope: Scope): SessionChoice[] {
     } else if (!unavailable && agent !== 'codex') {
       const host = scope.host(agent)
       const snapshot = scope.snapshot
-      const active = snapshot?.agents[host]
+      const active = observedPeer(snapshot, host)
       const matches = snapshot?.sessions.filter(s => s.id === id)
       const session = matches?.length === 1 ? matches[0] : null
-      if (snapshot && !snapshot.closed && !snapshot.noProviderMode && !snapshot.storeError &&
-          active?.runtime && active.connected && !active.connecting && active.blocked === false &&
-          active.authState !== 'needsLogin' && !active.sendBlockedReason &&
-          (!active.macLifecycle || active.macLifecycle.phase === 'connected') && active.next && session?.projectId === scope.projectId &&
+      if (active?.runtime && !active.sendBlockedReason && active.next && session?.projectId === scope.projectId &&
           session.agent === host && session.nativeSessionId && session.open && session.locked === false &&
           !session.archived && !session.configRecheckNeeded && session.model &&
           session.config?.currentModel === session.model && session.config.currentEffort === session.effort) {

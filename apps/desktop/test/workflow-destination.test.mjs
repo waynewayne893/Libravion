@@ -20,7 +20,8 @@ function fixture() {
       { ...current, sourceId: 'legacy', agentId: 'cursor-agent' },
     ],
     snapshot: {
-      agents: { dsh: { runtime: 'peer', connected: true, blocked: false, next: 'peer-2' } },
+      agents: { dsh: { runtime: 'peer', connected: true, safeToStart: true, blocked: false, next: 'peer-2',
+        jobActive: 1, transport: 'peer-pipe', hello: {protocolVersion: 1} } },
       sessions: [{ ...current, id: 'acp', agent: 'dsh', nativeSessionId: 'local', open: true, locked: false,
         model: flash, flashSelected: true, effort: 'medium', config: { modelConfigId: 'model', currentModel: flash, currentEffort: 'medium',
           models: [{ group: 'deepseek-account', value: flash, name: 'DeepSeek-V4.1-Flash' }] } }],
@@ -84,6 +85,12 @@ test('a paused, stale, changed or unauthenticated ACP session cannot be a fallba
     s => { s.snapshot.agents.dsh.authState = 'needsLogin' }, s => { s.snapshot.agents.dsh.connected = false },
     s => { s.snapshot.agents.dsh.sendBlockedReason = '连接需核对' },
     s => { s.snapshot.agents.dsh.macLifecycle = { phase: 'recovering' } },
+    s => { s.snapshot.agents.dsh.macLifecycle = { phase:'connected', authorized:true, bindingRevision:'a'.repeat(16) }
+      delete s.snapshot.agents.dsh.hello },
+    s => { s.snapshot.agents.dsh.macLifecycle = { phase:'connected', authorized:true, bindingRevision:null } },
+    ...[{ safeToStart: false }, { loginAtConnect: false }, { macLifecycle: { phase: 'connected', authorized: false } },
+      { jobActive: 0 }, { jobActive: null }, { transport: null }, { hello: null }, { hello: { protocolVersion: 2 } }]
+      .map(delta => s => Object.assign(s.snapshot.agents.dsh, delta)),
     s => { s.manifests.push(s.manifests[1]) },
     s => { s.snapshot.agents.dsh.blocked = true }, s => { s.snapshot.agents.dsh.next = null },
     s => { s.snapshot.sessions[0].projectId = 2 }, s => { s.snapshot.sessions[0].locked = true },

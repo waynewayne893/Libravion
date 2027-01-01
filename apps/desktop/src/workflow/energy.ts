@@ -1,5 +1,6 @@
 // In-memory, project-scoped view. Never initiate a quota read or persist
 // account, runtime, session or grant information in a suggestion.
+import { observedPeer } from './destination.ts'
 import { previewHostFor } from '../agentCapability.ts'
 import { antigravityWindows } from '../antigravityQuota.ts'
 import { currentAccount, LIVE_MS, measured, type QuotaHost } from '../quotaModel.ts'
@@ -97,12 +98,11 @@ export function energyFrame(host: QuotaHost, auth: AgentAuthSnapshot | null, sna
   }
   const slots = agents.map((agent): EnergySlot => {
     const key = previewHostFor(agent)
-    const state = key ? preview?.agents[key] : null
+    const state = key ? observedPeer(preview, key) : null
     const codex = agent === 'codex'
     const c = host.codexRuntime
     const active = codex ? c?.connected && c.blocked === false && c.hasModels && !!c.epoch && host.codexDiscovered === true
-      : preview && !preview.closed && !preview.storeError && state?.connected && !state.connecting && state.blocked === false &&
-        state.authState !== 'needsLogin' && (!state.macLifecycle || state.macLifecycle.phase === 'connected')
+      : !!state
     const matches = host.manifests.filter(m => m.agentId === agent)
     const manifest = matches.length === 1 ? matches[0] : undefined
     const runtimeId = (codex ? runtime : state?.runtime) || null

@@ -10,7 +10,7 @@ const at = 1_850_000_000, now = at * 1000
 const flash = '["deepseek-account","deepseek-flash"]'
 const models = { codex: ['cx-planner'], antigravity: ['gemini-fast','claude-pro'], 'deepseek-harness': [flash,'premium'],
   'minimax-code':['mm-local'], 'grok-build':['compat'] }
-const acp = runtime => ({ runtime, connected: true, connecting: false, blocked: false, safeToStart: true, authState: 'verified',
+const acp = runtime => ({ runtime, jobActive: 1, transport: runtime + '-pipe', connected: true, connecting: false, blocked: false, safeToStart: true, authState: 'verified',
   hello: { protocolVersion: 1, sessionList: true, loadSession: true }, install: { isolation: { quotaAllowed: true } } })
 const sample = () => parseCodexSnapshot({ schema: 1, readAt: at, catalogEpoch: 3, accountRevision: 5, connection: 'connected',
   account: { type: 'chatgpt', status:'signedIn', emailMasked:'mask***@private.invalid', workspaceName:'private-name', planType: 'plus' },
@@ -39,6 +39,18 @@ const choice = (agent, model, runtimeId, catalogEpoch=null) => ({ agent, id:'id-
 const cx = choice('codex','cx-planner','cx-1',3), agy = choice('antigravity','gemini-fast','agy-1')
 const alt = choice('antigravity','claude-pro','agy-1'), mm = choice('minimax-code','mm-local','mm-1')
 const route = agent => ({ agent, blocked:null, active:0, unknown:0 })
+test('the workflow drops AGY evidence on a revoked grant, lost process or incompatible handshake', () => {
+  for (const delta of [{ safeToStart: false }, { loginAtConnect: false }, { macLifecycle: { phase:'connected', authorized:false } },
+    { jobActive: 0 }, { jobActive: null }, { transport: '' }, { hello: null }, { hello: { protocolVersion: 2 } }]) {
+    const h = host()
+    Object.assign(h.previewSnapshot.agents.antigravity, delta)
+    const candidate = slot(view(h), 'antigravity')
+    assert.equal(candidate.ready, false, JSON.stringify(delta))
+    assert.deepEqual(candidate.samples, [])
+    assert.equal(candidate.runtimeId, null)
+  }
+})
+
 function setup() {
   const node = {id:'job',kind:'agent',agent:'codex',fallback:'antigravity',role:'planner'}
   const run = {state:'waiting',allowed:['assign'],routes:['codex','antigravity','minimax-code'].map(route)}
