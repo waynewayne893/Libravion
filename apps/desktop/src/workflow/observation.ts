@@ -28,7 +28,10 @@ export function requestLock(run: NodeRun) {
 
 export function canPublish(flow: Flow, spec: NodeSpec, run: NodeRun) {
   return !flow.unavailable && !flow.executionUnavailable && !flow.publicationsUnavailable && !flow.suspended &&
-    flow.state === 'done' && spec.kind === 'agent' && spec.id === run.id && run.state === 'done' &&
+    flow.state === 'done' && spec.kind === 'agent' && !!spec.agent && spec.id === run.id && run.state === 'done' &&
+    run.attempt > 0 && !!run.requestId?.trim() && !!run.sessionId?.trim() &&
+    (!run.decision || run.decision.kind === 'accepted') &&
+    (!run.execution?.attemptOutcome || run.execution.attemptOutcome === 'done') &&
     !!run.result.trim() && conversationText(run.result) === run.result
 }
 

@@ -22,7 +22,8 @@
 | [√] IV | 从 `b3063e7f` 接续。复用原星座结构、方法账本与事件，显式确认后可在新项目参数化复用，历史按接收项目过滤。无新表或迁移。 |
 | [√] D 观察结果 | 从 `5a9f0bba` 接续。用 D 的 `currentPreviewRuntime` 同时复核会话和 Energy。旧目录不得覆盖授权已撤、进程未就绪或握手异常。33 项前端合成用例及构建通过，原生授权及发送仍由 D 持有。#98 `029b0ed` 合入后建议由 D 把 `previewLinkProblem` 统一纳入现有读取函数，B 可去除对应字段复核 |
 | [√] V · 宿主 | 从 `ffa497a5` 接续。新增 `universe/adapters/productivity.ts` 组合既有投影，`workflow/observation.ts` 提供状态、预算、额度候选、交接、决定与原请求锁。C 的在途文件未改。另收到 E 主账户协作边界，产品登录不参与本线 Agent 授权或派发判据，无文件重叠。 |
-| [ ] 最小接线请求 · C 与集成人 | `hostWorkflow.view` 与 `workflowScope.inspect` 共用 `projectProductivity`，以当前面板填充候选，复读仍检查动作。`DesktopUniverse.tsx` 给 `Run` 传 `requestedAction={page.action} requestedReason={page.reason}`，免去重复抄写。详细接口见 [B 契约](../MULTI-AGENT-FRONTEND-CONTRACT.md)。仅宿主读法和可编辑预填，不改变权限 |
+| [√] B 接线登记 | 原 #91 提交 `4ff9510` 的宿主校验 `universe/workflowScope.ts` 未列入 C 在途文件。本线仅将选中节点复读与 `projectProductivity` 对齐，保留权限、版本和会话校验。四个 C 在途宿主文件继续隔离 |
+| [ ] 最小接线请求 · C 与集成人 | `workflowScope.inspect` 已复读检查动作，请 `hostWorkflow.view` 共用 `projectProductivity`，以当前面板填充候选。`DesktopUniverse.tsx` 给 `Run` 传 `requestedAction={page.action} requestedReason={page.reason}`，免去重复抄写。详细接口见 [B 契约](../MULTI-AGENT-FRONTEND-CONTRACT.md)。仅宿主读法和可编辑预填，不改变权限 |
 | [√] 三类产物 · 合成 | 接续 `ce939371`。实际 SQLite 引擎、ACP 测试进程和 Codex 模拟账本每例运行 5 轮，验证未决锁、原请求对账、驳回、改派、两次重开及跨项目复用。验证器复算并拒绝被改动的导出副本，重跑见[实施状态](../MULTI-AGENT-IMPLEMENTATION-STATUS.md) |
 | [√] 响应贯通 | 从 `f8e0fe41` 接续。重放三例共 129 份合成响应，测试进程将 Rust 当前回包送入宿主与 Universe，识别改派后旧星球失配。只存检查名与计数 |
 | [ ] D 兼容性 · 最小请求 | 在临时目录按文件从 D `4ac5b230`（含 #97 `1eae8b2d`）与 B `f8e0fe41` 取互无重叠的增量，独立构建和桌面结构通过。前端 1,187/1,188，通过之外的一项为 `test/agent-status-words.test.mjs`。请 D 在 `src/macRuntimeRecovery.ts` 的连接异常分支沿用 `AGENT_STATUS_WORDS.pending` 或对应已核实词条，保留核对原因和断开操作。另 [#98 Mac CI](https://github.com/waynewayne893/Libravion/actions/runs/53085023528/job/164383305477) 原生守卫命中 `windows_image.rs` 同名类型，已见 D 本地 `0fc7786` 改名，待复验。无 B 协议变更 |

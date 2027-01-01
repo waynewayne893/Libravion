@@ -1,5 +1,5 @@
 import { agents, type Agent, type Flow, type Proposal } from '../workflow/contract.ts'
-import { projectFlow } from './adapters/workflowProjection.ts'
+import { projectProductivity } from './adapters/productivity.ts'
 import type { UniverseProjection } from './adapters/workflow.ts'
 import type { Space } from './model.ts'
 
@@ -55,7 +55,9 @@ export async function inspect(scope: WorkflowScope, project: number, request: Re
   const id = request.planetId
   const matches = space.planets.filter(p => p.id === id)
   const previous = projection.nodes?.[id]
-  const next = projectFlow(flow, space)
+  // Use the same eligibility as the displayed actions. A publication
+  // selection only opens the form. Saving still requires the native publish command.
+  const next = projectProductivity(flow, space)
   const node = next.nodes[id]
   requireCurrent(matches.length === 1 && previous && node && node.id === matches[0]?.nodeId &&
     node.id === previous.id && node.kind === previous.kind && node.agent === previous.agent &&

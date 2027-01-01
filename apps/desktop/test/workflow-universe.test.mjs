@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
+import { inspect } from '../src/universe/workflowScope.ts'
 import { projectProductivity } from '../src/universe/adapters/productivity.ts'
 import { currentIntent, reviewIntent } from '../src/workflow/reviewIntent.ts'
 import { act, closeComponentServer, loadDesktopModule, React, TestRenderer, textOf } from './componentHarness.mjs'
@@ -98,6 +99,35 @@ test('publishing opens a picker only after acceptance and cannot survive suspens
   assert.equal(view.nodes.p.publicationCount,undefined)
   assert.equal(view.nodes.p.requirement,undefined)
   assert.deepEqual(view.details.p.allowed,['revoke'])
+})
+
+test('a picker opened from the space rereads the same accepted attempt and cannot itself publish', async () => {
+  const { flow, space, task } = sample()
+  Object.assign(flow,{state:'done',controls:[]})
+  Object.assign(task,{ state:'done',decision:{kind:'accepted'},result:'已验收片段',attempt:1,
+    requestId:'ready',sessionId:'7',allowed:[] })
+  const projection = { mode:'live', ...projectProductivity(flow,space),
+    observed:{projectId:7,id:flow.id,revision:flow.revision,state:flow.state,watch:false} }
+  const scope = { projection,space,current:() => true }
+  let reads = 0
+  const open = (value,request={kind:'node',planetId:'p',action:'publish'}) =>
+    inspect(scope,7,request,async (project,id) => {
+      assert.equal(project,7)
+      assert.equal(id,flow.id)
+      reads++
+      return value
+    })
+  assert.equal((await open(flow)).node.id,'t')
+  assert.equal(reads,1)
+  assert.deepEqual(task.allowed,[])
+  for (const change of [{executionUnavailable:true},{publicationsUnavailable:true},{suspended:true},
+    {revision:flow.revision+1},{projectId:6},{state:'active'}]) await assert.rejects(open({...flow,...change}))
+  for (const change of [{result:''},{attempt:2},{sessionId:'8'},{requestId:'other'},{decision:{kind:'rejected',reason:'缺证据'}}])
+    await assert.rejects(open({...flow,nodes:[{...task,...change}]}))
+  for (const change of [{attempt:0},{requestId:null},{sessionId:null}])
+    assert.deepEqual(projectProductivity({...flow,nodes:[{...task,...change}]},space).details.p.allowed,[])
+  projection.details.p.allowed = []
+  await assert.rejects(open(flow))
 })
 
 test('a held attempt, a previous decision and a pending follow-up remain distinct', () => {
