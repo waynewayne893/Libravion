@@ -9,6 +9,10 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+#[path = "method_library.rs"]
+mod library;
+pub(crate) use library::Origin;
+
 const TABLE: &str = "workflow_methods_v1";
 const SCHEMA:&str="CREATE TABLE IF NOT EXISTS workflow_methods_v1(
   id TEXT PRIMARY KEY CHECK(length(id)=32),
@@ -38,6 +42,18 @@ pub(crate) enum Action {
         flow: Ref,
         stamp: String,
         selected: Vec<Topic>,
+        constellation: Option<library::Consent>,
+    },
+    Library {
+        offset: usize,
+    },
+    Apply {
+        origin: Origin,
+        goal: String,
+        acceptance: String,
+        input: Option<library::Input>,
+        #[serde(default)]
+        parameters: Vec<library::Parameter>,
     },
     Owned {
         offset: usize,
@@ -122,12 +138,13 @@ fn preview(
     project: i64,
     key: Ref,
     now: i64,
-) -> Result<(Vec<Topic>, String)> {
+) -> Result<(Vec<Topic>, String, library::Pattern)> {
     let f = constellation::verified(store, host, project, key, now)?;
     let choices = choices(&f.data.definition);
     let texts = choices.iter().map(|t| t.text()).collect::<Vec<_>>();
-    let stamp = hash(("method-options/v1", project, key, &choices, texts))?;
-    Ok((choices, stamp))
+    let pattern = library::extract(&store.0, &f)?;
+    let stamp = hash(("method-options/v2", project, key, &choices, texts, &pattern))?;
+    Ok((choices, stamp, pattern))
 }
 
 fn text(topics: &[Topic]) -> String {
@@ -143,13 +160,14 @@ struct Share {
     owner: i64,
     source: Ref,
     topics: Vec<Topic>,
+    pattern: Option<library::Saved>,
     created: i64,
     seal: String,
     valid: bool,
 }
 impl Share {
     fn seal(&self) -> Result<String> {
-        hash((
+        let base = hash((
             "workflow-method/v1",
             &self.id,
             self.owner,
@@ -157,7 +175,11 @@ impl Share {
             &self.topics,
             text(&self.topics),
             self.created,
-        ))
+        ))?;
+        match &self.pattern {
+            Some(saved) => hash(("workflow-constellation/v1", base, saved)),
+            None => Ok(base),
+        }
     }
     fn stamp(&self, recipient: i64) -> Result<String> {
         hash(("workflow-method-pick/v1", recipient, &self.seal))
@@ -187,6 +209,7 @@ const SELECT: &str = "SELECT m.id,m.owner,m.flow,m.revision,m.topics,m.created,m
  FROM workflow_methods_v1 m WHERE m.withdrawn IS NULL";
 
 fn row(r: &rusqlite::Row<'_>) -> Result<Share> {
+    let (topics, pattern) = library::decode(&r.get::<_, String>(4)?)?;
     let share = Share {
         id: r.get(0)?,
         owner: r.get(1)?,
@@ -194,7 +217,8 @@ fn row(r: &rusqlite::Row<'_>) -> Result<Share> {
             id: r.get(2)?,
             revision: r.get(3)?,
         },
-        topics: serde_json::from_str(&r.get::<_, String>(4)?)?,
+        topics,
+        pattern,
         created: r.get(5)?,
         seal: r.get(6)?,
         valid: r.get(7)?,
@@ -282,19 +306,20 @@ pub(super) fn execute(
     let db = &store.0;
     match action {
         Action::Prepare { flow } => {
-            let (choices, stamp) = preview(store, host, project, flow, now)?;
+            let (choices, stamp, pattern) = preview(store, host, project, flow, now)?;
             let items = choices
                 .iter()
                 .map(|t| json!({"id":t,"text":t.text()}))
                 .collect::<Vec<_>>();
-            Ok(json!({"projectId":project,"flow":flow,"stamp":stamp,"items":items}))
+            Ok(json!({"projectId":project,"flow":flow,"stamp":stamp,"items":items,"pattern":pattern}))
         }
         Action::Share {
             flow,
             stamp,
             selected,
+            constellation,
         } => {
-            let (available, current) = preview(store, host, project, flow, now)?;
+            let (available, current, pattern) = preview(store, host, project, flow, now)?;
             if stamp != current
                 || selected.is_empty()
                 || selected.windows(2).any(|s| s[0] >= s[1])
@@ -314,14 +339,20 @@ pub(super) fn execute(
                 owner: project,
                 source: flow,
                 topics: selected,
+                pattern: constellation.map(|consent| pattern.confirm(consent)).transpose()?,
                 created: now,
                 seal: String::new(),
                 valid: true,
             };
             s.seal = s.seal()?;
             db.execute("INSERT INTO workflow_methods_v1(id,owner,flow,revision,topics,created,seal) VALUES(?,?,?,?,?,?,?)",
-                params![s.id,project,flow.id,flow.revision,serde_json::to_string(&s.topics)?,now,s.seal])?;
-            Ok(json!({"projectId":project,"flow":flow,"id":s.id,"selected":s.topics}))
+                params![s.id,project,flow.id,flow.revision,library::encode(&s)?,now,s.seal])?;
+            Ok(json!({"projectId":project,"flow":flow,"id":s.id,"selected":s.topics,
+                "constellation":s.pattern.is_some()}))
+        }
+        Action::Library { offset } => library::list(db, project, offset),
+        Action::Apply { origin, goal, acceptance, input, parameters } => {
+            origin.apply(db, project, goal, acceptance, input, parameters)
         }
         Action::Owned { offset } => list(db, project, true, String::new(), offset),
         Action::Browse { query, offset } => list(db, project, false, query, offset),

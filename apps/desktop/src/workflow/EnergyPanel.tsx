@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { formatPercent } from '../agentAccountModel'
 import { conversationText } from '../conversationText'
-import type { Agent, Flow, NodeRun, NodeSpec, Requirement, SessionChoice } from './contract'
-import { recommend, status, type EnergyFrame, type EnergySlot } from './energy'
+import type { Advice, Agent, Definition, Flow, NodeRun, NodeSpec, Requirement, SessionChoice } from './contract'
+import { currentSlot, recommend, sampleDeadline, signal, status, suggestDraft, type EnergyFrame, type EnergySlot } from './energy'
 import { agentName } from './model'
 import { Stamp } from './Parts'
+import { advise, problem } from './host'
 
 type Snapshot = { energy?: EnergyFrame | undefined }
 const complexity = { routine: '简单', standard: '常规', complex: '复杂' }
 const preference = { balanced: '不限', planning: '旗舰规划', economy: '低成本执行' }
-const signal = { unknown: '额度未知', stale: '读数过期或时钟异常', restricted: '受限或已用尽', available: '有可用额度证据' }
 
 export function RequirementLine({ value }: { value: Requirement }) {
   return <small>任务复杂度 · {complexity[value.complexity]} · 模型偏好 · {preference[value.preference]}
@@ -20,7 +20,8 @@ export function TaskEnergy({ node, excluded, energy, update }: Snapshot & {
   node: NodeSpec; excluded: Agent[]; update: (changes: Partial<NodeSpec>) => void
 }) {
   const value: Requirement = node.energy ?? { complexity: 'standard', preference: 'balanced' }
-  const options = energy?.slots.flatMap(s => s.ready && !excluded.includes(s.agent)
+  const now = useObservedTime(energy)
+  const options = energy?.slots.map(s => currentSlot(s,now)).flatMap(s => s.ready && !excluded.includes(s.agent)
     ? s.models.map(model => ({ agent: s.agent, model })) : []) ?? []
   const selected = options.findIndex(m => m.agent === value.candidate?.agent && m.model === value.candidate.model)
   return <details>
@@ -60,12 +61,21 @@ export function TaskEnergy({ node, excluded, energy, update }: Snapshot & {
 
 // Re-evaluate at the earliest local deadline, even when no turn is running.
 // This timer never refreshes a provider, modifies a selection or sends.
-function useObservedTime(frame?: EnergyFrame, deadline?: number | null) {
+export function useObservedTime(frame?: EnergyFrame, deadline?: number | null) {
   const [, refresh] = useState(0)
   const now = Date.now()
   let next = deadline && deadline > now ? deadline : Infinity
-  for (const slot of frame?.slots ?? []) for (const sample of slot.samples) {
-    if (sample.expires > now) next = Math.min(next, sample.expires)
+  for (const slot of frame?.slots ?? []) {
+    for (const sample of slot.samples) {
+      const end = sampleDeadline(sample)
+      if (end > now) next = Math.min(next, end)
+    }
+    // Wake just past the account host's 15 minute display window.
+    // currentSlot still uses the host's isStale predicate at every read.
+    if (slot.subscriptionCheckedAt) {
+      const wake = slot.subscriptionCheckedAt * 1000 + 15 * 60_000 + 1
+      if (wake > now) next = Math.min(next, wake)
+    }
   }
   useEffect(() => {
     if (!Number.isFinite(next)) return
@@ -89,15 +99,17 @@ export function EnergyPanel({ energy, projectId }: Snapshot & { projectId: numbe
   const frame = energy?.projectId === projectId ? energy : undefined
   const now = useObservedTime(frame)
   if (!frame) return null
+  const slots = frame.slots.map(s => currentSlot(s,now))
   return <details>
-    <summary>算力与额度 · {frame.slots.filter(s => s.ready).length} 个工作流连接可选</summary>
+    <summary>算力与额度 · {slots.filter(s => s.ready).length} 个工作流连接可选</summary>
     <div className="wf-stack">
       <small>来自本机运行时、模型目录和已有额度读数。不同窗口独立列出，读数最多使用 60 秒。到点后需重新核对，不推断额度恢复。</small>
-      {frame.slots.map(s => <div className="lr-card wf-stack" key={s.agent}>
+      {slots.map(s => <div className="lr-card wf-stack" key={s.agent}>
         <strong>{agentName(s.agent)} · {s.agent === 'codex' ? 'App Server' : 'ACP'}</strong>
         {s.agent === 'grok-build' ? <small>Cursor 兼容入口 · 工作流仅支持查看旧记录，不能派发。</small> : <>
           <small>{s.ready ? '本地文本连接就绪' : '连接或模型待核对'} · {s.resume === 'thread' ? '支持原生线程核对'
             : s.resume === 'acp' ? '已报告会话恢复能力' : '会话恢复待核对'} · 有取消凭据的会话 {s.stoppable}</small>
+          {s.agent === 'minimax-code' && !s.ready && <small>请在「Agent 与账户」核对当前登录、订阅和可用模型。</small>}
           <small>{s.models.length ? '目录 · ' + s.models.join('、') : '暂无可用模型目录'}</small>
           <Quota slot={s} now={now} />
         </>}
@@ -105,6 +117,68 @@ export function EnergyPanel({ energy, projectId }: Snapshot & { projectId: numbe
       <small>工作流只提交文本。取消和恢复须在对应会话核对，成功以宿主回执为准。无工具、写入或额外计费授权。</small>
     </div>
   </details>
+}
+
+export function DraftAssignments({ projectId, definition, sessions, energy, apply }: Snapshot & {
+  projectId: number; definition: Definition; sessions: readonly SessionChoice[]; apply: (nodes: NodeSpec[]) => void
+}) {
+  const [snapshot, setSnapshot] = useState<{ source: Definition; advice: Advice; until: number }>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const complete = !definition.nodes.some(n => n.kind === 'agent' && !n.agent)
+  const active = snapshot?.source === definition && snapshot.advice.projectId === projectId ? snapshot : undefined
+  const now = useObservedTime(energy, active?.until)
+  const current = active && now < active.until && now >= active.until - 60_000
+  const result = current ? suggestDraft(definition, active.advice, sessions, energy, now) : undefined
+  async function inspect() {
+    setBusy(true)
+    setError('')
+    setSnapshot(undefined)
+    try {
+      const until = Date.now() + 60_000
+      const advice = await advise(projectId, definition)
+      setSnapshot({ source: definition, advice, until })
+    } catch (e) {
+      setError(problem(e, '无法核对当前项目。可继续编辑或手动指派。'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  function accept() {
+    if (!active || !result) return
+    const time = Date.now()
+    const next = suggestDraft(definition, active.advice, sessions, energy, time)
+    if (time >= active.until || time < active.until - 60_000 || JSON.stringify(next) !== JSON.stringify(result)) {
+      setError('分工依据已变化，请重新核对。')
+      setSnapshot(undefined)
+      return
+    }
+    setSnapshot(undefined)
+    apply(definition.nodes.map(node => {
+      const pick = next.picks.find(p => p.id === node.id)
+      return pick && !node.agent ? { ...node, agent: pick.agent } : node
+    }))
+  }
+  return <div className="wf-stack">
+    <button tabIndex={0} type="button" disabled={busy} onClick={inspect}>{busy ? '核对中…' : complete ? '核对已有分工' : '按当前会话建议分工'}</button>
+    {error && <small role="alert">{error}</small>}
+    {active && !current && <small>建议已过期，请重新核对。</small>}
+    {result && <div className="wf-note wf-stack">
+      {result.assigned?.map(p => <small key={p.id}>
+        已有指派 · {definition.nodes.find(n => n.id === p.id)?.title} · {agentName(p.agent)}
+        {'issue' in p ? ' · ' + p.issue : ' / ' + p.model + ' · ' + (p.checked ? '额度有可用读数' : '额度未知，需核对套餐')}
+      </small>)}
+      {complete && result.assigned && <small>仅核对当前可用条件。模型是匹配项，不切换会话、预留轮次或提交任务。</small>}
+      {result.picks.map(p => <small key={p.id}>{definition.nodes.find(n => n.id === p.id)?.title}
+        {' · '}{agentName(p.agent)} / {p.model} · {p.checked ? '额度有可用读数' : '额度未知，需核对套餐'}</small>)}
+      {result.problem && <small role="status">{result.problem}</small>}
+      {result.picks.length > 0 && <>
+        <small>分工参考连接、模型目录、独立性、项目历史与额度。保留已有指派，不切换模型。实际发送前须重新核对。</small>
+        {definition.policy.parallel > 1 && <small>并发预算允许时，同层任务会尽量分给有可用额度读数的不同 Agent。建议不预留会话或轮次。</small>}
+        <button tabIndex={0} type="button" onClick={accept}>填入 {result.picks.length} 项建议</button>
+      </>}
+    </div>}
+  </div>
 }
 
 export function RouteOptions({ flow, node, run, sessions, disabled, select, energy }: Snapshot & {

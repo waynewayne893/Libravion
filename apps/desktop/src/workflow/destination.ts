@@ -1,9 +1,10 @@
 import { antigravityRestriction } from '../antigravityQuota.ts'
 import { productForDisplay } from '../productAgents.ts'
-import { flashModel, routable, sameDestination, validDestination } from './model.ts'
+import { flashModel, minimaxSubscriptionModel, routable, sameDestination, validDestination } from './model.ts'
 import type { AgentCapabilityManifest } from '../agentCapability'
 import type { UnifiedSession } from '../unifiedSession'
-import type { PreviewAgent, PreviewSnapshot } from '../nativePreviewModel'
+import { macConnectionWarning } from '../macRuntimeRecovery.ts'
+import { currentPreviewRuntime, type PreviewAgent, type PreviewSnapshot } from '../nativePreviewModel.ts'
 import type { Agent, Destination, SessionChoice, SendSelection, WorkflowBinding } from './contract'
 
 type Scope = {
@@ -31,6 +32,24 @@ export function linkedSession(sessions: readonly SessionChoice[], agent: string 
   return matches.length === 1 ? matches[0] : undefined
 }
 
+// Consume the host observation only. A positive catalog entry must not
+// override a lost grant, process, handshake or connection login. Legacy
+// snapshots can omit the newer process fields. Explicit nulls mean unknown.
+export function observedPeer(snapshot: PreviewSnapshot | null, key: PreviewAgent) {
+  const state = currentPreviewRuntime(snapshot, key)
+  // Treat the account host's own recovery warning as a veto, including
+  // older peers whose last exit is uncertain even with a cached catalog.
+  if (!state || macConnectionWarning(state) || state.safeToStart !== true || state.authState === 'needsLogin' || state.loginAtConnect === false ||
+      (state.macLifecycle && 'bindingRevision' in state.macLifecycle &&
+        (typeof state.macLifecycle.bindingRevision !== 'string' || !/^[a-f0-9]{16}$/.test(state.macLifecycle.bindingRevision) ||
+          state.jobActive === undefined || !state.transport || !state.hello)) ||
+      (state.macLifecycle && state.macLifecycle.authorized !== true) ||
+      (state.jobActive !== undefined && (!Number.isSafeInteger(state.jobActive) || (state.jobActive ?? 0) < 1)) ||
+      (state.transport !== undefined && !state.transport?.trim()) ||
+      (state.hello !== undefined && state.hello?.protocolVersion !== 1)) return null
+  return state
+}
+
 // The workspace can include multiple products in the legacy cursor-agent
 // ledger. It cannot provide an unambiguous workflow identity.
 export function destinations(scope: Scope): SessionChoice[] {
@@ -39,11 +58,12 @@ export function destinations(scope: Scope): SessionChoice[] {
     if (row.projectId !== scope.projectId || row.lifecycle?.archived ||
         !routable(row.agentId)) continue
     const { sourceId: id, agentId: agent, title } = row
-    const manifest = scope.manifests.find(item => item.agentId === agent)
+    const manifests = scope.manifests.filter(item => item.agentId === agent)
+    const manifest = manifests.length === 1 ? manifests[0] : undefined
     let unavailable = scope.blocked(row) ||
       (row.status === 'running' || row.status === 'needs_human' || row.lifecycle?.blocked
         ? '请先核对这段会话中未完成的操作。' : '') ||
-      (manifest?.availability !== 'ready' || !manifest.capabilities.plainTextChat
+      (manifest?.executionScope !== 'local' || manifest.availability !== 'ready' || !manifest.capabilities.plainTextChat
         ? manifest?.blockReasonUserCopy || '请先核对该 Agent 的连接、账户和权限。' : '')
     let target: Destination | null = null
     if (!unavailable && agent === 'codex') {
@@ -52,27 +72,33 @@ export function destinations(scope: Scope): SessionChoice[] {
     } else if (!unavailable && agent !== 'codex') {
       const host = scope.host(agent)
       const snapshot = scope.snapshot
-      const active = snapshot?.agents[host]
+      const active = observedPeer(snapshot, host)
       const matches = snapshot?.sessions.filter(s => s.id === id)
       const session = matches?.length === 1 ? matches[0] : null
-      if (snapshot && !snapshot.closed && !snapshot.noProviderMode && !snapshot.storeError &&
-          active?.runtime && active.connected && !active.connecting && active.blocked === false &&
-          active.authState !== 'needsLogin' && active.next && session?.projectId === scope.projectId &&
+      if (active?.runtime && !active.sendBlockedReason && active.next && session?.projectId === scope.projectId &&
           session.agent === host && session.nativeSessionId && session.open && session.locked === false &&
           !session.archived && !session.configRecheckNeeded && session.model &&
           session.config?.currentModel === session.model && session.config.currentEffort === session.effort) {
         if (agent === 'antigravity') unavailable = antigravityRestriction(active, session.model, Date.now())
+        if (agent === 'minimax-code' && !minimaxSubscriptionModel(session.config, session.model))
+          unavailable = '请先在该会话中核对 MiniMax Code 订阅模型。'
         if (agent === 'deepseek-harness') {
           const options = session.config.models?.filter(m => m.value === session.model)
-          if (session.model !== flashModel || options?.length !== 1 ||
+          if (session.flashSelected !== true || session.config.modelConfigId !== 'model' ||
+            session.model !== flashModel || options?.length !== 1 ||
             options[0]?.group !== 'deepseek-account' || options[0].name !== 'DeepSeek-V4.1-Flash')
             unavailable = '请在 DeepSeek Account 会话中选择已核实的 V4.1 Flash。'
         }
         if (!unavailable) target = { runtimeId: active.runtime, catalogEpoch: null, model: session.model, effort: session.effort }
       }
     }
-    const empty = row.lifecycle?.turns === 0 && row.lifecycle.revision === 0
-    choices.push(validDestination(agent, target) ? { id, agent, title, available: true, reason: '', target, empty }
+    // A legacy row without counts is not evidence of a used or unused
+    // thread. Only a pristine lifecycle is eligible for a fresh suggestion.
+    const history = row.lifecycle
+    const empty = !history ? undefined : history.turns > 0 ? false :
+      history.turns === 0 && history.revision === 0 ? true : undefined
+    choices.push(validDestination(agent, target) ? { id, agent, title, available: true, reason: '', target,
+      ...(empty !== undefined && {empty}) }
       : { id, agent, title, available: false, reason: unavailable || '请在该会话中确认模型并恢复连接。' })
   }
   return choices

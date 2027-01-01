@@ -19,6 +19,7 @@ CREATE INDEX IF NOT EXISTS workflow_published_node_v1 ON workflow_publications_v
 
 #[derive(Clone)]
 pub(crate) struct Link {
+    pub(super) entry: Reference,
     pub serial: i64,
     pub flow: i64,
     pub node: String,
@@ -30,12 +31,12 @@ pub(crate) struct Link {
 }
 
 impl Link {
-    fn seal_for(&self, project: i64, id: &str, version: i64) -> Result<String> {
+    fn seal_for(&self, project: i64) -> Result<String> {
         crate::workflow::hash((
             "approved-result/v1",
             project,
-            id,
-            version,
+            &self.entry.id,
+            self.entry.version,
             self.serial,
             self.flow,
             &self.node,
@@ -92,6 +93,28 @@ fn origin(
     .ok_or_else(|| SOURCE_CHANGED.into())
 }
 
+struct StoredPublication {
+    serial: i64,
+    flow: i64,
+    node: String,
+    attempt: u8,
+    request: String,
+    seal: String,
+}
+
+impl StoredPublication {
+    fn read(row: &rusqlite::Row<'_>, i: usize) -> rusqlite::Result<Self> {
+        Ok(Self {
+            serial: row.get(i)?,
+            flow: row.get(i + 1)?,
+            node: row.get(i + 2)?,
+            attempt: row.get(i + 3)?,
+            request: row.get(i + 4)?,
+            seal: row.get(i + 5)?,
+        })
+    }
+}
+
 pub(super) fn link(db: &Connection, project: i64, row: &Entry) -> Result<Option<Link>> {
     if !db.table_exists(None, TABLE)? {
         return Ok(None);
@@ -101,25 +124,29 @@ pub(super) fn link(db: &Connection, project: i64, row: &Entry) -> Result<Option<
             "SELECT serial,flow,node,attempt,request,seal
         FROM workflow_publications_v1 WHERE project=? AND entry=? AND version=?",
             params![project, row.id, row.version],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                ))
-            },
+            |r| StoredPublication::read(r, 0),
         )
         .optional()?;
-    let Some((serial, flow, node, attempt, request, seal)) = saved else {
-        return Ok(None);
-    };
+    saved.map(|p| checked_link(project, row, p)).transpose()
+}
+
+fn checked_link(project: i64, row: &Entry, saved: StoredPublication) -> Result<Link> {
+    let StoredPublication {
+        serial,
+        flow,
+        node,
+        attempt,
+        request,
+        seal,
+    } = saved;
     let Origin::Excerpt { source } = &row.origin else {
         return Err(SOURCE_CHANGED.into());
     };
     let link = Link {
+        entry: Reference {
+            id: row.id.clone(),
+            version: row.version,
+        },
         serial,
         flow,
         node,
@@ -133,11 +160,11 @@ pub(super) fn link(db: &Connection, project: i64, row: &Entry) -> Result<Option<
         || row.category != "result"
         || source.side != Side::Agent
         || link.serial <= 0
-        || link.seal_for(project, &row.id, row.version)? != link.seal
+        || link.seal_for(project)? != link.seal
     {
         return Err(SOURCE_CHANGED.into());
     }
-    Ok(Some(link))
+    Ok(link)
 }
 
 // Source labels are for human inspection only. They never form part of
@@ -219,6 +246,10 @@ pub(crate) fn publish(
         |r| r.get::<_, i64>(0),
     )?;
     let seal = Link {
+        entry: Reference {
+            id: item.id.clone(),
+            version: item.version,
+        },
         serial,
         flow,
         node: node.into(),
@@ -228,7 +259,7 @@ pub(crate) fn publish(
         source,
         excerpt: excerpt.into(),
     }
-    .seal_for(project, &item.id, item.version)?;
+    .seal_for(project)?;
     db.execute("INSERT INTO workflow_publications_v1(serial,project,entry,version,flow,node,attempt,request,seal)
         VALUES(?,?,?,?,?,?,?,?,?)", params![serial,project,item.id,item.version,flow,node,attempt,request,seal])?;
     revoke(db, host, project)?;
@@ -238,35 +269,102 @@ pub(crate) fn publish(
     ))
 }
 
-pub(crate) fn annotate(db: &Connection, project: i64, flow: i64, nodes: &mut Value) -> Result<()> {
+#[derive(Default)]
+struct PublicationSummary {
+    count: usize,
+    withdrawn: usize,
+    superseded: usize,
+    items: Vec<Value>,
+}
+
+pub(crate) fn annotate(
+    db: &Connection,
+    project: i64,
+    flow: i64,
+    accepted: bool,
+    nodes: &mut Value,
+) -> Result<()> {
     if !db.table_exists(None, TABLE)? {
         return Ok(());
     }
-    let mut q = db.prepare(
-        "SELECT p.node,p.attempt,COUNT(*) FROM workflow_publications_v1 p
-        WHERE p.project=? AND p.flow=? AND NOT EXISTS (
-          SELECT 1 FROM project_context_revisions newer WHERE newer.project_id=p.project
-           AND newer.entry_id=p.entry AND newer.version>p.version)
-        GROUP BY p.node,p.attempt",
+    let mut q = db.prepare_cached(
+        "SELECT r.entry_id,r.version,r.category,r.body,r.origin,r.updated_at_ms,r.deleted,
+                p.serial,p.flow,p.node,p.attempt,p.request,p.seal,
+                latest.version,latest.deleted,json_extract(latest.origin,'$.kind')
+           FROM workflow_publications_v1 p
+           LEFT JOIN project_context_revisions r
+             ON r.project_id=p.project AND r.entry_id=p.entry AND r.version=p.version
+           LEFT JOIN project_context_revisions latest
+             ON latest.project_id=p.project AND latest.entry_id=p.entry
+             AND latest.version=(SELECT MAX(version) FROM project_context_revisions
+                                 WHERE project_id=p.project AND entry_id=p.entry)
+          WHERE p.project=? AND p.flow=? ORDER BY p.serial DESC",
     )?;
-    // A partial count can misrepresent which excerpts remain current.
-    let counts = q
-        .query_map(params![project, flow], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, u8>(1)?,
-                r.get::<_, u32>(2)?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    for (id, attempt, count) in counts {
-        if let Some(n) = nodes.as_array_mut().and_then(|values| {
-            values
-                .iter_mut()
-                .find(|n| n["id"] == id && n["attempt"] == attempt)
-        }) {
+    // Keep the read local: do not open sessions, reserve anything or grant
+    // reuse. The actual handoff independently verifies the original turn.
+    let nodes = nodes.as_array_mut().ok_or(SOURCE_CHANGED)?;
+    let mut summaries = std::collections::BTreeMap::new();
+    let mut rows = q.query(params![project, flow])?;
+    while let Some(row) = rows.next()? {
+        let stored = StoredPublication::read(row, 7)?;
+        let Some(index) = nodes
+            .iter()
+            .position(|n| n["id"] == stored.node && n["attempt"] == stored.attempt)
+        else {
+            continue;
+        };
+        let original = entry(row)?;
+        let link = checked_link(project, &original, stored)?;
+        let n = &nodes[index];
+        let latest: i64 = row.get(13)?;
+        let deleted: bool = row.get(14)?;
+        let kind: String = row.get(15)?;
+        if n["requestId"] != link.request
+            || n["sessionId"] != link.source.session_id
+            || latest < original.version
+            || deleted != (kind == "deleted")
+        {
+            return Err(SOURCE_CHANGED.into());
+        }
+        let summary = summaries
+            .entry(index)
+            .or_insert_with(PublicationSummary::default);
+        let state = if deleted {
+            summary.withdrawn += 1;
+            "withdrawn"
+        } else if latest > original.version {
+            summary.superseded += 1;
+            "superseded"
+        } else {
+            summary.count += 1;
+            "current"
+        };
+        // Show only the published reference, never the edited text or a
+        // reference to the replacement. Bound the IPC size per node.
+        if summary.items.len() < MAX_SELECTED {
+            summary.items.push(json!({
+                "entryId":original.id, "version":original.version, "state":state
+            }));
+        }
+    }
+    // Publish all or nothing so a broken link never leaves a partial count.
+    for (index, summary) in summaries {
+        let n = &mut nodes[index];
+        let count = summary.count;
+        if count > 0 {
             n["publicationCount"] = json!(count);
         }
+        let source = if accepted && n["state"] == "done" {
+            "accepted"
+        } else {
+            "invalidated"
+        };
+        n["publicationSummary"] = json!({
+            "projectId":project, "visibility":"project", "sourceState":source,
+            "count":count, "canWithdraw":count > 0, "withdrawnCount":summary.withdrawn,
+            "supersededCount":summary.superseded, "items":summary.items,
+            "truncated":summary.items.len() < count + summary.withdrawn + summary.superseded,
+        });
     }
     Ok(())
 }

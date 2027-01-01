@@ -77,6 +77,7 @@ impl Flow {
             depends_on: vec![source.clone()],
             goal: "只转交人工选定的成果原文".into(),
             context: String::new(),
+            outputs: vec![],
             project_notes: vec![],
             acceptance: "与已验收成果逐字一致".into(),
             priority: spec.priority,
@@ -168,7 +169,7 @@ impl Flow {
             },
         );
         self.advance(db)?;
-        self.handoff(scope, source, excerpt, vec![])?;
+        self.handoff(scope, source, excerpt, vec![], None)?;
         Ok(())
     }
 }

@@ -2,6 +2,7 @@
 //! may consume a one-use preview. No timer or restore path sends messages.
 mod budget;
 mod constellation;
+mod continuation;
 mod dependencies;
 mod dispatch;
 mod editing;
@@ -9,6 +10,7 @@ mod energy;
 mod engine;
 mod execution;
 mod follow_up;
+mod handoff;
 pub(crate) mod interlock;
 mod ledger;
 pub(crate) mod methods;
@@ -62,6 +64,18 @@ fn execute(
         Methods { action } => methods::execute(store, host, project, action, now)?,
         ProjectBudget {} => serde_json::to_value(budget::read(&tx, project)?)?,
         SetBudget { stamp, change } => budget::change(&tx, project, &stamp, change, now)?,
+        InputSources { flow, node_id } => {
+            let current = Flow::current(&tx, project, flow, now)?;
+            let node = &current.data.definition.nodes[current.index(&node_id)?];
+            if node.kind != model::Kind::Agent || node.project_notes.is_empty() {
+                return Err(ledger::STALE.into());
+            }
+            let items = crate::project_context::node_inputs::sources(
+                store, host, project, &node.project_notes,
+            )?;
+            serde_json::json!({"projectId":project, "flow":flow, "nodeId":node_id,
+                "checkedAt":now, "items":items})
+        }
         ReadNote { item } => {
             let (rendered, links) = crate::project_context::node_inputs::inputs(
                 store,
@@ -86,6 +100,8 @@ fn execute(
         Relay { request } => relay::execute(&tx, project, now, request)?,
         Propose { goal } => planner::propose(goal)?,
         ProposeReview { goal } => planner::review(goal)?,
+        ProposeProductivity { goal, domain, split_items } => planner::productivity(goal, domain, split_items)?,
+        Advise { definition } => routing::advise(&tx, project, definition)?,
         CaptureTemplate { flow } => constellation::capture(store, host, project, flow, now)?,
         ProposeTemplate { template, goal } => template.propose(project, goal)?,
         FollowUp { flow, node_id, source_id, mode, question, excerpt } => {
@@ -109,27 +125,34 @@ fn execute(
             f.save(&tx, now)?;
             f.view(&tx)?
         }
-        Handoff { flow, node_id, source_id, excerpt, evidence } => {
+        Handoff { flow, node_id, source_id, excerpt, evidence, material } => {
             interlock::open(&tx)?;
             let mut f = Flow::current(&tx, project, flow, now)?;
             f.expire(now);
             if f.changes.is_empty() {
                 let i = f.index(&node_id)?;
                 f.verify_inputs(store, i, dependencies::Sources::Inspect(host))?;
-                f.handoff(i, &source_id, excerpt, evidence)?;
+                f.handoff(i, &source_id, excerpt, evidence, material)?;
                 f.advance(&tx)?;
             }
             f.save(&tx, now)?;
             f.view(&tx)?
         }
+        EarlierEvents { flow, before } => ledger::earlier_events(&tx, project, flow, before, now)?,
         Read { id } => {
             let mut f = Flow::load(&tx, project, id)?;
             f.expire(now);
             f.save(&tx, now)?;
             f.view(&tx)?
         }
-        Save { prior, definition, requirements } => {
+        Save { prior, definition, requirements, origin } => {
             let mut draft = Flow::draft(project, definition)?;
+            if let Some(origin) = origin {
+                if prior.is_some() {
+                    return Err(ledger::STALE.into());
+                }
+                origin.record(&tx, &mut draft)?;
+            }
             draft.check_notes(store, host)?;
             if let Some(key) = prior {
                 let old = Flow::current(&tx, project, key, now)?;
@@ -182,7 +205,15 @@ fn execute(
             text,
             evidence,
             agent,
+            citations,
+            local_files,
         } => {
+            if !citations.is_empty() || !local_files.is_empty() {
+                if action != Action::Complete {
+                    return Err(ledger::STALE.into());
+                }
+                interlock::open(&tx)?;
+            }
             let mut f = Flow::current(&tx, project, flow, now)?;
             let i = f.index(&node_id)?;
             f.expire(now);
@@ -202,6 +233,12 @@ fn execute(
                 if matches!(action, Action::Approve | Action::Complete | Action::Accept) {
                     f.verify_inputs(store, i, dependencies::Sources::Inspect(host))?;
                 }
+                if !citations.is_empty() || !local_files.is_empty() {
+                    f.check_citation_sources(i, &citations)?;
+                    handoff::check_local_files(&local_files)?;
+                    f.data.nodes[i].citations = citations;
+                    f.data.nodes[i].local_files = local_files;
+                }
                 if action == Action::Assign {
                     f.assign(&tx, i, agent.ok_or(ledger::STALE)?, &text, &evidence)?;
                 } else if action == Action::Rework {
@@ -212,6 +249,18 @@ fn execute(
                 } else {
                     f.act(i, action, text, evidence, agent)?;
                 }
+            }
+            f.advance(&tx)?;
+            f.save(&tx, now)?;
+            f.view(&tx)?
+        }
+        TakeOver { flow, node_id } => {
+            interlock::open(&tx)?;
+            let mut f = Flow::current(&tx, project, flow, now)?;
+            let i = f.index(&node_id)?;
+            f.expire(now);
+            if f.changes.is_empty() {
+                f.take_over(store, host, i)?;
             }
             f.advance(&tx)?;
             f.save(&tx, now)?;

@@ -22,6 +22,9 @@ impl Node {
             detail: detail.to_owned(),
             attempt: 0,
             result: String::new(),
+            handoff: None,
+            citations: vec![],
+            local_files: vec![],
             evidence: vec![],
             session_id: None,
             request_id: None,
@@ -66,8 +69,14 @@ impl Flow {
 
     pub(super) fn record(&mut self, index: Option<usize>, title: &str) {
         let node = index.map(|i| &self.data.nodes[i]);
+        let completed = node.filter(|n| n.state == State::Done);
         self.changes.push(Event {
             accepted: None,
+            method_origin: None,
+            rejection_reason: None,
+            handoff: node.and_then(|n| n.handoff.clone()),
+            citations: completed.map(|n| n.citations.clone()).unwrap_or_default(),
+            local_files: completed.map(|n| n.local_files.clone()).unwrap_or_default(),
             decision_scope: None,
             seq: 0,
             time: 0,
@@ -274,6 +283,9 @@ impl Flow {
         links(&evidence)?;
         let spec = &mut self.data.definition.nodes[i];
         let node = &mut self.data.nodes[i];
+        // The rejection must survive a correction, retry or reassignment.
+        // Keep it separate from the result and out of downstream prompts.
+        let rejection = (action == Reject).then(|| value.clone());
         let message = match action {
             Revoke => {
                 text(&value, 512, false)?;
@@ -297,6 +309,7 @@ impl Flow {
             Reject if node.state == State::Submitted => {
                 text(&value, 512, false)?;
                 node.result.clear();
+                node.evidence = evidence;
                 node.detail = value;
                 node.state = State::Failed;
                 super::dependencies::DECLINED
@@ -331,6 +344,9 @@ impl Flow {
                 // Never reuse the request ID or a prior acceptance. Old
                 // attempt identities remain attached to their events.
                 node.state = State::Pending;
+                node.handoff = None;
+                node.citations.clear();
+                node.local_files.clear();
                 node.result.clear();
                 node.evidence.clear();
                 node.session_id = None;
@@ -362,6 +378,7 @@ impl Flow {
             Dispatch | Reconcile | Rework => return Err(DENIED.into()),
         };
         self.record(Some(i), message);
+        self.changes.last_mut().ok_or(DENIED)?.rejection_reason = rejection;
         if matches!(action, Approve | Complete | Accept) {
             let scope = self.decision_scope(i)?;
             self.changes.last_mut().ok_or(DENIED)?.decision_scope = Some(scope);

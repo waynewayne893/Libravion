@@ -27,7 +27,9 @@ function Exercise() {
   const [ledger, setLedger] = useState(false)
   const [opened, setOpened] = useState('')
   const [projectId, select] = useState(1)
-  const sessions = projectId === 1 ? test.spacePeers : []
+  const [used, markUsed] = useState<string[]>([])
+  const sessions = projectId === 1 ? test.spacePeers.map(s =>
+    used.includes(s.agent + '/' + s.id) ? { ...s, empty: false } : s) : []
   const panel: WorkflowPanelProps = {
     sessions, projectId,
     energy: { projectId, slots: sessions.flatMap(s => s.target ? [{
@@ -37,6 +39,7 @@ function Exercise() {
     onOpenSession: (agent, id) => setOpened(agent + '/' + id),
     onDispatch: async input => {
       const { binding } = resolveDispatch(projectId, input, sessions)
+      markUsed(prior => [...prior, input.preview.agent + '/' + input.preview.sessionId])
       await test.spaceRequest({ op: 'submit', projectId, request: { binding, prompt: input.preview.prompt } })
     },
   }

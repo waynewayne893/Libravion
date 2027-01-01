@@ -1,13 +1,23 @@
+import type { PreviewCatalog } from '../nativePreviewModel'
 import { githubKind } from './evidence.ts'
 import { conversationText } from '../conversationText.ts'
 import { productForDisplay } from '../productAgents.ts'
 import { ACCOUNT_AGENT_FACTS } from '../agentAccountModel.ts'
-import type { Agent, Definition, Destination, Flow, NodeKind, NodeSpec, NotePick, Policy, Ref } from './contract.ts'
+import { outputNames } from './contract.ts'
+import type { Agent, Definition, Destination, Flow, NodeKind, NodeRun, NodeSpec, NotePick, Policy, Ref } from './contract.ts'
 
 export const routable = (agent: Agent): agent is Exclude<Agent, 'grok-build'> =>
   ['codex', 'deepseek-harness', 'antigravity', 'minimax-code'].includes(agent)
 
 export const flashModel = '["deepseek-account","deepseek-flash"]'
+
+// Match the native filter_minimax_subscription_catalog. An ambiguous
+// selection cannot be validated by a matching display name.
+export function minimaxSubscriptionModel(catalog: PreviewCatalog | null | undefined, model: string) {
+  const entries = catalog?.models?.filter(m => m.value === model)
+  return model.startsWith('minimax/') && entries?.length === 1 &&
+    (entries[0]!.group === 'minimax' || entries[0]!.group === '')
+}
 
 function destinationText(value: unknown, limit: number): value is string {
   return typeof value === 'string' && value.length <= limit * 2 && !!value.trim() &&
@@ -21,7 +31,8 @@ export function validDestination(agent: Agent, target?: Destination | null): tar
       !destinationText(target.model, 512) || (target.effort !== null && !destinationText(target.effort, 128))) return false
   if (agent === 'codex') return target.catalogEpoch !== null && Number.isSafeInteger(target.catalogEpoch) &&
     target.catalogEpoch >= 0 && (target.effort === null || target.effort.trim() === target.effort)
-  return target.catalogEpoch === null && (agent !== 'deepseek-harness' || target.model === flashModel)
+  return target.catalogEpoch === null && (agent !== 'deepseek-harness' || target.model === flashModel) &&
+    (agent !== 'minimax-code' || target.model.startsWith('minimax/'))
 }
 
 export function sameDestination(a: Destination, b: Destination) {
@@ -49,6 +60,36 @@ function upstreamIds(nodes: NodeSpec[], node: NodeSpec) {
   return ids
 }
 
+// Only the Human doing a local check can look back at a handoff. Never
+// supply a transitive file or excerpt to an Agent or include it in the DAG.
+export function earlierSelections(flow: Flow, node: NodeSpec) {
+  if (node.kind !== 'approval' && node.kind !== 'human') return []
+  const ids = upstreamIds(flow.definition.nodes, node)
+  const selected = new Map(flow.nodes.map(n => [n.id, n]))
+  return flow.definition.nodes.flatMap(gate => {
+    if (gate.kind !== 'human' || !ids.has(gate.id) || node.dependsOn.includes(gate.id)) return []
+    const run = selected.get(gate.id)
+    const item = run?.handoff
+    if (!item || run.state !== 'done' || gate.dependsOn.length !== 1 || gate.dependsOn[0] !== item.sourceId) return []
+    const source = selected.get(item.sourceId)
+    if (source?.state !== 'done' || source.attempt !== item.sourceAttempt) return []
+    return [{ id: gate.id, title: gate.title, selection: item }]
+  })
+}
+
+// Include direct and indirect ancestors for the human checker. The agent
+// input panel and the prompt builder never receive these local descriptors.
+export function verificationFiles(flow: Flow, node: NodeSpec) {
+  if (node.kind !== 'human' && node.kind !== 'approval') return []
+  const ids = upstreamIds(flow.definition.nodes,node)
+  const selected = new Map(flow.nodes.map(n => [n.id,n]))
+  return flow.definition.nodes.flatMap(spec => {
+    const run = selected.get(spec.id)
+    if (spec.kind !== 'human' || !ids.has(spec.id) || run?.state !== 'done' || !run.localFiles?.length) return []
+    return [{ id:spec.id, title:spec.title, attempt:run.attempt, files:run.localFiles }]
+  })
+}
+
 // This projection describes what the host omits from the handoff. Never
 // turn a transitive dependency into permission to share its content.
 export function indirectInputs(nodes: NodeSpec[], node: NodeSpec) {
@@ -65,20 +106,48 @@ function sources(nodes: NodeSpec[], node: NodeSpec, peer = false) {
   return nodes.filter(n => ids.has(n.id) && n.kind === 'agent')
 }
 
+// Mirrors Flow::needs_new_session for the reviewer and both blind peers.
+export function needsNewSession(nodes: readonly NodeSpec[], node: NodeSpec) {
+  return node.role === 'auditor' || !!node.blindPeer || nodes.some(n => n.blindPeer === node.id)
+}
+
+// The native host owns availability. Missing or contradictory observations
+// cannot add a recovery action to the panel or the read-only space.
+export function canTakeOver(flow: Flow, spec: NodeSpec, run: NodeRun) {
+  if (run.canTakeOver !== true || flow.suspended || flow.executionUnavailable || flow.requirementsUnavailable ||
+      flow.unavailable || spec.id !== run.id || spec.kind !== 'agent' || !Number.isInteger(flow.definition.policy.maxRetries) ||
+      (spec.role && spec.role !== 'executor') || spec.projectNotes?.length || spec.id.startsWith('delegated-') ||
+      needsNewSession(flow.definition.nodes, spec) || run.attempt > flow.definition.policy.maxRetries ||
+      run.result || flow.nodes.some(n => n.state === 'running' || n.state === 'unknown') ||
+      !spec.dependsOn.every(id => flow.nodes.some(n => n.id === id && n.state === 'done'))) return false
+  if (!flow.definition.nodes.some(n => n.kind === 'approval' &&
+      upstreamIds(flow.definition.nodes,n).size + 1 === flow.definition.nodes.length)) return false
+  if (run.state === 'waiting') return (flow.state === 'active' || flow.state === 'paused') &&
+    !run.attempt && !run.requestId && !run.sessionId && !run.execution
+  return flow.state === 'failed' && run.state === 'failed' && run.attempt > 0 && !!run.requestId &&
+    !!run.sessionId && (!run.execution || run.execution.attemptOutcome === 'failed' ||
+      run.execution.attemptOutcome === 'done' && run.decision?.kind === 'rejected')
+}
+
 export function sharedAgentInput(nodes: NodeSpec[], node: NodeSpec) {
   return !!(node.blindPeer || nodes.some(n => n.blindPeer === node.id)) && sources(nodes, node).length > 0
 }
 
-export function incompatible(nodes: NodeSpec[], node: NodeSpec): Agent[] {
-  const excluded = new Set<Agent>()
-  function include(n: NodeSpec) {
-    if (n.agent) excluded.add(n.agent)
-    if (n.fallback) excluded.add(n.fallback)
-  }
+export function independentPeers(nodes: NodeSpec[], node: NodeSpec) {
+  const peers = new Set<NodeSpec>()
   for (const reviewer of nodes.filter(n => n.role === 'auditor')) {
     const input = sources(nodes, reviewer, true)
-    if (reviewer.id === node.id) input.forEach(include)
-    if (input.some(n => n.id === node.id)) include(reviewer)
+    if (reviewer.id === node.id) input.forEach(n => peers.add(n))
+    if (input.some(n => n.id === node.id)) peers.add(reviewer)
+  }
+  return peers
+}
+
+export function incompatible(nodes: NodeSpec[], node: NodeSpec): Agent[] {
+  const excluded = new Set<Agent>()
+  for (const n of independentPeers(nodes,node)) {
+    if (n.agent) excluded.add(n.agent)
+    if (n.fallback) excluded.add(n.fallback)
   }
   return [...excluded]
 }
@@ -95,6 +164,13 @@ export function validNotes(items: NotePick[] | undefined) {
 
 function noteKey(n: NodeSpec) {
   return JSON.stringify(n.projectNotes?.map(p => [p.id,p.version,p.stamp,p.mode]) ?? [])
+}
+
+export function validOutputs(node: Pick<NodeSpec, 'outputs' | 'kind'>) {
+  const items = node.outputs
+  return items === undefined || Array.isArray(items) && items.length <= Object.keys(outputNames).length &&
+    (!items.length || node.kind === 'agent' || node.kind === 'human') &&
+    items.every(item => typeof item === 'string' && Object.hasOwn(outputNames, item)) && new Set(items).size === items.length
 }
 
 export const limits = { name: 80, goal: 2000, context: 4000, acceptance: 1000, result: 4000, nodes: 32, links: 8 }
@@ -158,6 +234,7 @@ export function issue(def: Definition): string {
     const prefix = '节点 ' + (index + 1) + ' · '
     if (!node.title.trim() || lengthOf(node.title) > limits.name) return prefix + '请填写标题，最多 80 字。'
     if (!node.goal.trim() || lengthOf(node.goal) > limits.goal) return prefix + '请填写目标，最多 2000 字。'
+    if (!validOutputs(node)) return prefix + '请检查交付物类型，避免重复。'
     if (lengthOf(node.context) > limits.context) return prefix + '上下文最多 4000 字。'
     if (!node.acceptance.trim() || lengthOf(node.acceptance) > limits.acceptance) return prefix + '请填写验收标准，最多 1000 字。'
     if (!Number.isInteger(node.priority) || node.priority < 0 || node.priority > 9) return prefix + '优先级应为 0 到 9 的整数。'
@@ -173,6 +250,7 @@ export function issue(def: Definition): string {
         const readers = def.nodes.filter(n => n.dependsOn.includes(node.id) || n.dependsOn.includes(node.blindPeer!))
         if (!peer || peer.kind !== 'agent' || !validNotes(peer.projectNotes) || noteKey(node) !== noteKey(peer) || (peer.role && peer.role !== 'executor') ||
             !readers.length || readers.some(n => !n.dependsOn.includes(node.id) || !n.dependsOn.includes(peer.id)) ||
+            JSON.stringify(node.outputs ?? []) !== JSON.stringify(peer.outputs ?? []) ||
             ['goal','acceptance','context','links','dependsOn'].some(k =>
               JSON.stringify(node[k as keyof NodeSpec]) !== JSON.stringify(peer[k as keyof NodeSpec])))
           return prefix + '请保持复算两侧的输入一致，后续节点需同时依赖两份结果。'

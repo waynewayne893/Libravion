@@ -57,6 +57,53 @@ fn audit_role_rejects_both_current_and_historical_contributors() -> Result<()> {
 }
 
 #[test]
+fn taking_one_job_keeps_the_completed_planner_and_the_independent_reviewer() -> Result<()> {
+    let st = fixture()?;
+    let mut plan = spec("task", "agent", &[]);
+    plan["role"] = json!("planner");
+    let mut audit = spec("audit", "agent", &["share"]);
+    audit["role"] = json!("auditor");
+    audit["agent"] = Value::Null;
+    let f = start(
+        &st,
+        vec![
+            plan,
+            spec("produce", "agent", &["task"]),
+            spec("share", "human", &["produce"]),
+            audit,
+            spec("gate", "approval", &["audit", "produce"]),
+        ],
+    )?;
+    assert!(f["nodes"][0].get("canTakeOver").is_none());
+    let ready = finish(&st, &f, Some("scope only"))?;
+    assert_eq!(ready["nodes"][1]["canTakeOver"], true);
+    let held = send(
+        &st,
+        json!({"op":"takeOver","flow":key(&ready),"nodeId":"produce"}),
+        T + 300,
+    )?;
+    let active = control(&st, &held, "resume")?;
+    assert_eq!(active["nodes"][0], ready["nodes"][0]);
+    assert_eq!(
+        active["definition"]["nodes"][2]["dependsOn"],
+        json!(["produce"])
+    );
+    let work = act(&st, &active, "produce", "complete", "private manual work")?;
+    let review = act(&st, &work, "share", "complete", "selected facts")?;
+    assert!(assign(&st, &review, "audit", "codex").is_err());
+    let routed = assign(&st, &review, "audit", "antigravity")?;
+    assert!(routed["nodes"][3].get("canTakeOver").is_none());
+    assert!(act(&st, &routed, "gate", "approve", "").is_err());
+    let current = Flow::load(&st.0, 1, routed["id"].as_i64().unwrap())?;
+    let (_, prompt) = current.render_message(&st, 3)?;
+    assert!(prompt.contains("selected facts") && !prompt.contains("private manual work"));
+    let actual = read(&st, &routed)?;
+    assert_eq!(actual["nodes"][0], ready["nodes"][0]);
+    assert_eq!(actual["usedAgentTurns"], 1);
+    Ok(())
+}
+
+#[test]
 fn paired_computation_requires_equal_sources_and_never_discloses_the_peer() -> Result<()> {
     let st = fixture()?;
     let first = spec("task", "agent", &[]);

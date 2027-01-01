@@ -1,13 +1,18 @@
 import { linkedSession } from './destination'
-import { useState } from 'react'
+import { consecutive } from './events'
+import { useEffect, useRef, useState } from 'react'
+import { currentIntent, reviewIntent } from './reviewIntent'
+import { projectState } from './observation'
 import { conversationText } from '../conversationText'
-import type { Flow, WorkflowPanelProps } from './contract'
+import type { Flow, WorkflowEvent, WorkflowPanelProps } from './contract'
 import type { Draft } from './Editor'
-import type { Mutation } from './host'
+import { earlierEvents, type Mutation } from './host'
 import { agentName, limits, reference } from './model'
 import { Evidence, NodeDetail } from './NodeDetail'
+import { CitedText, LocalDetails } from './Materials'
 import { NodePicker, Stamp, Status } from './Parts'
 import { ShareMethod } from './SharedMethods'
+import { scopes } from './MethodLibrary'
 import { EnergyPanel } from './EnergyPanel'
 import { BudgetPanel } from './ProjectBudget'
 import { TopologyGraph } from './TopologyGraph'
@@ -69,12 +74,35 @@ function Controls({ flow, disabled, change, onEdit, allowDelete }: Edit & {
   </div>
 }
 
-type HistoryProps = Pick<WorkflowPanelProps, 'sessions' | 'onOpenSession'> & { flow: Flow; selected: string }
+type HistoryProps = Pick<WorkflowPanelProps, 'sessions' | 'onOpenSession'> & { flow: Flow; selected: string; disabled: boolean }
 
-function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
+function History({ flow, selected, sessions, onOpenSession, disabled }: HistoryProps) {
   const [onlyNode, setOnlyNode] = useState(false)
   const [limit, setLimit] = useState(10)
-  const events = flow.events.filter(e => !onlyNode || e.nodeId === selected).sort((a, b) => b.seq - a.seq)
+  const [older, setOlder] = useState<WorkflowEvent[]>([])
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const lock = useRef(false)
+  const continuous = consecutive(flow.events)
+  const all = continuous ? [...older,...flow.events].reverse() : [...flow.events].sort((a,b) => b.seq-a.seq)
+  const events = all.filter(e => !onlyNode || e.nodeId === selected)
+  const before = continuous ? older[0]?.seq ?? flow.events[0]?.seq ?? 1 : 1
+  async function more() {
+    if (disabled || lock.current || before <= 1) return
+    lock.current = true
+    setLoading(true)
+    setFailed(false)
+    try {
+      const page = await earlierEvents(flow.projectId,reference(flow),before)
+      setOlder(previous => [...page.events,...previous])
+      setLimit(n => n + 20)
+    } catch {
+      setFailed(true)
+    } finally {
+      lock.current = false
+      setLoading(false)
+    }
+  }
   return <section className="wf-stack" aria-label="事件记录">
     <div className="wf-line">
       <strong>最近事件 · {events.length}</strong>
@@ -82,7 +110,7 @@ function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
         <input type="checkbox" checked={onlyNode} onChange={e => setOnlyNode(e.target.checked)} />仅当前节点
       </label>
     </div>
-    {!events.length && <p className="lr-empty">暂无事件记录。</p>}
+    {!events.length && <p className="lr-empty">{before > 1 ? '已读取的记录中暂无匹配事件。' : '暂无事件记录。'}</p>}
     {events.slice(0, limit).map(event => {
       const node = flow.definition.nodes.find(n => n.id === event.nodeId)
       const session = linkedSession(sessions, event.agent, event.sessionId ?? null)
@@ -93,9 +121,13 @@ function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
           <Status state={event.state} approval={node?.kind === 'approval'} />
         </div>
         <p>{conversationText(event.label)}</p>
-        {event.result && <details>
+        {event.methodOrigin && <small>起始星座 · 第 {event.methodOrigin.edition} 版 · {event.methodOrigin.id.slice(0, 8)}</small>}
+        {event.rejectionReason && <p className="wf-text">驳回原因 · {conversationText(event.rejectionReason)}</p>}
+        {event.result && !event.rejectionReason && <details>
           <summary>查看本次结果</summary>
           <p className="wf-text">{conversationText(event.result)}</p>
+          {event.citations && <CitedText items={event.citations} />}
+          {event.localFiles && <LocalDetails files={event.localFiles} scope={JSON.stringify([flow.projectId,flow.id,flow.revision,event.seq])} />}
         </details>}
         {event.requestId && <small>请求 <code>{event.requestId}</code></small>}
         {event.sessionId && <div className="wf-line">
@@ -107,7 +139,12 @@ function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
         {event.evidence.length > 0 && <Evidence items={event.evidence} />}
       </div>
     })}
-    {events.length > limit && <button tabIndex={0} type="button" onClick={() => setLimit(limit + 20)}>查看更早记录</button>}
+    {!continuous && <small role="alert">事件序号不连续，已停用翻页。请刷新工作流。</small>}
+    {failed && <small role="alert">无法核对更早的事件，请刷新工作流后重试。</small>}
+    {events.length > limit
+      ? <button tabIndex={0} type="button" onClick={() => setLimit(limit + 20)}>查看更早记录</button>
+      : before > 1 && <button tabIndex={0} type="button" disabled={disabled || loading}
+          onClick={more}>{loading ? '正在读取事件…' : '读取更早事件'}</button>}
   </section>
 }
 
@@ -116,13 +153,26 @@ function initialSelection(flow: Flow) {
     flow.nodes.find(n => n.state === 'submitted' || n.state === 'waiting' || n.state === 'running') ?? flow.nodes[0]!
 }
 
-export function Run(props: RunProps & Edit & { selectedNode?: string | undefined; onMap?: (flow: Flow) => void }) {
-  const { flow, reading, writing, readError, error, awaiting, pending, refresh, change, dispatch, disabled } = useRun(props)
+export function Run(props: RunProps & Edit & {
+  selectedNode?: string | undefined
+  requestedAction?: string | undefined
+  requestedReason?: string | undefined
+  onMap?: (flow: Flow) => void
+}) {
+  const { flow, reading, writing, readError, error, awaiting, pending, refresh, change, dispatch,
+    checkingBudget, applyingBudget, refreshBudget, disabled } = useRun(props)
   const [selection, choose] = useState(props.selectedNode ?? '')
+  const [intent, discard] = useState(() => reviewIntent(props.initial, props.selectedNode, props.requestedAction, props.requestedReason))
+  const review = props.visible && !readError && !error && flow?.projectId === props.projectId &&
+    flow.id === props.id ? currentIntent(intent, flow, selection) : undefined
+  // Never repopulate a discarded comment after a node switch, new receipt
+  // or failed observation, even when the user returns to the first node.
+  useEffect(() => { if (intent && !review) discard(undefined) }, [intent, review])
   const [viewMode, setViewMode] = useState<'list' | 'topology'>('list')
   const run = flow && (flow.nodes.find(n => n.id === selection) ?? initialSelection(flow))
   const node = flow?.definition.nodes.find(n => n.id === run?.id)
   const policy = flow?.definition.policy
+  const progress = flow && projectState(flow)
 
   return <div className="wf-stack">
     <div className="wf-line">
@@ -136,15 +186,24 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
     {(!flow && reading || writing || awaiting) && <small role="status">
       {writing ? '正在提交操作…' : awaiting ? '正在等待派发回执…' : '正在读取工作流…'}
     </small>}
-    {flow && run && node && policy && <>
+    {flow && run && node && policy && progress && <>
       <div className="lr-page-head">
         <div className="wf-line"><strong>{flow.name}</strong><Status state={flow.state} /></div>
         <small>#{flow.id} · 版本 {flow.revision} · 更新于 <Stamp time={flow.updatedAt} /></small>
         <p className="wf-text">{flow.definition.goal}</p>
+        {flow.methodUse && <div className="wf-stack">
+          <small>起始星座 · 第 {flow.methodUse.edition} 版
+            {flow.methodUse.structure !== 'unavailable' && ' · ' + (flow.methodUse.scope ? scopes[flow.methodUse.scope] : '通用协作')}
+            {' · '}{flow.methodUse.id.slice(0,8)}</small>
+          <small>{flow.methodUse.structure === 'unavailable' ? '原分享当前无法核对。保留本项目记录。' :
+            (flow.methodUse.structure === 'matching' ? '当前协作结构与起始版本一致。' : '当前协作结构已改动。') +
+            '仅比较角色、依赖、并发和交付类型。目标、输入、指派及验收以本项目为准。'}</small>
+        </div>}
       </div>
       <div className="lr-card wf-stack">
         <div className="wf-line">
-          <strong>已完成 {flow.nodes.filter(item => item.state === 'done').length} / {flow.nodes.length} 个节点</strong>
+          <strong>已完成 {progress.completed} / {progress.total} 个节点</strong>
+          {progress.lastEvent && <small>最近记录 #{progress.lastEvent}</small>}
           <span>Agent 已用 {flow.usedAgentTurns} / {policy.maxAgentTurns} 轮</span>
         </div>
         <small>Agent 并发上限 {policy.parallel} · 每节点重试上限 {policy.maxRetries} · 最多 {policy.maxDepth} 层
@@ -155,8 +214,9 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
         {flow.publicationsUnavailable && <p className="wf-note" role="status">项目摘录记录无法核对，暂时无法保存新摘录。</p>}
         {flow.requirementsUnavailable && <p className="wf-note">分配偏好不能核对，本次忽略偏好。重新保存草稿将替换原偏好。</p>}
         <EnergyPanel energy={props.energy} projectId={flow.projectId} />
-        <BudgetPanel key={'budget-' + flow.projectId} projectId={flow.projectId} disabled={disabled}
-          snapshot={flow.projectBudget} onChange={() => { void refresh() }} />
+        <BudgetPanel key={'budget-' + flow.projectId} projectId={flow.projectId} disabled={disabled || checkingBudget}
+          snapshot={flow.projectBudget ?? null} unavailable={!!flow.budgetUnavailable}
+          onApplying={applyingBudget} onChange={refreshBudget} />
         <ShareMethod key={'method-' + flow.revision} flow={flow} disabled={disabled || !props.visible} />
         <Controls key={flow.revision} allowDelete={!props.onMap} flow={flow} disabled={disabled} change={change} onEdit={props.onEdit} />
       </div>
@@ -171,11 +231,13 @@ export function Run(props: RunProps & Edit & { selectedNode?: string | undefined
         {viewMode === 'list' && (
           <NodePicker nodes={flow.definition.nodes} runs={flow.nodes} selected={run.id} choose={choose} />
         )}
-        <NodeDetail energy={props.energy} flow={flow} node={node} run={run} pending={pending.has(run.id)}
+        <NodeDetail review={review} energy={props.energy} flow={flow} node={node} run={run} pending={pending.has(run.id)}
           disabled={disabled || !props.visible} sessions={props.sessions} onOpenSession={props.onOpenSession}
-          choose={choose} send={dispatch} change={change} />
+          checkingBudget={checkingBudget} choose={choose} send={dispatch} change={change} />
       </div>
-      <History flow={flow} selected={run.id} sessions={props.sessions} onOpenSession={props.onOpenSession} />
+      <History key={JSON.stringify([flow.projectId,flow.id,flow.revision])} flow={flow} selected={run.id}
+        disabled={!props.visible || !!readError || writing || flow.projectId !== props.projectId || flow.id !== props.id}
+        sessions={props.sessions} onOpenSession={props.onOpenSession} />
     </>}
   </div>
 }

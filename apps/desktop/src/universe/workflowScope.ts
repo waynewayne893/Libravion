@@ -1,5 +1,6 @@
 import { agents, type Agent, type Flow, type Proposal } from '../workflow/contract.ts'
-import { projectFlow } from './adapters/workflowProjection.ts'
+import { reviewIntent } from '../workflow/reviewIntent.ts'
+import { projectProductivity } from './adapters/productivity.ts'
 import type { UniverseProjection } from './adapters/workflow.ts'
 import type { Space } from './model.ts'
 
@@ -55,7 +56,9 @@ export async function inspect(scope: WorkflowScope, project: number, request: Re
   const id = request.planetId
   const matches = space.planets.filter(p => p.id === id)
   const previous = projection.nodes?.[id]
-  const next = projectFlow(flow, space)
+  // Use the same eligibility as the displayed actions. A publication
+  // selection only opens the form. Saving still requires the native publish command.
+  const next = projectProductivity(flow, space)
   const node = next.nodes[id]
   requireCurrent(matches.length === 1 && previous && node && node.id === matches[0]?.nodeId &&
     node.id === previous.id && node.kind === previous.kind && node.agent === previous.agent &&
@@ -72,6 +75,81 @@ export async function inspect(scope: WorkflowScope, project: number, request: Re
       projection.details?.[id]?.allowed.includes(request.action) && next.details[id]?.allowed.includes(request.action))
   }
   return { flow, node }
+}
+
+type ReviewHost = Pick<typeof import('../workflow/host.ts'), 'read' | 'change'>
+export const rejectionUnconfirmed = '未核对到驳回回执，请刷新该任务并核对决定，切勿重复提交。'
+
+// This is an explicit host action, separate from navigation and the editable
+// reason in Run. Keep the confirmation in memory for this mounted card only.
+export async function prepareCanvasRejection(scope: WorkflowScope, project: number,
+  planetId: string, text: string, host: ReviewHost) {
+  const spaceId = scope.space.id
+  const request = { kind: 'node', planetId, action: 'reject' } as const
+
+  async function readSubmission() {
+    const { flow, node } = await inspect(scope, project, request, host.read)
+    const run = flow.nodes.find(n => n.id === node?.id)
+    const intent = reviewIntent(flow, node?.id, request.action, text)
+    const visible = scope.projection.details?.[planetId]?.outputs
+    requireCurrent(scope.space.id === spaceId && intent && node?.kind === 'agent' && node.agent &&
+      node.title === scope.projection.nodes?.[planetId]?.title &&
+      !flow.executionUnavailable && run?.decision?.kind === 'pending' && run.state === 'submitted' &&
+      run.execution?.phase === 'submitted' && run.execution.attemptOutcome === 'done' &&
+      run.execution.instanceId && run.attempt > 0 && run.sessionId && run.requestId &&
+      run.result.trim() && visible?.length === run.evidence.length + 1 &&
+      visible[0]?.kind === 'result' && visible[0].label === run.result &&
+      run.evidence.every((s, i) => visible[i + 1]?.kind === 'evidence' && visible[i + 1]?.label === s))
+    return { flow, node, run, intent }
+  }
+
+  const { flow, node, run, intent } = await readSubmission()
+  const ref = { id: flow.id, revision: flow.revision }
+  const { id, attempt, sessionId, requestId, result } = run
+  const instance = run.execution?.instanceId
+  const evidence = [...run.evidence]
+  const seq = flow.events.at(-1)?.seq ?? 0
+  const title = node.title
+  let used = false
+  let cancelled = false
+
+  return Object.freeze({
+    projectId: project, flowId: ref.id, revision: ref.revision, nodeId: id, title,
+    attempt, agent: node.agent, reason: intent.reason,
+    cancel() { cancelled = true },
+    // Call only on an explicit "confirm rejection" click. The caller checks
+    // that the same card, project and reason are still on screen.
+    async confirm(current: () => boolean) {
+      requireCurrent(!used && !cancelled)
+      used = true
+      requireCurrent(current() === true)
+      const next = await readSubmission()
+      requireCurrent(!cancelled && current() === true && scope.current() && next.intent.binding === intent.binding &&
+        next.node.title === title && next.run.result === result && evidence.length === next.run.evidence.length &&
+        evidence.every((s, i) => next.run.evidence[i] === s))
+      try {
+        const saved = await host.change(project, {
+          op: 'node', flow: ref, nodeId: id, action: 'reject', text: intent.reason, evidence: [], agent: null,
+        })
+        const rejected = saved?.nodes.find(n => n.id === id)
+        requireCurrent(saved && saved.projectId === project && saved.id === ref.id &&
+          saved.revision === ref.revision + 1 && rejected?.state === 'failed' &&
+          rejected.attempt === attempt && rejected.requestId === requestId && rejected.sessionId === sessionId &&
+          rejected.execution?.instanceId === instance && rejected.execution?.phase === 'failed' &&
+          rejected.execution.attemptOutcome === 'done' &&
+          rejected.decision?.kind === 'rejected' && rejected.decision.reason === intent.reason &&
+          saved.events.some(e => e.seq > seq && e.nodeId === id && e.state === 'failed' && e.agent === node.agent && e.attempt === attempt &&
+            e.requestId === requestId && e.sessionId === sessionId && e.rejectionReason === intent.reason))
+        return saved
+      } catch {
+        // The write might already have committed. Never infer an outcome
+        // from a transport error or send the operation again.
+        throw new Error(rejectionUnconfirmed)
+      } finally {
+        if (scope.current() && current()) scope.refresh()
+      }
+    },
+  })
 }
 
 // The selected product is a suggestion on one editable task. There is no

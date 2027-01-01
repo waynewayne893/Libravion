@@ -107,9 +107,9 @@ pub(super) fn replace(db: &Connection, f: &Flow, rows: Vec<Requirement>) -> Resu
     Ok(())
 }
 
-pub(super) fn annotate(db: &Connection, f: &Flow, out: &mut Value) -> Result<()> {
+fn verified_rows(db: &Connection, f: &Flow) -> Result<Vec<(usize, Value)>> {
     if !db.table_exists(None, TABLE)? {
-        return Ok(());
+        return Ok(vec![]);
     }
     let mut q = db.prepare(
         "SELECT node,scope,requirement FROM workflow_requirements_v1 WHERE flow=? AND project=?",
@@ -132,7 +132,25 @@ pub(super) fn annotate(db: &Connection, f: &Flow, out: &mut Value) -> Result<()>
         info.as_object_mut().ok_or(ledger::STALE)?.remove("nodeId");
         verified.push((i, info));
     }
-    for (i, info) in verified {
+    Ok(verified)
+}
+
+// Retire precisely the converted task's preference in the same transaction.
+// A damaged binding cannot authorize deleting any preference.
+pub(super) fn retire(db: &Connection, f: &Flow, index: usize) -> Result<()> {
+    if verified_rows(db, f)?.iter().any(|(i, _)| *i == index)
+        && db.execute(
+            "DELETE FROM workflow_requirements_v1 WHERE project=? AND flow=? AND node=?",
+            params![f.project, f.id, f.data.nodes[index].id],
+        )? != 1
+    {
+        return Err(ledger::STALE.into());
+    }
+    Ok(())
+}
+
+pub(super) fn annotate(db: &Connection, f: &Flow, out: &mut Value) -> Result<()> {
+    for (i, info) in verified_rows(db, f)? {
         out["definition"]["nodes"][i]["energy"] = info;
     }
     Ok(())

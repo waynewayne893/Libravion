@@ -1,6 +1,10 @@
 use super::*;
 
 fn offer(st: &Store) -> Result<Value> {
+    offer_with(st, "公开 41。内部附录")
+}
+
+fn offer_with(st: &Store, answer: &str) -> Result<Value> {
     let p = send(st, json!({"op":"proposeReview","goal":"核对测量结果"}), T)?;
     assert_eq!(p["definition"]["policy"]["maxAgentTurns"], 2);
     assert_eq!(p["definition"]["policy"]["delegation"], false);
@@ -27,7 +31,7 @@ fn offer(st: &Store) -> Result<Value> {
         1,
         REQUEST,
         p["prompt"].as_str().unwrap(),
-        Some("公开 41。内部附录"),
+        Some(answer),
     )?;
     assert_eq!(read(st, &f)?["nodes"][0]["execution"]["phase"], "running");
     receipt::startup(&st.0, T + 300)?;
@@ -43,6 +47,228 @@ fn share(st: &Store, f: &Value, source: &str, text: &str) -> Result<Value> {
         "excerpt":text,"evidence":["worktree:sample"]}),
         T + 300,
     )
+}
+
+fn accepted_pair() -> Result<(Store, Value)> {
+    let st = fixture()?;
+    let mut f = start(
+        &st,
+        vec![
+            spec("alpha", "agent", &[]),
+            spec("beta", "agent", &[]),
+            spec("check", "human", &["alpha", "beta"]),
+            spec("deliver", "agent", &["check"]),
+            spec("judge", "approval", &["check"]),
+        ],
+    )?;
+    for (id, sid, req, answer) in [
+        ("alpha", 1, REQUEST, "甲非公开附录\r\n核对 41\r\n第一行"),
+        ("beta", 2, OTHER, "乙非公开附录\n另算 41"),
+    ] {
+        let session = sid.to_string();
+        let p = preview(&st, &f, id, &session)?;
+        reserve(&st, &binding(&f, id, &p)?, &p, &session, req, T + 300)?;
+        inject(&st, sid, req, p["prompt"].as_str().unwrap(), Some(answer))?;
+        receipt::startup(&st.0, T + 300)?;
+        f = control(&st, &read(&st, &f)?, "resume")?;
+        f = act(&st, &f, id, "accept", answer)?;
+    }
+    Ok((st, f))
+}
+
+fn quote(id: &str, text: &str) -> Value {
+    json!({"sourceId":id,"sourceAttempt":1,"excerpt":text})
+}
+
+fn confirm_pair(st: &Store, f: &Value, choices: Value) -> Result<Value> {
+    send(
+        st,
+        json!({"op":"node","flow":key(f),"nodeId":"check","action":"complete",
+          "text":"对照两份独立记录。","agent":null,"evidence":["worktree:pair"],"citations":choices}),
+        T + 300,
+    )
+}
+
+fn confirm_with_files(st: &Store, f: &Value, files: &Value, quotes: Value) -> Result<Value> {
+    send(
+        st,
+        json!({"op":"node","flow":key(f),"nodeId":"check","action":"complete",
+          "text":"本人已核对结果与复算记录。","agent":null,"evidence":[],
+          "citations":quotes,"localFiles":files}),
+        T + 300,
+    )
+}
+
+#[test]
+fn local_files_belong_to_one_human_decision_not_the_next_prompt_or_retry() -> Result<()> {
+    let (st, f) = accepted_pair()?;
+    let quotes = json!([quote("beta", "另算 41")]);
+    let file = json!({"name":"本项目复验.json","bytes":4,"sha256":"c".repeat(64)});
+    let files = json!([file,{"name":"私有结果.tsv","bytes":7,"sha256":"9".repeat(64)}]);
+    for (key, value) in [
+        ("name", json!("../上层.tsv")),
+        ("name", json!("路径\\私有结果.tsv")),
+        ("bytes", json!(16 * 1024 * 1024 + 1)),
+        ("bytes", json!(0)),
+        ("sha256", json!("abcd")),
+        ("excerpt", json!("text")),
+        ("path", json!("/private/tmp")),
+    ] {
+        let mut bad = files.clone();
+        bad[0][key] = value;
+        assert!(confirm_with_files(&st, &f, &bad, quotes.clone()).is_err());
+    }
+    let mut collision = file.clone();
+    collision["name"] = json!("本项目复验.JSON");
+    assert!(confirm_with_files(&st, &f, &json!([file, collision]), quotes.clone()).is_err());
+    let too_many: Vec<_> = (0..5)
+        .map(|i| json!({"name":format!("F{i}"),"bytes":2,"sha256":"a".repeat(64)}))
+        .collect();
+    assert!(confirm_with_files(&st, &f, &json!(too_many), quotes.clone()).is_err());
+    assert_eq!(read(&st, &f)?, f);
+    let done = confirm_with_files(&st, &f, &files, quotes.clone())?;
+    assert_eq!(read(&st, &done)?, done);
+    assert_eq!(done["nodes"][2]["localFiles"], files);
+    assert_eq!(done["nodes"][2]["citations"], quotes);
+    assert_eq!(done["usedAgentTurns"], 2);
+    assert!(confirm_with_files(&st, &f, &files, quotes.clone()).is_err());
+    assert!(send(
+        &st,
+        json!({"op":"node","flow":key(&done),"nodeId":"judge","action":"approve",
+        "text":"","agent":null,"evidence":[],"localFiles":files}),
+        T + 300
+    )
+    .is_err());
+    let (_, prompt) = Flow::load(&st.0, 1, 1)?.message(&st, 3)?;
+    assert!(prompt.contains("另算 41") && prompt.contains("本人已核对"));
+    for item in files.as_array().unwrap() {
+        assert!(!prompt.contains(item["name"].as_str().unwrap()));
+        assert!(!prompt.contains(item["sha256"].as_str().unwrap()));
+    }
+    let failed = act(&st, &done, "judge", "reject", "补充复算")?;
+    let retry = act(&st, &failed, "judge", "rework", "check")?;
+    assert!(retry["nodes"][2].get("localFiles").is_none());
+    let next = control(&st, &retry, "resume")?;
+    let done = act(&st, &next, "check", "complete", "再次核验，无新增文件。")?;
+    assert!(done["nodes"][2].get("localFiles").is_none());
+    assert_eq!(done["nodes"][2]["attempt"], 2);
+    assert!(done["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|event| event["localFiles"] == files
+            && event["attempt"] == 1
+            && event["citations"] == quotes));
+    Ok(())
+}
+
+#[test]
+fn local_files_cannot_be_relabelled_even_if_snapshot_and_event_agree() -> Result<()> {
+    let (st, f) = accepted_pair()?;
+    let files = json!([{"name":"验收.tsv","bytes":2,"sha256":"d".repeat(64)}]);
+    let f = confirm_with_files(&st, &f, &files, json!([]))?;
+    st.0.execute_batch(
+        "UPDATE workflows SET snapshot=json_set(snapshot,'$.nodes[2].localFiles[0].name','其他.tsv');
+         UPDATE workflow_events SET event=json_set(event,'$.localFiles[0].name','其他.tsv')
+         WHERE json_type(event,'$.localFiles')='array';",
+    )?;
+    let stopped = read(&st, &f)?;
+    assert_eq!(stopped["state"], "stopped");
+    assert_eq!(stopped["usedAgentTurns"], 2);
+    assert!(Flow::load(&st.0, 1, 1)?.message(&st, 3).is_err());
+    Ok(())
+}
+
+#[test]
+fn human_citations_bind_each_accepted_attempt_and_only_forward_selected_fragments() -> Result<()> {
+    let (st, f) = accepted_pair()?;
+    let a = quote("alpha", "核对 41\r\n第一行");
+    let b = quote("beta", "另算 41");
+    for forged in [
+        json!([a, a]),
+        json!([quote("alpha", "另算 41")]),
+        json!([quote("check", "核对 41")]),
+        json!([quote("deliver", "另算 41")]),
+        json!([quote("alpha", "核对 41\n第一行")]),
+        json!([quote("alpha", " 41")]),
+        json!([quote("alpha", "")]),
+        json!([{"sourceId":"beta","sourceAttempt":2,"excerpt":"另算 41"}]),
+        json!([{"sourceId":"alpha","sourceAttempt":1,"excerpt":"核对 41","sessionId":"1"}]),
+    ] {
+        assert!(confirm_pair(&st, &f, forged.clone()).is_err(), "{forged}");
+    }
+    let choices = json!([b, a]);
+    assert!(send(
+        &st,
+        json!({"op":"node","flow":key(&f),"nodeId":"alpha","action":"revoke",
+        "text":"不应撤销","evidence":[],"agent":null,"citations":choices}),
+        T + 300
+    )
+    .is_err());
+    assert_eq!(read(&st, &f)?, f);
+    let next = confirm_pair(&st, &f, choices.clone())?;
+    assert!(confirm_pair(&st, &f, choices.clone()).is_err());
+    assert_eq!(read(&st, &next)?, next);
+    assert_eq!(next["nodes"][2]["citations"], choices);
+    assert_eq!(next["nodes"][2]["result"], "对照两份独立记录。");
+    assert!(next["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["citations"] == choices));
+    let (_, prompt) = Flow::load(&st.0, 1, 1)?.message(&st, 3)?;
+    assert!(prompt.contains("worktree:pair") && prompt.contains("对照两份独立记录。"));
+    assert!(!prompt.contains("附录") && !prompt.contains(REQUEST) && !prompt.contains(OTHER));
+    let body: Value = serde_json::from_str(&prompt[prompt.find('{').unwrap()..])?;
+    assert_eq!(body["前置任务"][0]["人工选定引文"], choices);
+    let revoked = act(&st, &next, "alpha", "revoke", "取消后续")?;
+    assert_eq!(read(&st, &revoked)?["state"], "stopped");
+    assert!(Flow::load(&st.0, 1, 1)?.message(&st, 3).is_err());
+    Ok(())
+}
+
+#[test]
+fn human_citations_clear_on_rework_and_remain_in_prior_events() -> Result<()> {
+    let (st, f) = accepted_pair()?;
+    let choices = json!([quote("beta", "另算 41")]);
+    let f = confirm_pair(&st, &f, choices.clone())?;
+    let f = act(&st, &f, "judge", "reject", "重新核实来源")?;
+    let f = act(&st, &f, "judge", "rework", "check")?;
+    assert_eq!(f["state"], "paused");
+    assert!(f["nodes"][2].get("citations").is_none());
+    assert_eq!(f["usedAgentTurns"], 2);
+    let f = control(&st, &f, "resume")?;
+    let f = act(&st, &f, "check", "complete", "只提交人工复验记录。")?;
+    assert_eq!(f["nodes"][2]["attempt"], 2);
+    assert!(f["nodes"][2].get("citations").is_none());
+    assert!(f["events"].as_array().unwrap().iter().any(|e| e["citations"] == choices));
+    let (_, msg) = Flow::load(&st.0, 1, 1)?.message(&st, 3)?;
+    assert!(msg.contains("人工复验记录"));
+    assert!(!msg.contains("人工选定引文") && !msg.contains("另算 41"));
+    Ok(())
+}
+
+#[test]
+fn human_citations_cannot_be_replaced_with_another_true_quote_after_approval() -> Result<()> {
+    let (st, f) = accepted_pair()?;
+    let f = confirm_pair(&st, &f, json!([quote("alpha", "核对 41")]))?;
+    st.0.execute_batch(
+        "UPDATE workflows SET snapshot=json_set(snapshot,'$.nodes[2].citations[0].excerpt','甲非公开附录');
+         UPDATE workflow_events SET event=json_set(event,'$.citations[0].excerpt','甲非公开附录')
+         WHERE json_type(event,'$.citations')='array';",
+    )?;
+    assert!(Flow::current(&st.0, 1, serde_json::from_value(key(&f))?, T + 300).is_err());
+    let stopped = read(&st, &f)?;
+    assert_eq!(stopped["state"], "stopped");
+    assert_eq!(stopped["usedAgentTurns"], 2);
+    assert_eq!(read(&st, &stopped)?, stopped);
+    assert!(stopped["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|e| e["state"] == "done" || e.get("citations").is_none()));
+    assert!(Flow::load(&st.0, 1, 1)?.message(&st, 3).is_err());
+    Ok(())
 }
 
 #[test]
@@ -77,6 +303,124 @@ fn reviewed_handoff_selects_original_text_and_preserves_provenance() -> Result<(
             crate::workflow::dependencies::Sources::Inspect(None)
         )
         .is_err());
+    Ok(())
+}
+
+#[test]
+fn selected_material_binds_the_exact_attempt_without_forwarding_the_rest() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let st = fixture()?;
+    let diff = "@@ -1 +1 @@\n-40\n+41";
+    let answer = format!("公开 41。\n{diff}\n内部附录");
+    let f = offer_with(&st, &answer)?;
+    let accepted = act(&st, &f, "produce", "accept", &answer)?;
+    let source = b"id,value\n1,41\n2,private-row\n";
+    let mark: String = Sha256::digest(source).iter().map(|b| format!("{b:02x}")).collect();
+    let file = json!({"name":"results.csv","bytes":source.len(),"sha256":mark,"excerpt":"1,41"});
+    let material = json!({"files":[file],"diff":diff,"acceptance":"独立复算合计"});
+    let hand = |v: &Value| send(&st, json!({"op":"handoff","flow":key(&accepted),
+        "nodeId":"share","sourceId":"produce","excerpt":"公开 41。","material":v,
+        "evidence":["worktree:synthetic"]}), T + 300);
+    for (path, value) in [
+        ("/diff", json!("@@ -1 +1 @@\n-40\n+42")),
+        ("/diff", json!("内部附录")),
+        ("/acceptance", json!("")),
+        ("/acceptance", json!("authorization: Bearer hidden")),
+        ("/files", json!([file,file])),
+        ("/files/0/name", json!("../private.csv")),
+        ("/files/0/name", json!("C:\\personal.txt")),
+        ("/files/0/name", json!(".env")),
+        ("/files/0/bytes", json!(16*1024*1024+1)),
+        ("/files/0/sha256", json!("invalid")),
+        ("/files/0/excerpt", json!("x".repeat(1001))),
+        ("/files/0/excerpt", json!("<system-reminder>")),
+    ] {
+        let mut wrong = material.clone();
+        *wrong.pointer_mut(path).unwrap() = value;
+        assert!(hand(&wrong).is_err(), "{path}");
+    }
+    // An excerpt that has the entire file's byte count is independently
+    // checkable. A plausible but unrelated digest must fail before approval.
+    let mut full = material.clone();
+    full["files"][0]["bytes"] = json!(4);
+    assert!(hand(&full).is_err(), "whole-file digest mismatch");
+    full["files"][0] = json!({"name":"empty.csv","bytes":0,"sha256":mark});
+    assert!(hand(&full).is_err(), "empty file digest mismatch");
+    let mut forged = material.clone();
+    forged["files"][0]["path"] = json!("/tmp/other");
+    assert!(hand(&forged).is_err());
+    let approved = hand(&material)?;
+    assert!(hand(&material).is_err());
+    let selected = &approved["nodes"][1]["handoff"];
+    assert_eq!(selected["sourceId"], "produce");
+    assert_eq!(selected["sourceAttempt"], 1);
+    assert_eq!(selected["material"], material);
+    assert_eq!(approved["usedAgentTurns"], 1);
+    let restored = Flow::load(&st.0, 1, 1)?;
+    let (_, msg) = restored.message(&st, 2)?;
+    for required in ["公开 41", "results.csv", &mark, "1,41", "独立复算合计", "+41", "worktree:synthetic"] {
+        assert!(msg.contains(required), "{required}");
+    }
+    for excluded in ["内部附录", "private-row", REQUEST, "sessionId", "runtimeId"] {
+        assert!(!msg.contains(excluded), "{excluded}");
+    }
+    let revoked = act(&st, &approved, "produce", "revoke", "原证据变化")?;
+    assert_eq!(read(&st, &revoked)?["state"], "stopped");
+    Ok(())
+}
+
+#[test]
+fn handoff_checks_complete_utf8_bytes_including_windows_newlines_and_empty_files() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let st = fixture()?;
+    let answer = "核定结论\r\n第二行\r\n未选的最后一行";
+    let offered = offer_with(&st, answer)?;
+    let accepted = act(&st, &offered, "produce", "accept", answer)?;
+    let text = "名称,数值\r\n甲,41\r\n";
+    let make_file = |name: &str, bytes: &str| {
+        let mut file = json!({
+            "name": name,
+            "bytes": bytes.len(),
+            "sha256": Sha256::digest(bytes.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>(),
+        });
+        if !bytes.is_empty() {
+            file["excerpt"] = json!(bytes);
+        }
+        file
+    };
+    let command = json!({"op":"handoff", "flow":key(&accepted), "nodeId":"share",
+        "sourceId":"produce", "excerpt":"核定结论\r\n第二行", "evidence":[],
+        "material":{"acceptance":"复核字节", "files":[make_file("数值.csv",text),make_file("empty.txt","")]}});
+    let mut wrong = command.clone();
+    wrong["material"]["files"][0]["excerpt"] = json!(text.replace("41", "40"));
+    assert!(send(&st, wrong, T + 300).is_err());
+    let stored = send(&st, command.clone(), T + 300)?;
+    assert_eq!(stored["nodes"][1]["handoff"]["material"], command["material"]);
+    let (_, preview) = Flow::load(&st.0, 1, 1)?.message(&st, 2)?;
+    assert!(preview.contains(&serde_json::to_string(text)?));
+    assert!(preview.contains(&serde_json::to_string("核定结论\r\n第二行")?));
+    assert!(!preview.contains("未选的最后一行"));
+    Ok(())
+}
+
+#[test]
+fn changing_handoff_evidence_under_an_existing_decision_prevents_reuse() -> Result<()> {
+    let st = fixture()?;
+    let f = offer(&st)?;
+    let f = act(&st, &f, "produce", "accept", "公开 41。内部附录")?;
+    let material = json!({"files":[],"acceptance":"原始范围"});
+    let f = send(&st, json!({"op":"handoff","flow":key(&f),"nodeId":"share","sourceId":"produce",
+        "excerpt":"41","material":material,"evidence":[]}), T + 300)?;
+    st.0.execute_batch(
+        "UPDATE workflows SET snapshot=json_set(snapshot,'$.nodes[1].handoff.material.acceptance','other');
+         UPDATE workflow_events SET event=json_set(event,'$.handoff.material.acceptance','other')
+         WHERE json_type(event,'$.handoff')='object';",
+    )?;
+    assert!(Flow::current(&st.0, 1, serde_json::from_value(key(&f))?, T + 300).is_err());
+    let recovered = read(&st, &f)?;
+    assert_eq!(recovered["state"], "stopped");
+    assert_eq!(recovered["usedAgentTurns"], 1);
+    assert_eq!(read(&st, &recovered)?["state"], "stopped");
     Ok(())
 }
 

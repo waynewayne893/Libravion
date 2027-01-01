@@ -58,6 +58,51 @@ fn original(st: &Store) -> Result<Value> {
 }
 
 #[test]
+fn selected_input_sources_are_versioned_scoped_and_do_not_consume_the_preview() -> Result<()> {
+    let st = fixture()?;
+    let pick = original(&st)?;
+    project_notes::note(&st, 7, 1, "not-an-excerpt")?;
+    let manual = project_notes::pick(&st, "not-an-excerpt", "extract")?;
+    let mut n = task(None);
+    n["projectNotes"] = json!([manual, pick]);
+    let f = start(&st, vec![n])?;
+    let p = preview(&st, &f, "task", "2")?;
+    let mut b = binding(&f, "task", &p)?;
+    b.reviewed_inputs = Some(b.digest.clone());
+    let request = json!({"op":"inputSources","flow":key(&f),"nodeId":"task"});
+    let expected = json!({
+        "projectId":1, "flow":key(&f), "nodeId":"task", "checkedAt":T+300,
+        "items":[{"id":manual["id"],"version":1,"mode":"extract","sources":[]},
+            {"id":pick["id"],"version":1,"mode":"full","sources":[{
+            "entryId":pick["id"],"version":1,"flowId":1,"nodeId":"task","attempt":1
+        }]}]
+    });
+    assert_eq!(send(&st, request.clone(), T + 300)?, expected);
+    assert!(execute(
+        &st,
+        None,
+        2,
+        serde_json::from_value(request.clone())?,
+        T + 300
+    )
+    .is_err());
+    for (k, v) in [
+        ("nodeId", json!("foreign")),
+        ("flow", json!({"id":f["id"],"revision":1})),
+        ("item", pick.clone()),
+    ] {
+        let mut other = request.clone();
+        other[k] = v;
+        assert!(send(&st, other, T + 300).is_err());
+    }
+    assert_eq!(read(&st, &f)?, f);
+    assert!(!p["prompt"].as_str().unwrap().contains("flowId"));
+    reserve(&st, &b, &p, "2", OTHER, T + 300)?;
+    assert!(send(&st, request, T + 300).is_err());
+    Ok(())
+}
+
+#[test]
 fn publishing_requires_final_acceptance_and_exact_human_selection_in_current_flow() -> Result<()> {
     let st = fixture()?;
     let f = submit(&st, None, REQUEST, PRIVATE)?;
@@ -100,6 +145,117 @@ fn publishing_requires_final_acceptance_and_exact_human_selection_in_current_flo
         })?,
         1
     );
+    Ok(())
+}
+
+#[test]
+fn publication_status_is_local_to_the_attempt_and_preserves_withdrawn_history() -> Result<()> {
+    let st = fixture()?;
+    let first = original(&st)?;
+    let one = read(&st, &json!({"id":1}))?;
+    let info = &one["nodes"][0]["publicationSummary"];
+    assert_eq!(info["projectId"], 1);
+    assert_eq!(info["visibility"], "project");
+    assert_eq!(info["sourceState"], "accepted");
+    assert_eq!(info["items"][0]["entryId"], first["id"]);
+    assert_eq!(info["items"][0]["version"], 1);
+    assert_eq!(info["items"][0]["state"], "current");
+    assert_eq!(info["canWithdraw"], true);
+    let two = publish(&st, &one, "私有草稿")?;
+    let second = project_notes::pick(&st, "私有草稿", "full")?;
+    assert_eq!(two["nodes"][0]["publicationCount"], 2);
+    let info = &two["nodes"][0]["publicationSummary"];
+    assert_eq!(info["count"], 2);
+    assert_eq!(info["truncated"], false);
+    assert!(!info.to_string().contains("私有草稿") && !info.to_string().contains(REQUEST));
+
+    // The original publication stays sealed. Only the latest project revision changes.
+    for (item, body, kind) in [(&first, "新版本", "edited"), (&second, "", "deleted")] {
+        st.0.execute(
+            "INSERT INTO project_context_revisions VALUES(1,?,2,'result',?,?,?,?)",
+            params![
+                item["id"].as_str(),
+                body,
+                json!({"kind":kind}).to_string(),
+                T + 400,
+                body.is_empty()
+            ],
+        )?;
+        let updated = read(&st, &one)?;
+        let n = &updated["nodes"][0];
+        let info = &n["publicationSummary"];
+        assert_eq!(info["supersededCount"], 1);
+        if !body.is_empty() {
+            assert_eq!(n["publicationCount"], 1);
+            assert_eq!(info["count"], 1);
+            assert_eq!(info["withdrawnCount"], 0);
+            assert_eq!(info["canWithdraw"], true);
+        } else {
+            assert!(n.get("publicationCount").is_none());
+            assert_eq!(info["count"], 0);
+            assert_eq!(info["withdrawnCount"], 1);
+            assert_eq!(info["canWithdraw"], false);
+            assert!(!info.to_string().contains("新版本"));
+        }
+        let row = info["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["entryId"] == item["id"])
+            .unwrap();
+        assert_eq!(row["version"], 1);
+        assert_eq!(
+            row["state"],
+            if body.is_empty() {
+                "withdrawn"
+            } else {
+                "superseded"
+            }
+        );
+    }
+    let mut missing = json!([{"id":"task","attempt":1}]);
+    crate::project_context::publications::annotate(&st.0, 2, 1, true, &mut missing)?;
+    missing[0]["attempt"] = json!(2);
+    crate::project_context::publications::annotate(&st.0, 1, 1, true, &mut missing)?;
+    assert!(missing[0].get("publicationSummary").is_none());
+    assert!(missing[0].get("publicationCount").is_none());
+    Ok(())
+}
+
+#[test]
+fn excerpt_projection_bounds_references_without_losing_the_project_count() -> Result<()> {
+    let st = fixture()?;
+    let pieces: Vec<_> = (0..25).map(|i| format!("entry-{i:02}")).collect();
+    let reply = pieces.join(" ");
+    let submitted = submit(&st, None, REQUEST, &reply)?;
+    let mut flow = act(&st, &submitted, "task", "accept", &reply)?;
+    for part in pieces {
+        flow = publish(&st, &flow, &part)?;
+    }
+    let node = &read(&st, &flow)?["nodes"][0];
+    assert_eq!(node["publicationCount"], 25);
+    assert_eq!(node["publicationSummary"]["count"], 25);
+    assert_eq!(node["publicationSummary"]["items"].as_array().unwrap().len(), 24);
+    assert_eq!(node["publicationSummary"]["truncated"], true);
+    assert!(!node["publicationSummary"].to_string().contains("entry-"));
+    Ok(())
+}
+
+#[test]
+fn damaged_excerpt_never_leaves_a_partial_display_or_withdrawal_hint() -> Result<()> {
+    let st = fixture()?;
+    original(&st)?;
+    let flow = read(&st, &json!({"id":1}))?;
+    publish(&st, &flow, "私有草稿")?;
+    st.0.execute(
+        "UPDATE workflow_publications_v1 SET request='other' WHERE serial=1",
+        [],
+    )?;
+    let damaged = read(&st, &flow)?;
+    assert_eq!(damaged["publicationsUnavailable"], true);
+    assert!(damaged["nodes"][0].get("publicationSummary").is_none());
+    assert!(damaged["nodes"][0].get("publicationCount").is_none());
+    assert_eq!(damaged["nodes"][0]["state"], "done");
     Ok(())
 }
 
@@ -160,6 +316,8 @@ fn tampered_or_removed_source_blocks_picks_preview_and_reservation_without_spend
             send(&st, json!({"op":"readNote","item":pick}), T + 300).is_err(),
             "{sql}"
         );
+        let check = json!({"op":"inputSources","flow":key(&f),"nodeId":"task"});
+        assert!(send(&st, check, T + 300).is_err(), "{sql}");
         assert!(save(&st, graph(vec![node])).is_err(), "{sql}");
         assert!(preview(&st, &f, "task", "2").is_err(), "{sql}");
         assert!(reserve(&st, &b, &p, "2", OTHER, T + 300).is_err(), "{sql}");
@@ -179,6 +337,11 @@ fn withdrawing_a_previous_acceptance_stops_future_reuse_without_erasing_history(
     let source = read(&st, &json!({"id":1}))?;
     let stopped = act(&st, &source, "task", "revoke", "需要额外复查")?;
     assert_eq!(stopped["state"], "stopped");
+    let still_saved = &stopped["nodes"][0];
+    assert_eq!(still_saved["publicationCount"], 1);
+    assert_eq!(still_saved["publicationSummary"]["sourceState"], "invalidated");
+    assert_eq!(still_saved["publicationSummary"]["withdrawnCount"], 0);
+    assert_eq!(still_saved["publicationSummary"]["canWithdraw"], true);
     assert!(reserve(&st, &b, &p, "2", OTHER, T + 300).is_err());
     assert!(send(&st, json!({"op":"readNote","item":pick}), T + 300).is_err());
     assert_eq!(
@@ -202,11 +365,18 @@ fn a_summary_of_an_accepted_result_is_bound_to_the_original_turn() -> Result<()>
     )?;
     let summary = project_notes::pick(&st, "Agent 成果 ·", "full")?;
     let f = start(&st, vec![task(Some(&summary))])?;
+    let check = json!({"op":"inputSources","flow":key(&f),"nodeId":"task"});
+    let lineage = send(&st, check.clone(), T + 300)?;
+    assert_eq!(lineage["items"], json!([{
+        "id":summary["id"], "version":1, "mode":"full",
+        "sources":[{"entryId":first["id"],"version":1,"flowId":1,"nodeId":"task","attempt":1}]
+    }]));
     let p = preview(&st, &f, "task", "2")?;
     assert_eq!(p["reviewInputs"], true);
     st.0.execute_batch("INSERT INTO session_lifecycle VALUES(1,1,1)")?;
     assert!(preview(&st, &f, "task", "2").is_err());
     assert!(send(&st, json!({"op":"readNote","item":summary}), T + 300).is_err());
+    assert!(send(&st, check, T + 300).is_err());
     Ok(())
 }
 

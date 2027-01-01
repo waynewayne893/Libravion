@@ -189,6 +189,53 @@ impl Flow {
         }
         Ok(())
     }
+    // Only a matching decision on this exact attempt belongs on the node.
+    // Superseded decisions stay in history, including after a retry. Do not
+    // guess a legacy rejection reason from free-form status text.
+    pub(super) fn decision(&self, db: &Connection, i: usize) -> Result<Option<Value>> {
+        let n = &self.data.nodes[i];
+        let spec = &self.data.definition.nodes[i];
+        let kind = match (spec.kind, n.state) {
+            (Kind::Agent, State::Submitted) | (Kind::Approval, State::Waiting) => "pending",
+            (Kind::Agent, State::Done) => "accepted",
+            (Kind::Approval, State::Done) => "approved",
+            (Kind::Agent | Kind::Approval, State::Failed) => {
+                let raw: Option<String> = db.prepare_cached(
+                    "SELECT event FROM workflow_events WHERE flow=? AND revision<=?
+                     AND json_extract(event,'$.nodeId')=? AND json_extract(event,'$.attempt')=?
+                     AND json_extract(event,'$.state')='failed'
+                     AND json_extract(event,'$.label') IN (?,?,'人工驳回') ORDER BY seq DESC LIMIT 1",
+                )?.query_row(params![self.id, self.revision, n.id, n.attempt,
+                    super::dependencies::DECLINED, super::dependencies::REVOKED],
+                    |r| r.get(0)).optional()?;
+                let Some(raw) = raw else { return Ok(None) };
+                let e: Event = serde_json::from_str(&raw)?;
+                if e.agent != spec.agent || e.request_id != n.request_id
+                    || e.session_id != n.session_id || e.time > self.updated
+                {
+                    return Ok(None);
+                }
+                let (kind, reason) = if e.label == super::dependencies::REVOKED {
+                    ("revoked", &e.result)
+                } else if let Some(ref value) = e.rejection_reason {
+                    ("rejected", value)
+                } else if spec.kind == Kind::Approval && e.label == "人工驳回" {
+                    ("rejected", &e.result)
+                } else {
+                    return Ok(None);
+                };
+                let agent_rejection = spec.kind == Kind::Agent && kind == "rejected";
+                if reason != if agent_rejection { &n.detail } else { &n.result } {
+                    return Ok(None);
+                }
+                text(reason, if agent_rejection || kind == "revoked" { 512 } else { 4000 }, false)?;
+                return Ok(Some(json!({"kind":kind, "reason":reason})));
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(json!({"kind":kind})))
+    }
+
     pub(super) fn view(&self, db: &Connection) -> Result<Value> {
         let mut out = serde_json::to_value(&self.data)?;
         let fields = out.as_object_mut().ok_or(INVALID)?;
@@ -236,6 +283,9 @@ impl Flow {
             .iter_mut()
             .enumerate()
         {
+            if let Some(decision) = self.decision(db, i)? {
+                n["decision"] = decision;
+            }
             let mut allowed = self.allowed(i);
             if closed || observations.is_err() {
                 allowed.retain(|a| !matches!(a, Action::Dispatch | Action::Accept));
@@ -270,6 +320,12 @@ impl Flow {
         if super::energy::annotate(db, self, &mut out).is_err() {
             // Never turn a corrupt preference into an execution lock or a recommendation.
             out["requirementsUnavailable"] = json!(true);
+        } else if !closed && observations.is_ok() {
+            for i in 0..self.data.nodes.len() {
+                if self.manual_plan(db, i, &history)?.is_some() {
+                    out["nodes"][i]["canTakeOver"] = json!(true);
+                }
+            }
         }
         for row in observations.unwrap_or_default() {
             out["nodes"][row.index]["execution"] = row.value;
@@ -278,22 +334,63 @@ impl Flow {
             db,
             self.project,
             self.id,
+            self.state == Status::Done,
             &mut out["nodes"],
         )
         .is_err()
         {
             out["publicationsUnavailable"] = json!(true);
         }
-        out["events"] = events(db, self.id, None)?;
+        self.continuations(db, &mut out)?;
+        let recent = events(db, self.id, None)?;
+        if let Some(usage) = super::methods::Origin::usage(db, self, &recent) {
+            out["methodUse"] = usage;
+        }
+        out["events"] = json!(recent);
         Ok(out)
     }
 }
 
-pub(super) fn events(db: &Connection, id: i64, before: Option<i64>) -> Result<Value> {
+const EVENT_PAGE: i64 = 128;
+
+// The cursor is an existing event, excluded from this page. A read must
+// never save the loaded projection or invalidate a pending send preview.
+pub(super) fn earlier_events(
+    db: &Connection,
+    project: i64,
+    key: Ref,
+    before: i64,
+    now: i64,
+) -> Result<Value> {
+    let flow = Flow::current(db, project, key, now)?;
+    if !(2..=9_007_199_254_740_991).contains(&before)
+        || !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workflow_events WHERE flow=? AND seq=? AND revision BETWEEN 1 AND ?)",
+            params![flow.id, before, key.revision],
+            |row| row.get::<_, bool>(0),
+        )?
+    {
+        return Err(STALE.into());
+    }
+    let rows = events(db, flow.id, Some((before, key.revision)))?;
+    let first = (before - EVENT_PAGE).max(1);
+    if rows.len() as i64 != before - first
+        || rows.iter().enumerate().any(|(i, event)| {
+            event.seq != first + i as i64 || !(0..=flow.updated).contains(&event.time)
+        })
+    {
+        return Err("工作流事件不连续，无法核对更早的记录。".into());
+    }
+    Ok(json!({"projectId":project, "flow":key, "before":before, "events":rows}))
+}
+
+fn events(db: &Connection, id: i64, cursor: Option<(i64, i64)>) -> Result<Vec<Event>> {
+    let (before, revision) = cursor.unwrap_or((i64::MAX, i64::MAX));
     let mut query = db.prepare_cached(
-        "SELECT seq,event FROM workflow_events WHERE flow=? AND seq<? ORDER BY seq DESC LIMIT 128",
+        "SELECT seq,event FROM workflow_events WHERE flow=? AND seq<? AND revision BETWEEN 1 AND ?
+         ORDER BY seq DESC LIMIT ?",
     )?;
-    let rows = query.query_map(params![id, before.unwrap_or(i64::MAX)], |r| {
+    let rows = query.query_map(params![id, before, revision, EVENT_PAGE], |r| {
         Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
     })?;
     let mut recent = Vec::new();
@@ -303,13 +400,38 @@ pub(super) fn events(db: &Connection, id: i64, before: Option<i64>) -> Result<Va
         if seq != event.seq {
             return Err(INVALID.into());
         }
+        if !event.citations.is_empty() || !event.local_files.is_empty() {
+            if event.node_id.is_none() || event.state != "done" || event.agent.is_some()
+                || event.handoff.is_some() || event.attempt == 0
+            {
+                return Err(INVALID.into());
+            }
+            super::handoff::check_citations(&event.citations)?;
+            super::handoff::check_local_files(&event.local_files)?;
+        }
+        if let Some(selection) = &event.handoff {
+            selection.validate_record()?;
+        }
         text(&event.label, 512, false)?;
         text(&event.result, 4000, true)?;
+        if let Some(reason) = &event.rejection_reason {
+            let agent = event.label == super::dependencies::DECLINED;
+            if event.state != "failed" || event.node_id.is_none() || event.attempt == 0
+                || if agent {
+                    event.request_id.is_none() || event.session_id.is_none() || !event.result.is_empty()
+                } else {
+                    event.label != "人工驳回" || event.request_id.is_some() || &event.result != reason
+                }
+            {
+                return Err(INVALID.into());
+            }
+            text(reason, if agent { 512 } else { 4000 }, false)?;
+        }
         links(&event.evidence)?;
         recent.push(event);
     }
     recent.reverse();
-    Ok(json!(recent))
+    Ok(recent)
 }
 
 pub(crate) fn session_clear(db: &Connection, agent: &str, session: &str) -> Result<()> {
