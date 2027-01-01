@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { UnifiedMessage } from './unifiedSession'
 import { readingPosition } from './readingPosition'
+import { watchHistoryRead } from './historyPageRead'
 
 type Intent = 'previous' | 'scroll' | 'home' | 'restore'
 export type HistoryPages = {
@@ -16,12 +17,13 @@ export function useHistoryPages(sessionKey: string, messages: readonly UnifiedMe
   const [intent, setIntent] = useState<Intent | null>(() => place && !place.atBottom ? 'restore' : null)
   const [failed, setFailed] = useState(false)
   const [resume, setResume] = useState(0)
-  const flight = useRef<{ before: number; queued: boolean } | null>(null)
+  const flight = useRef<{ before: number; queued: boolean; close: () => void } | null>(null)
   const more = !!loadEarlier && historyOffset > 0
   const restoring = intent === 'restore' && more && !messages.some(m => m.id === place?.anchorId)
   const previous = intent === 'previous' || intent === 'scroll'
   const demand = search || restoring || intent === 'home' || (previous && !view.earlier)
   const loading = more && demand && !failed && !historyBusy
+  useLayoutEffect(() => () => flight.current?.close(), [sessionKey, historyOffset, loading])
   useLayoutEffect(() => {
     if (intent === 'restore' && !restoring) setIntent(null)
     if (previous && (view.earlier || !more)) {
@@ -40,16 +42,17 @@ export function useHistoryPages(sessionKey: string, messages: readonly UnifiedMe
     }
     // Start the next page on commit. Keep one loading indicator across
     // contiguous reads, without extra hide/show renders between pages.
-    const read = { before: historyOffset, queued: false }
+    const watch = watchHistoryRead(sessionKey, historyOffset)
+    const read = { before: historyOffset, queued: false, close: watch.close }
     flight.current = read
-    void loadEarlier().catch(() => false).then(ok => {
+    void watch.load(loadEarlier).catch(() => false).then(ok => {
       flight.current = null
       if (!ok) setFailed(true)
       // Usually the host commits after this promise resolves. If it
       // committed synchronously, revisit the queued offset now.
       else if (read.queued) setResume(n => n + 1)
     })
-  }, [historyOffset, loadEarlier, loading, resume])
+  }, [sessionKey, historyOffset, loadEarlier, loading, resume])
   return {
     more, loading, restoring, failed: failed && more, retry: () => setFailed(false),
     previous(auto = false) {

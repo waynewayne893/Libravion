@@ -1,10 +1,12 @@
 import { isPreviewSnapshot, validHistoryTail, type PreviewSession, type PreviewSnapshot } from './nativePreviewModel.ts'
 import { sameProjection } from './sameProjection.ts'
+import { finishHistoryPoll, observeHistoryPoll } from './historyPageRead.ts'
 
 // History references exist only on idle status reads. Never cache a projected
 // UNKNOWN, a locked session, a partial snapshot or state from a failed store.
 export function knownHistory(snapshot: PreviewSnapshot | null): string[] {
   if (!snapshot || snapshot.storeError) return []
+  observeHistoryPoll(snapshot)
   const tags: string[] = []
   for (const s of snapshot.sessions) {
     if (s.locked === false && s.historyTag && /^[a-f0-9]{64}$/.test(s.historyTag)) {
@@ -38,6 +40,12 @@ function sameReferencedRow(previous: PreviewSession, row: Row): boolean {
 // A missing or ambiguous binding is a cache miss. Do not publish a partial list
 // or confuse omitted history with a newly empty transcript.
 export function resolvePoll(base: PreviewSnapshot, input: unknown): PreviewSnapshot | null {
+  const result = reconcilePoll(base, input)
+  finishHistoryPoll(base, result === base)
+  return result
+}
+
+function reconcilePoll(base: PreviewSnapshot, input: unknown): PreviewSnapshot | null {
   if (!input || typeof input !== 'object' || !('sessions' in input) || !Array.isArray(input.sessions)) return null
   // A null entry is an already consumed ID, including one new to this poll.
   const old = new Map<string, PreviewSession | null>()
