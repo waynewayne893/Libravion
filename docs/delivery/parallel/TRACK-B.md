@@ -33,6 +33,8 @@
 | [√] C、D 接口演练 | 只读采集 C 在 `0539ea59` 上的未提交界面、接线与测试，补丁摘要 `ec78a964419987e34392bb76cbca41155bc07a2b99f05f6e3aec2e6489cc3c22`。D `e4929f71` 与 B `a53a1c01` 的隔离组合中，C 唯一重叠处是 `DesktopUniverse.tsx`。保留 B 的 `Editor sessions={panel.sessions}` 后 C 四处增量可同时使用。C 现将模型置于算力页签，B 回归已实际切换页签。组合的工作流、Universe、状态词与账户回归 365 项通过，C 待正式提交 |
 | [√] B 消费 D 的恢复警告 | 在 `workflow/destination.ts` 接受 `macConnectionWarning` 的否决。与 D `e4929f71` 的独立合成验证通过 1 种正常及 9 种连接漂移情况。先前状态词冲突已在 D 修正并复验 |
 | [ ] D 测试请求 | D `e4929f71` 单独运行 `node --test --test-name-pattern="DSH result gate" test/desktop-connection.test.mjs` 可复现新会话失败，B 加 D 连续三次失败，B 单独三次通过。`previewAgent` 保留 `jobActive: null, hello: null`，模拟的连接不足以证明已启动。请 D 使应发送的测试连接包含有效进程与握手观察，保留缺失证据时不允许发送的反例。只涉及测试数据，不放宽判断 |
+| [√] 浏览器回放 | 基于 `f385f1ed` 扩展隔离用例。真实浏览器操作覆盖三种计划与方法复用，两个本地程序应答。`--productivity` 不启用订阅。 |
+| [ ] C 接口请求 | `4bfbf261` 已转发第四参并展示，取代上文有关原因丢失的旧观察。B 补充当前项目摘录的状态与带原因驳回接口，由 C 决定入口接线。保留对撤销的单独确认。 |
 | [ ] 验收 | 两家真实订阅的交接、独立复核与人工验收由 Human 暂停。离线的两次传输确认与程序复核不等同于真实模型复核或计费验证 |
 
 ## #91 历史工作树与基线

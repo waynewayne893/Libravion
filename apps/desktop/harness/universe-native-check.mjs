@@ -20,6 +20,8 @@ const { createServer } = await import('vite')
 const followUp = process.argv.includes('--follow-up')
 const fromTemplate = process.argv.includes('--template')
 const profile = process.argv.includes('--profile')
+const productivity = process.argv.includes('--productivity')
+if (productivity && !followUp) throw new Error('Use --productivity together with --follow-up')
 const output = mkdtempSync(join(tmpdir(), 'lv-space-evidence-'))
 console.log('Evidence', output)
 const test = 'native::chat::tests::mac_b1_universe_with_two_isolated_peers'
@@ -214,6 +216,9 @@ async function watchRender(name, condition) {
 }
 
 async function exercise() {
+  const extra = productivity ? await import('./workflow-productivity-ui.mjs') : null
+  const ui = { click, fill, visibleText, until, capture, evidence, js }
+  if (extra) await extra.planJobs(ui)
   await click('新建空间')
   const goal = '只用给定数值核对 17 与 24 的和。禁止调用工具。'
   if (fromTemplate) {
@@ -348,8 +353,14 @@ async function exercise() {
     await click('', 'dialog fieldset .wf-check input[type=checkbox]')
     await assertFit()
     await capture('03b-method')
-    await click('确认共享所选步骤')
-    await visibleText('已向本机其他项目共享所选步骤')
+    if (extra) {
+      await click('', 'dialog input[aria-label="同时保存星座结构"]')
+      await click('确认共享步骤与星座结构')
+      await visibleText('已保存到星座方法库')
+    } else {
+      await click('确认共享所选步骤')
+      await visibleText('已向本机其他项目共享所选步骤')
+    }
   }
   await assertFit()
   await click('返回空间')
@@ -393,6 +404,7 @@ async function exercise() {
   if (followUp) {
     await click('切换工作台')
     await click('', '.wf-toggle')
+    if (extra) await extra.useLibrary(ui)
     await click('管理已共享方法')
     await visibleText('每项交付列出依据')
     await click('撤回共享')

@@ -65,10 +65,14 @@ pub(super) fn serve(
     session: &Value,
     agent: &Value,
 ) -> Result<Value> {
+    let codex_empty: bool = core.db()?.0.query_row(
+        "SELECT NOT EXISTS(SELECT 1 FROM turns WHERE session=1)", [], |r| r.get(0),
+    )?;
+    let reviewer_empty = session["history"].as_array().is_some_and(Vec::is_empty);
     emit(json!({"ready":[
-        {"id":"1","agent":"codex","title":"A · 隔离任务","available":true,"reason":"","target":codex},
+        {"id":"1","agent":"codex","title":"A · 隔离任务","available":true,"reason":"","empty":codex_empty,"target":codex},
         {"id":session["id"],"agent":"antigravity","title":"B · 隔离复核","available":true,"reason":"",
-         "target":{"runtimeId":agent["runtime"],"model":session["model"],"effort":session["effort"],"catalogEpoch":null}}
+         "empty":reviewer_empty,"target":{"runtimeId":agent["runtime"],"model":session["model"],"effort":session["effort"],"catalogEpoch":null}}
     ]}))?;
     let read = |request: Value| -> Result<Value> {
         let db = core.db()?;
@@ -126,6 +130,8 @@ pub(super) fn serve(
                             | "node"
                             | "propose"
                             | "proposeReview"
+                            | "proposeProductivity"
+                            | "advise"
                             | "captureTemplate"
                             | "proposeTemplate"
                             | "handoff"
