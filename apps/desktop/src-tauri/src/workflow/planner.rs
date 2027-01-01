@@ -172,6 +172,35 @@ fn criterion_line(line: &str) -> Option<&str> {
     .then_some(value.trim())
 }
 
+struct DeliveryItem<'a> {
+    title: &'a str,
+    criterion: Option<&'a str>,
+}
+
+fn item_criterion(line: &str) -> Option<&str> {
+    let (label, value) = line.split_once([':', '：'])?;
+    let name = label.trim();
+    (matches!(
+        name,
+        "本项验收" | "本项验收标准" | "本项验收条件" | "本项验收要求"
+    ) || name.eq_ignore_ascii_case("item acceptance")
+        || name.eq_ignore_ascii_case("item acceptance criteria"))
+    .then_some(value.trim())
+}
+
+fn append_criterion(node: &mut Spec, value: &str) -> Result<()> {
+    node.acceptance.push('\n');
+    node.acceptance.push_str(value);
+    if node.acceptance.chars().count() > 1000 {
+        return Err(format!(
+            "「{}」的验收要求合计超过 1000 字，请精简后重试，或手动建稿。",
+            node.title
+        )
+        .into());
+    }
+    Ok(())
+}
+
 /// A local draft for an artifact-producing task. All provider-to-provider
 /// edges go through an explicit Human selection. The final gate can inspect
 /// all original work, while the coordinator sees only verified material.
@@ -250,6 +279,10 @@ pub(super) fn productivity(goal: String, domain: Option<Domain>, split_items: bo
         "每个 Agent 都会收到总目标。其他成果先由你核对摘录。复核者须使用不同于上游的新会话与服务。"
             .to_string(),
     ];
+    let tailored = goal.lines().any(|line| item_criterion(line).is_some());
+    if tailored && !split_items {
+        return Err("请勾选「按清单逐项交付」，将本项验收要求写在对应任务的下一行，或改为手动建稿。".into());
+    }
     let mut criteria = goal.lines().filter_map(criterion_line);
     if let Some(requirement) = criteria.next() {
         if requirement.is_empty() || criteria.next().is_some() {
@@ -264,13 +297,7 @@ pub(super) fn productivity(goal: String, domain: Option<Domain>, split_items: bo
             &mut summarize,
             &mut gate,
         ] {
-            node.acceptance
-                .push_str(&format!("\n共同验收要求　{requirement}"));
-            if node.acceptance.chars().count() > 1000 {
-                return Err(
-                    "共同验收要求与节点标准合计超过 1000 字，请精简后重试，或手动建稿。".into(),
-                );
-            }
+            append_criterion(node, &format!("共同验收要求　{requirement}"))?;
         }
         reasons.push("已把共同验收要求写入执行、独立复核、产物验证、汇总与最终审批。可逐项修改，原目标仍会发送给所有 Agent。".into());
     }
@@ -279,7 +306,8 @@ pub(super) fn productivity(goal: String, domain: Option<Domain>, split_items: bo
         let items = delivery_items(&goal)?;
         let mut producers = Vec::new();
         let mut shares: Vec<String> = Vec::new();
-        for (i, item) in items.iter().enumerate() {
+        for (i, entry) in items.iter().enumerate() {
+            let item = entry.title;
             let number = i + 1;
             let mut worker = produce.clone();
             worker.id = format!("produce-{number}");
@@ -288,14 +316,25 @@ pub(super) fn productivity(goal: String, domain: Option<Domain>, split_items: bo
             if let Some(previous) = shares.last() {
                 worker.depends_on.push(previous.clone());
             }
-            let mut gate = share.clone();
-            gate.id = format!("share-{number}");
-            gate.title = format!("核对第 {number} 项的交接材料");
-            gate.depends_on = vec![worker.id.clone()];
-            gate.goal = "只选取可同时交给直接下游执行者和复核者的材料，核对接收范围。".into();
+            let mut selection = share.clone();
+            selection.id = format!("share-{number}");
+            selection.title = format!("核对第 {number} 项的交接材料");
+            selection.depends_on = vec![worker.id.clone()];
+            selection.goal = "只选取可同时交给直接下游执行者和复核者的材料，核对接收范围。".into();
+            if let Some(requirement) = entry.criterion {
+                let value = format!("第 {number} 项验收　{requirement}");
+                for target in [
+                    &mut worker, &mut selection, &mut audit, &mut check, &mut summarize, &mut gate,
+                ] {
+                    append_criterion(target, &value)?;
+                }
+            }
             producers.push(worker.id.clone());
-            shares.push(gate.id.clone());
-            nodes.extend([worker, gate]);
+            shares.push(selection.id.clone());
+            nodes.extend([worker, selection]);
+        }
+        if tailored {
+            reasons.push("各项验收要求已写入对应执行、交接与后续核验节点。编辑后请核对各处要求。总目标仍会发给所有 Agent。".into());
         }
         audit.depends_on = shares;
         check.depends_on = producers.clone();
@@ -379,12 +418,23 @@ fn steps(goal: &str) -> Vec<&str> {
 
 // Only expand an explicitly requested, complete list. At four items the
 // longest chain (including a permission node) already uses all 16 layers.
-fn delivery_items(goal: &str) -> Result<Vec<&str>> {
+fn delivery_items(goal: &str) -> Result<Vec<DeliveryItem<'_>>> {
     const ERROR: &str = "请用连续编号或同一种项目符号逐行列出 2 至 4 项不同的交付任务。共同要求放在清单之前，也可取消逐项拆分。";
-    let mut items = Vec::new();
+    const MISPLACED: &str = "本项验收须紧跟对应的清单任务，每项最多填写一条非空要求。";
+    let mut items: Vec<DeliveryItem<'_>> = Vec::new();
     let mut style = None;
+    let mut after_item = false;
     for line in goal.lines().map(str::trim).filter(|line| !line.is_empty()) {
         if criterion_line(line).is_some() {
+            after_item = false;
+            continue;
+        }
+        if let Some(value) = item_criterion(line) {
+            if !after_item || value.is_empty() {
+                return Err(MISPLACED.into());
+            }
+            items.last_mut().ok_or(MISPLACED)?.criterion = Some(value);
+            after_item = false;
             continue;
         }
         let digits = line.bytes().take_while(u8::is_ascii_digit).count();
@@ -397,12 +447,16 @@ fn delivery_items(goal: &str) -> Result<Vec<&str>> {
         let kind = if marker { b'1' } else { line.as_bytes()[0] };
         if style.replace(kind).is_some_and(|previous| previous != kind)
             || (marker && line[..digits] != (items.len() + 1).to_string())
-            || items.contains(&item)
+            || items.iter().any(|entry| entry.title == item)
             || items.len() == 4
         {
             return Err(ERROR.into());
         }
-        items.push(item);
+        items.push(DeliveryItem {
+            title: item,
+            criterion: None,
+        });
+        after_item = true;
     }
     if items.len() < 2 {
         return Err(ERROR.into());

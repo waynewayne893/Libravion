@@ -117,6 +117,82 @@ fn local_scene_selection_uses_domain_phrases_and_preserves_explicit_criteria() -
 }
 
 #[test]
+fn item_criteria_follow_the_exact_worker_and_its_approval_path() -> Result<()> {
+    let st = fixture()?;
+    let split = |goal: &str| {
+        send(
+            &st,
+            json!({"op":"proposeProductivity","goal":goal,"splitItems":true}),
+            T,
+        )
+    };
+    let goal = "学术研究，分别并行\n验收标准：列清资料出处\n1. 核对假设\n  本项验收：标明时间范围\n2. 寻找反例\nItem acceptance: Demonstrate the exception.\n3. 整理局限";
+    let proposal = split(goal)?;
+    let d: Definition = serde_json::from_value(proposal["definition"].clone())?;
+    assert_eq!(d.goal, goal);
+    assert_eq!(d.policy.max_agent_turns, 6);
+    assert_eq!(d.policy.parallel, 1);
+    assert_eq!(
+        proposal["parallelItems"],
+        json!(["produce-1", "produce-2", "produce-3"])
+    );
+    for node in &d.nodes {
+        let shared = matches!(node.id.as_str(), "review" | "verify" | "deliver" | "accept");
+        let first = matches!(node.id.as_str(), "produce-1" | "share-1");
+        let second = matches!(node.id.as_str(), "produce-2" | "share-2");
+        assert_eq!(
+            node.acceptance.matches("第 1 项验收　标明时间范围").count(),
+            usize::from(first || shared),
+            "{}",
+            node.id
+        );
+        assert_eq!(
+            node.acceptance
+                .matches("第 2 项验收　Demonstrate the exception.")
+                .count(),
+            usize::from(second || shared),
+            "{}",
+            node.id
+        );
+        assert_eq!(
+            node.acceptance.contains("列清资料出处"),
+            shared || node.id.starts_with("produce-")
+        );
+        assert!(!node.title.contains("验收　"));
+        assert!(node.agent.is_none());
+    }
+    let p = split(
+        "金融实证\n- 筛选样本\n本项验收条件：缺失与零分开处理\n- 核对分母\n验收要求：注明样本窗口",
+    )?;
+    assert_eq!(p["definition"]["policy"]["maxAgentTurns"], 5);
+    assert!(p["definition"]["nodes"][3]["acceptance"]
+        .as_str()
+        .unwrap()
+        .contains("缺失与零分开处理"));
+    assert!(!p["definition"]["nodes"][5]["acceptance"]
+        .as_str()
+        .unwrap()
+        .contains("缺失与零分开处理"));
+    for bad in [
+        "软件\n本项验收：悬空\n1. 甲\n2. 乙",
+        "软件\n1. 甲\n本项验收：\n2. 乙",
+        "软件\n1. 甲\n本项验收：甲\n本项验收标准：乙\n2. 乙",
+        "软件\n1. 甲\n验收标准：全局\n本项验收：悬空\n2. 乙",
+        "软件\n1. 甲\n本项验收：甲\n2. 甲\n本项验收：乙",
+        &format!(
+            "软件\n1. 甲\n本项验收：{}\n2. 乙\n本项验收：{}",
+            "甲".repeat(500),
+            "乙".repeat(500)
+        ),
+    ] {
+        assert!(split(bad).is_err(), "{bad}");
+    }
+    assert!(propose(&st, goal).is_err());
+    assert_eq!(send(&st, json!({"op":"list"}), T)?, json!([]));
+    Ok(())
+}
+
+#[test]
 fn itemized_productivity_keeps_serial_selections_and_a_single_independent_review() -> Result<()> {
     let st = fixture()?;
     let split = |goal: &str| {

@@ -107,7 +107,7 @@ function Library({ projectId, visible, navigate, energy }: Pick<WorkflowPanelPro
           onClick={() => plan('productivity')}>生成分工与复核计划</button>
       </div>
       <small>生成分工与复核计划时，可单独写一行「验收标准：…」。执行与复核节点会沿用该要求。所有 Agent 都会看到总目标。</small>
-      {splitItems && <small>共同要求写在前面，再用连续编号或同一种项目符号逐行列出 2 至 4 项。每项单独执行和人工交接，计划共需 5 至 7 轮。</small>}
+      {splitItems && <small>共同要求写在前面，再用连续编号或同一种项目符号逐行列出 2 至 4 项。可在单项任务的下一行写「本项验收：列出全部假设」。每项单独执行和人工交接，计划共需 5 至 7 轮。</small>}
       {planError && <p className="wf-error" role="alert">{planError}</p>}
     </div>
     <div className="wf-line">

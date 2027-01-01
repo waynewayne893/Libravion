@@ -467,7 +467,9 @@ for (const choice of ['serial','parallel','undo','bypass','misdirect','missing',
     })
     await ui.click(/^工作流/)
     await ui.input('想完成什么？',goal)
+    assert.doesNotMatch(ui.text(),/本项验收/)
     await ui.input('按清单逐项交付',true)
+    assert.match(ui.text(),/单项任务的下一行写「本项验收/)
     await ui.click('生成分工与复核计划')
     assert.deepEqual(ui.calls.at(-1).request,{op:'proposeProductivity',goal,domain:null,splitItems:true})
     const label = '确认清单各项互不依赖'
