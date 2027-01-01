@@ -425,10 +425,14 @@ export function usePreviewHost(
     if (loading) return
     let disposed = false
     let recovering = false
+    let poll = 0
     const timer = window.setInterval(() => {
       if (disposed || busyRef.current || recovering) return
-      const token = ++generation.current
-      const current = () => !disposed && !busyRef.current && token === generation.current
+      // A timer tick supersedes older polls. Only a new projection or a
+      // recovery attempt supersedes a revision-bound, read-only page.
+      const observation = ++poll
+      let token = generation.current
+      const current = () => !disposed && !busyRef.current && observation === poll && token === generation.current
       const started = performance.now()
       const base = snapshotRef.current
       const tags = pending.current.size ? [] : knownHistory(base)
@@ -438,10 +442,14 @@ export function usePreviewHost(
           const partial = base && tags.length ? resolvePoll(base, response) : response
           const next = partial === null && tags.length ? await previewIpc({ op: 'status' }) : partial
           if (!current() || !isPreviewSnapshot(next)) return
-          if (next !== base) commit(next)
+          if (next !== base) {
+            token = ++generation.current
+            commit(next)
+          }
           measureLocal('status', started)
           if (next.reconnectPending !== true || next.closed || next.noProviderMode ||
               next.storeError || pending.current.size || !current()) return
+          if (next === base) token = ++generation.current
           recovering = true
           try {
             const recovered = await provider.reconnectLost<PreviewSnapshot>()

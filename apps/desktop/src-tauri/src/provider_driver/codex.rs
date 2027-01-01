@@ -82,7 +82,13 @@ impl ProviderDriver for AppServer {
                     let runtime = core.db()?.runtime_id().map_err(|e| json!(e.to_string()))?;
                     host.connect(&core.cwd, Events::new(runtime, move |v| events.emit(v)))
                         .map(|catalog| json!(catalog))
-                        .map_err(|e| json!(e.to_string()))
+                        .map_err(|error| {
+                            #[cfg(target_os = "macos")]
+                            let notice = crate::mac_environment::status::codex_connection::failure(&error.to_string()).1;
+                            #[cfg(not(target_os = "macos"))]
+                            let notice = error.to_string();
+                            json!(notice)
+                        })
                 }
                 Command::ReadAccount => Ok(agent_account::read(&core)),
                 Command::Send(turn, None) => core.send_checked(turn).map(|_| Value::Null),

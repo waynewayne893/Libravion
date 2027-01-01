@@ -12,19 +12,7 @@ fn bindings(runtime: &Path) -> rusqlite::Result<rusqlite::Connection> {
 }
 
 fn failure_kind(detail: &str) -> &'static str {
-    for (pattern, category) in [
-        ("子进程组", "exit"), ("进程组归属", "ownership"),
-        ("专属目录", "home"), ("工作目录", "workspace"),
-        ("签名", "identity"), ("文件已变化", "drift"),
-        ("initialize", "initialize"), ("生效配置", "config"),
-        ("config/", "config"), ("keyring", "keyring"),
-        ("模型目录", "catalog"), ("model/list", "catalog"),
-        ("account/", "account"), ("账号", "account"), ("账户", "account"),
-        ("超时", "timeout"), ("权限", "permission"),
-    ] {
-        if detail.contains(pattern) { return category; }
-    }
-    "unclassified"
+    crate::mac_environment::status::codex_connection::failure(detail).0
 }
 
 fn check_codex(runtime: &Path) {
@@ -142,9 +130,10 @@ fn check_acp(root: &Path, personal: &Path, agent: PreviewAgent, empty_session: b
 #[test]
 #[ignore = "authorized Mac Personal readback only, no turns, exclusive installed profile"]
 fn native_onboarding_readback() {
-    let limited = match std::env::var("LIBRAVION_READBACK_SCOPE").as_deref() {
-        Ok("CODEX_DSH_ONLY_NO_TURNS") => true,
-        Ok("NO_TURNS") => false,
+    let agents = match std::env::var("LIBRAVION_READBACK_SCOPE").as_deref() {
+        Ok("CODEX_ONLY_NO_TURNS") => &[][..],
+        Ok("CODEX_DSH_ONLY_NO_TURNS") => &[PreviewAgent::Dsh][..],
+        Ok("NO_TURNS") => &ALL_PREVIEW_AGENTS[..],
         _ => panic!("Explicit no-message scope required"),
     };
     let Ok(runtime) = crate::mac_desktop::exclusive_test_login() else {
@@ -154,9 +143,8 @@ fn native_onboarding_readback() {
     let dir = tempfile::Builder::new().prefix("native-onboarding-")
         .tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
     check_codex(&runtime);
-    for agent in ALL_PREVIEW_AGENTS {
-        if limited && agent != PreviewAgent::Dsh { continue; }
-        if !check_acp(dir.path(), personal, agent, !limited) {
+    for &agent in agents {
+        if !check_acp(dir.path(), personal, agent, agents.len() == ALL_PREVIEW_AGENTS.len()) {
             let _ = dir.keep();
             panic!("Exit unresolved, isolated ownership retained");
         }
