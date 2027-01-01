@@ -6,6 +6,7 @@ use super::{
     windows_image::{self, Product, Program},
     IsolatedRoots,
 };
+use crate::agent_adapter::dsh_acp::DshInstallProbe;
 use crate::native_preview::{agy_command_path_in, mcode_command_in, PreviewAgent};
 use std::{
     fs::File,
@@ -25,7 +26,26 @@ struct Entry {
     script: Option<PathBuf>,
 }
 
+// Use the same probed entry for onboarding and launch. A verified ASAR
+// member has no independent file metadata in the Windows file system.
+pub(super) fn dsh_available(probe: &DshInstallProbe) -> bool {
+    Entry::dsh(probe).is_ok_and(|entry| {
+        local_path(&entry.exe) && usable_file(&entry.exe) && matches!(entry.payload(), Ok(Some(_)))
+    })
+}
+
 impl Entry {
+    fn dsh(probe: &DshInstallProbe) -> Result<Self, String> {
+        if !probe.installed {
+            return Err(UNAVAILABLE.into());
+        }
+        Ok(Self {
+            product: Product::DeepSeek,
+            exe: PathBuf::from(probe.executable_path.as_deref().ok_or(UNAVAILABLE)?),
+            script: Some(PathBuf::from(probe.cli_path.as_deref().ok_or(UNAVAILABLE)?)),
+        })
+    }
+
     fn locate(roots: &IsolatedRoots, agent: PreviewAgent) -> Result<Self, String> {
         let (product, exe, script) = match agent {
             PreviewAgent::Antigravity => (
@@ -37,17 +57,7 @@ impl Entry {
                 let (node, js) = mcode_command_in(&roots.local_app_data).ok_or(UNAVAILABLE)?;
                 (Product::MiniMax, node, Some(js))
             }
-            PreviewAgent::Dsh => {
-                let probe = super::dsh_probe(roots);
-                if !probe.installed {
-                    return Err(UNAVAILABLE.into());
-                }
-                (
-                    Product::DeepSeek,
-                    PathBuf::from(probe.executable_path.ok_or(UNAVAILABLE)?),
-                    Some(PathBuf::from(probe.cli_path.ok_or(UNAVAILABLE)?)),
-                )
-            }
+            PreviewAgent::Dsh => return Self::dsh(&super::dsh_probe(roots)),
             PreviewAgent::CursorAgent => return Err("当前版本未开放该本机连接。".into()),
         };
         Ok(Self {

@@ -412,15 +412,7 @@ pub(crate) fn snapshot(roots: &IsolatedRoots) -> Value {
     codex["observedArchitecture"] = json!(arch);
     codex["architectureMatchesHost"] = json!(arch.map(|name| name == std::env::consts::ARCH));
     let dsh = dsh_probe(roots);
-    let dsh_ready = dsh.installed
-        && dsh
-            .executable_path
-            .as_deref()
-            .is_some_and(|path| usable_file(Path::new(path)))
-        && dsh
-            .cli_path
-            .as_deref()
-            .is_some_and(|path| usable_file(Path::new(path)));
+    let dsh_ready = windows_acp::dsh_available(&dsh);
     let agy = agy_command_path_in(&roots.local_app_data);
     let mcode = mcode_command_in(&roots.local_app_data);
     let grok = probe_cursor_install_in(
@@ -644,6 +636,43 @@ mod tests {
         drop(again);
         fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"update").unwrap();
         assert!(check_image(&path).is_err());
+    }
+
+    #[test]
+    fn dsh_inventory_checks_the_virtual_cli_and_the_real_archive_without_launching() {
+        use crate::agent_adapter::dsh_acp::tests::synthetic_asar_root;
+        let base = isolated_base("归档入口");
+        let roots = IsolatedRoots::isolated(base.path());
+        let install = roots.local_app_data.join("Programs").join("DeepSeek Harness");
+        let archive = install.join("resources").join("app.asar");
+        let exe = install.join("DeepSeek Harness.exe");
+        fs::create_dir_all(archive.parent().unwrap()).unwrap();
+        for include_cli in [false, true] {
+            let (fixture, _) = synthetic_asar_root("dsh-inventory", Some("fixture"), include_cli);
+            assert_eq!(fixture.parent(), Some(std::env::temp_dir().as_path()));
+            let source = fixture.join("resources").join("app.asar");
+            fs::copy(&source, &archive).unwrap();
+            fs::remove_file(source).unwrap();
+            fs::remove_dir(fixture.join("resources")).unwrap();
+            fs::remove_dir(fixture).unwrap();
+
+            let probe = dsh_probe(&roots);
+            assert_eq!(probe.read_method.as_deref(), Some("asar"));
+            assert_eq!(probe.cli_path.is_some(), include_cli);
+            assert_eq!(snapshot(&roots)["dsh"]["available"], false, "also needs an executable");
+            write(&exe, "inert");
+            if let Some(cli) = probe.cli_path.as_deref() {
+                // A valid archive member is never a stand-alone disk file.
+                assert!(!usable_file(Path::new(cli)));
+            }
+            let view = snapshot(&roots);
+            assert_eq!(view["dsh"]["available"], include_cli);
+            assert_eq!(view["dsh"]["startsProcess"], false);
+            assert_eq!(view["dsh"]["path"], display(&exe));
+            write(&archive, "truncated");
+            assert_eq!(snapshot(&roots)["dsh"]["available"], false);
+            fs::remove_file(&exe).unwrap();
+        }
     }
 
     #[test]
