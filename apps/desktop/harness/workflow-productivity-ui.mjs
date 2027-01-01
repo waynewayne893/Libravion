@@ -29,11 +29,23 @@ export async function planJobs({click,fill,visibleText,until,capture,evidence,js
     for (const i of [1,3,5,7]) assert.ok(['Codex','Antigravity'].includes(labels[i]))
     assert.notEqual(labels[1],labels[5])
     assert.notEqual(labels[3],labels[5])
+    const beforeCheck = evidence.requests.length
+    await click('核对已有分工')
+    await visibleText('仅核对当前可用条件')
+    const rows = await js(`[...document.querySelectorAll('.workflow-panel small')]
+      .filter(e => e.innerText.startsWith('已有指派 · ')).map(e => e.innerText)`)
+    assert.equal(rows.length,4)
+    for (const [i,j] of [1,3,5,7].entries()) {
+      assert.ok(rows[i].includes(labels[j]+' / ') && rows[i].includes('额度未知'))
+    }
+    assert.deepEqual(await titles(),labels)
+    assert.deepEqual(evidence.requests.slice(beforeCheck).map(r=>r.op),['advise'])
     await fill('textarea[aria-label="验收标准"]','本地核对，待补充独立证据。')
+    assert.ok(await js("!document.body.innerText.includes('已有指派 · ')"))
     await click('取消编辑')
     await click('放弃修改')
     await until(goal)
-    plans.push({id,nodes:labels.length,reviewSeparate:true})
+    plans.push({id,nodes:labels.length,reviewSeparate:true,checkedAssignments:rows.length})
   }
   const split = 'input[aria-label="按清单逐项交付"]'
   const parallel = 'input[aria-label="确认清单各项互不依赖"]'
@@ -79,7 +91,8 @@ export async function planJobs({click,fill,visibleText,until,capture,evidence,js
   await click('',split)
   evidence.itemized = { nodes:11, turns:5, serialLayers:11, parallelLayers:9, criteriaVerified:6, itemCriteriaVerified:8, reviewSeparate:true }
   const reads = evidence.requests.slice(start)
-  for (const op of ['proposeProductivity','advise']) assert.equal(reads.filter(r => r.op === op && !r.failed).length,4)
+  assert.equal(reads.filter(r => r.op === 'proposeProductivity' && !r.failed).length,4)
+  assert.equal(reads.filter(r => r.op === 'advise' && !r.failed).length,7)
   assert.ok(reads.every(r => ['list','projectBudget','advise','proposeProductivity'].includes(r.op)))
   evidence.plans = plans
   // Call the B entry through the same isolated Vite / Rust bridge, without

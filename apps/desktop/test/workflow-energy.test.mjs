@@ -132,6 +132,44 @@ test('draft advice preserves manual choices, reserves a fresh reviewer and honor
   assert.deepEqual(run().picks, [])
 })
 
+test('fully assigned and partial drafts check existing executors and reviewers without changing them', () => {
+  const def={nodes:[
+    {id:'work',kind:'agent',agent:'codex',role:'executor',dependsOn:[]},
+    {id:'gate',kind:'agent',agent:'antigravity',role:'auditor',dependsOn:['work']},
+  ],policy:{maxAgentTurns:2,parallel:1}}
+  const advice={projectId:4,suspended:false,projectBudget:{projectId:4,limits:null,blocked:null},
+    tasks:def.nodes.map(n=>({nodeId:n.id,routes:['codex','antigravity'].map(route)}))}
+  const run=(s=[cx,agy],time=now,data=advice)=>suggestDraft(def,data,s,view(),time)
+  const original=structuredClone(def)
+  assert.deepEqual(run().picks,[])
+  assert.deepEqual(run().assigned,[
+    {id:'work',agent:'codex',model:'cx-planner',checked:true},
+    {id:'gate',agent:'antigravity',model:'gemini-fast',checked:true},
+  ])
+  const partial=run([cx,{...agy,empty:false}])
+  assert.match(partial.assigned[1].issue,/空白会话/)
+  assert.match(partial.problem,/空白会话/)
+  assert.match(run([cx,alt]).assigned[1].issue,/受限/)
+  assert.match(run([cx,agy],now+32000).assigned[1].issue,/过期/)
+  assert.equal(run([cx,agy],now+32000).assigned[0].checked,true)
+  for (const [patch,reason] of [[{active:1},/在途/],[{unknown:1},/待核对/],[{blocked:'fixture-secret'},/独立/]]) {
+    const changed=structuredClone(advice)
+    Object.assign(changed.tasks[0].routes[0],patch)
+    const current=run([cx,agy],now,changed)
+    assert.match(current.assigned[0].issue,reason)
+    assert.doesNotMatch(JSON.stringify(current),/id-cx-planner|cx-1|fixture-secret/)
+    assert.equal(current.picks.length,0)
+  }
+  assert.deepEqual(def,original)
+  def.nodes[1].agent=null
+  const result=run([agy])
+  assert.equal(result.picks.length,1)
+  assert.equal(result.picks[0].agent,'antigravity')
+  assert.match(result.assigned[0].issue,/会话/)
+  assert.match(result.problem,/已有指派/)
+  assert.equal(def.nodes[0].agent,'codex')
+})
+
 test('recommendations keep a provider available for independent review even when two earlier model preferences conflict', () => {
   const prefer = (agent,model) => ({ complexity:'standard',preference:'balanced',candidate:{agent,model} })
   const definition = {policy:{maxAgentTurns:3,parallel:1},nodes:[

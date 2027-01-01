@@ -268,7 +268,7 @@ export function Editor({ projectId, sessions = [], energy, draft, onSaved, onCan
           {policy.maxAgentTurns === 0 ? '零轮次可保存草稿，启动前需调整预算或改为人工交付。' : '当前轮次不足，增加预算后才能启动。'}
         </p>}
       </section>
-      {!validation && plan && plan.unassigned > 0 && <DraftAssignments projectId={projectId} definition={def}
+      {!validation && plan && plan.planned > 0 && <DraftAssignments projectId={projectId} definition={def}
         sessions={sessions} energy={energy} apply={nodes => patch({ nodes })} />}
       <div className="wf-line">
         <strong>节点与依赖 · {nodes.length} / {limits.nodes}</strong>

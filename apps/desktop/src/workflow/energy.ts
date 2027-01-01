@@ -285,7 +285,20 @@ function rank(routes: Route[], sessions: readonly SessionChoice[], frame: Energy
 }
 
 type Pick = { id: string; agent: Agent; model: string; checked: boolean }
-type Assignment = { picks: Pick[]; problem?: string }
+type Assigned = Pick | { id: string; agent: Agent; issue: string }
+type Assignment = { picks: Pick[]; assigned?: Assigned[]; problem?: string }
+
+function assignmentIssue(choice: ReturnType<typeof rank>['options'][number] | undefined, fresh: boolean) {
+  if (!choice) return '没有可核对的工作流入口'
+  if (choice.blocked) return '请核对任务独立性与备用指派'
+  if (choice.unknown) return '已有请求待核对'
+  if (choice.active) return '已有在途请求'
+  if (!choice.slot?.ready) return '请核对连接、模型目录和订阅状态'
+  const readings = [...choice.models.values()]
+  if (readings.includes('stale')) return signal.stale
+  if (readings.includes('restricted')) return signal.restricted
+  return fresh ? '缺少独立的空白会话' : '没有匹配当前模型和运行时的可用会话'
+}
 
 // The editor may suggest identities, never select a session, reserve a turn,
 // or change an existing choice. Recheck peer constraints after every pick.
@@ -306,6 +319,7 @@ export function suggestDraft(def: Definition, advice: Advice, sessions: readonly
   // session even when tasks run in sequence. Count only distinct, eligible
   // sessions. Keep their ids out of suggestions and out of the saved plan.
   const fixed: Pick[] = []
+  const assigned: Assigned[] = []
   const fresh = new Set(tasks.filter(n => needsNewSession(tasks,n)).map(n => n.id))
   type Choice = ReturnType<typeof rank>['ranked'][number]
   function modelFor(choice: Choice, picks: Map<string,Pick>) {
@@ -320,13 +334,19 @@ export function suggestDraft(def: Definition, advice: Advice, sessions: readonly
   const trial = new Map<string,Pick>()
   let missingFixed = false
   const todo = tasks.flatMap((task, i) => {
-    if (task.agent && !fresh.has(task.id)) return []
-    const { ranked } = rank(advice.tasks[i]!.routes, sessions, frame, now, task.energy?.candidate, fresh.has(task.id), false)
+    const needsFresh = fresh.has(task.id)
+    const { options, ranked } = rank(advice.tasks[i]!.routes, sessions, frame, now, task.energy?.candidate, needsFresh, false)
     if (task.agent) {
-      const choice = ranked.find(r => r.agent === task.agent)
-      const model = choice && modelFor(choice,trial)
-      if (choice && model) fixed.push({id:task.id,agent:task.agent,model,checked:choice.checked})
-      else missingFixed = true
+      const choice = options.find(r => r.agent === task.agent)
+      const model = choice?.ready && modelFor(choice,trial)
+      if (choice && model) {
+        const pick = {id:task.id,agent:task.agent,model,checked:choice.checked}
+        assigned.push(pick)
+        if (needsFresh) fixed.push(pick)
+      } else {
+        assigned.push({id:task.id,agent:task.agent,issue:assignmentIssue(choice,needsFresh)})
+        if (needsFresh) missingFixed = true
+      }
       return []
     }
     const excluded = incompatible(def.nodes,task)
@@ -390,9 +410,13 @@ export function suggestDraft(def: Definition, advice: Advice, sessions: readonly
     }
   }
   const ordered = tasks.flatMap(n => picks.get(n.id) ?? [])
+  const result: Assignment = { picks:ordered, ...(assigned.length && { assigned }) }
   if (missingFixed || tasks.some(t => fresh.has(t.id) && !t.agent && !picks.has(t.id))) {
-    return { picks:ordered, problem:'部分复核或独立复算缺少可用的独立空白会话。请核对各自的连接、模型和指派。' }
+    result.problem = '部分复核或独立复算缺少可用的独立空白会话。请核对各自的连接、模型和指派。'
+  } else if (picks.size < todo.length) {
+    result.problem = '部分节点未找到可用或独立的会话，请核对后手动指派。'
+  } else if (assigned.some(item => 'issue' in item)) {
+    result.problem = '部分已有指派当前不可用。请核对后手动修改，已有选择仍然保留。'
   }
-  if (picks.size < todo.length) return { picks:ordered, problem:'部分节点未找到可用或独立的会话，请核对后手动指派。' }
-  return { picks:ordered }
+  return result
 }

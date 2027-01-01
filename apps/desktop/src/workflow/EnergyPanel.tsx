@@ -125,6 +125,7 @@ export function DraftAssignments({ projectId, definition, sessions, energy, appl
   const [snapshot, setSnapshot] = useState<{ source: Definition; advice: Advice; until: number }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const complete = !definition.nodes.some(n => n.kind === 'agent' && !n.agent)
   const active = snapshot?.source === definition && snapshot.advice.projectId === projectId ? snapshot : undefined
   const now = useObservedTime(energy, active?.until)
   const current = active && now < active.until && now >= active.until - 60_000
@@ -159,10 +160,15 @@ export function DraftAssignments({ projectId, definition, sessions, energy, appl
     }))
   }
   return <div className="wf-stack">
-    <button tabIndex={0} type="button" disabled={busy} onClick={inspect}>{busy ? '核对中…' : '按当前会话建议分工'}</button>
+    <button tabIndex={0} type="button" disabled={busy} onClick={inspect}>{busy ? '核对中…' : complete ? '核对已有分工' : '按当前会话建议分工'}</button>
     {error && <small role="alert">{error}</small>}
     {active && !current && <small>建议已过期，请重新核对。</small>}
     {result && <div className="wf-note wf-stack">
+      {result.assigned?.map(p => <small key={p.id}>
+        已有指派 · {definition.nodes.find(n => n.id === p.id)?.title} · {agentName(p.agent)}
+        {'issue' in p ? ' · ' + p.issue : ' / ' + p.model + ' · ' + (p.checked ? '额度有可用读数' : '额度未知，需核对套餐')}
+      </small>)}
+      {complete && result.assigned && <small>仅核对当前可用条件。模型是匹配项，不切换会话、预留轮次或提交任务。</small>}
       {result.picks.map(p => <small key={p.id}>{definition.nodes.find(n => n.id === p.id)?.title}
         {' · '}{agentName(p.agent)} / {p.model} · {p.checked ? '额度有可用读数' : '额度未知，需核对套餐'}</small>)}
       {result.problem && <small role="status">{result.problem}</small>}
