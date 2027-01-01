@@ -199,7 +199,8 @@ pub(crate) fn confirm_acp(app: &tauri::AppHandle, agent: PreviewAgent) -> Result
             if agent == PreviewAgent::MiniMaxCode
                 && launch.program.needs_confirmation(&core.data_root)?
             {
-                app.state::<crate::agent_auth::Host>().changing_minimax_program()?;
+                app.state::<crate::agent_auth::Host>()
+                    .changing_minimax_program()?;
             }
             Ok(())
         },
@@ -224,11 +225,17 @@ mod tests {
         let roots = IsolatedRoots::isolated(dir.path());
         let data = &roots.data_root;
         fs::create_dir_all(data).unwrap();
-        let exe = roots.local_app_data.join("agy/bin/agy.exe");
+        // Commands compare raw OS strings. Construct the positive case just
+        // like agy_command_path_in, using the platform separator at every join.
+        let exe = roots.local_app_data.join("agy").join("bin").join("agy.exe");
         fs::create_dir_all(exe.parent().unwrap()).unwrap();
         fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
         let entry = Entry::locate(&roots, PreviewAgent::Antigravity).unwrap();
         assert!(entry.matches(Command::new(&exe).arg("acp")));
+        let mixed = roots.local_app_data.join("agy/bin/agy.exe");
+        assert_eq!(mixed, exe);
+        assert_ne!(mixed.as_os_str(), exe.as_os_str());
+        assert!(!entry.matches(Command::new(&mixed).arg("acp")));
         assert!(!entry.matches(Command::new("agy.exe").arg("acp")));
         assert!(Entry::locate(&roots, PreviewAgent::CursorAgent).is_err());
         let first = entry.open().unwrap();
@@ -257,16 +264,52 @@ mod tests {
     }
 
     #[test]
+    fn empty_dsh_override_matches_the_native_launcher_but_a_missing_override_stays_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut roots = IsolatedRoots::isolated(dir.path());
+        let install = roots
+            .local_app_data
+            .join("Programs")
+            .join("DeepSeek Harness");
+        let exe = install.join("DeepSeek Harness.exe");
+        let script = install
+            .join("resources")
+            .join("app.asar")
+            .join("dsh")
+            .join("node_modules")
+            .join("@deepseek-ai")
+            .join("dsh-desktop-host")
+            .join("lib")
+            .join("cli.js");
+        write(&exe, b"discovery only");
+        write(&script, b"discovery only");
+        let mut cmd = Command::new(&exe);
+        cmd.arg("--expose-internals")
+            .arg(&script)
+            .args(["--profile", "acp"]);
+        for value in [None, Some(PathBuf::new())] {
+            roots.dsh_root = value;
+            assert!(Entry::locate(&roots, PreviewAgent::Dsh)
+                .unwrap()
+                .matches(&cmd));
+        }
+        roots.dsh_root = Some(dir.path().join("absent"));
+        assert!(Entry::locate(&roots, PreviewAgent::Dsh).is_err());
+    }
+
+    #[test]
     fn package_or_entry_swap_blocks_the_original_runtime_before_any_process_starts() {
         let dir = tempfile::tempdir().unwrap();
         let roots = IsolatedRoots::isolated(dir.path());
         let data = &roots.data_root;
         fs::create_dir_all(data).unwrap();
-        let node = roots.local_app_data.join("MiniMaxCode/cli/node.exe");
-        let script = node
-            .parent()
-            .unwrap()
-            .join("node_modules/@minimax-ai/code/cli.js");
+        let cli = roots.local_app_data.join("MiniMaxCode").join("cli");
+        let node = cli.join("node.exe");
+        let script = cli
+            .join("node_modules")
+            .join("@minimax-ai")
+            .join("code")
+            .join("cli.js");
         write(&script, b"entry point");
         fs::copy(std::env::current_exe().unwrap(), &node).unwrap();
         let mini = Entry::locate(&roots, PreviewAgent::MiniMaxCode).unwrap();
@@ -274,10 +317,19 @@ mod tests {
             assert!(mini.matches(Command::new(&node).arg(&script).arg(op)));
         }
         assert!(!mini.matches(Command::new(&node).arg("other.js").arg("acp")));
-        let archive = dir.path().join("resources/app.asar");
+        let mixed = cli.join("node_modules/@minimax-ai/code/cli.js");
+        assert_eq!(mixed, script);
+        assert_ne!(mixed.as_os_str(), script.as_os_str());
+        assert!(!mini.matches(Command::new(&node).arg(&mixed).arg("acp")));
+        let archive = dir.path().join("resources").join("app.asar");
         write(&archive, b"synthetic archive backing file");
-        let virtual_file =
-            archive.join("dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js");
+        let virtual_file = archive
+            .join("dsh")
+            .join("node_modules")
+            .join("@deepseek-ai")
+            .join("dsh-desktop-host")
+            .join("lib")
+            .join("cli.js");
         let deepseek = Entry {
             product: Product::DeepSeek,
             exe: node.clone(),
@@ -301,7 +353,7 @@ mod tests {
                 let other = Entry {
                     product: entry.product,
                     exe: entry.exe.clone(),
-                    script: Some(source.join("other/cli.js")),
+                    script: Some(source.join("other").join("cli.js")),
                 };
                 assert_eq!(other.payload().unwrap(), Some(source.as_path()));
                 assert!(other.open().unwrap().pin(data).is_err());

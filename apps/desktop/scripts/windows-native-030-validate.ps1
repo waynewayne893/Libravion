@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   Creates a data root whose path contains spaces and Chinese characters,
-  then runs the Windows runtime / Job Object tests. Uses synthetic peers
+  then runs the Windows runtime, account and Job Object tests. Uses synthetic peers
   only. Does not install, sign, publish, or call provider accounts.
 #>
 [CmdletBinding()]
@@ -56,8 +56,9 @@ try {
     Assert-NoReparsePoint $dir
   }
   # The offline child enables no-provider mode for its own lifetime. The
-  # other cases only use the repository's Node peer and Windows Job Objects.
-  cargo test --locked --bin Libravion -- --test-threads=1 windows_runtime:: windows_process:: process_host:: provider_driver::tests::session_checks::
+  # account cases use synthetic records and test-owned processes only.
+  # Include the confirmation, login cancellation and stale billing regressions.
+  cargo test --locked --bin Libravion -- --test-threads=1 windows_runtime:: windows_process:: process_host:: agent_auth::tests:: provider_driver::tests::session_checks::
   if ($LASTEXITCODE) { throw 'Windows native validation tests failed' }
 } finally {
   foreach ($name in $vars) { [Environment]::SetEnvironmentVariable($name, $prior[$name], 'Process') }
@@ -65,4 +66,4 @@ try {
 }
 
 Write-Output "WINDOWS_NATIVE_030_VALIDATE_OK=$DataRoot"
-Write-Output 'SCENARIOS=paths,discovery,connect-failure-refresh,session-recovery,stop-tree,legacy-records,offline,public-status'
+Write-Output 'SCENARIOS=paths,discovery,connect-failure-refresh,session-recovery,stop-tree,legacy-records,offline,public-status,program-choice,login-cancel,billing-refresh'

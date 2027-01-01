@@ -347,7 +347,9 @@ pub(crate) fn confirm_codex(
 }
 
 fn dsh_probe(roots: &IsolatedRoots) -> DshInstallProbe {
-    if let Some(root) = &roots.dsh_root {
+    // Match agent_adapter::dsh_acp::default_dsh_root. An empty override
+    // selects the official location. A nonempty override never falls back.
+    if let Some(root) = roots.dsh_root.as_deref().filter(|p| !p.as_os_str().is_empty()) {
         return DshInstallProbe::probe_root(root);
     }
     let root = roots

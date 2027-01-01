@@ -66,6 +66,18 @@
 
 　　[逐轮样本及身份摘要](../../../apps/desktop/perf/mac-p2/readiness-030.json) 可用 `python3 -B apps/desktop/perf/mac-p2/readiness.py` 在任一平台复算。要从 Mac 原始采集重新生成，依次传预集成对照目录、修复后对照目录和新 JSON 路径。复算不启动应用。
 
+　　70848b4c755a7d8d481cfdf87239822ef35b6922 按同一 P1 对照及原 P2 脚本复测 8 对，另有预跑 1 对和 8 次窗口可见性中断。两版各核对 10,880 个片段、4,096 轮历史，完整性通过。主程序和测试应用分开构建。用 pair.py 的固定 P1 输入，沿用 run.py、summary.py、verify.check 与 readiness.reduce_pair，未调整阈值。原始身份、样本和统计的本机复算文件 SHA-256 为 5eac63e73a30d56f173d1a20df36298f835e0999b66c06cd496caa3c6ac59fd8。
+
+| 指标 | 中位数 | 最低–最高 | 达标轮次 | 上限 |
+| --- | ---: | ---: | ---: | ---: |
+| 首开 ms | 73.5 | 61–123 | 5/8 | 80 |
+| 切换 ms | 33 | 32–33 | 8/8 | 60 |
+| 主峰 MiB | 379.324 | 365.222–389.332 | 8/8 | 400 |
+| 空闲 CPU | 1.135% | 0.476%–1.901% | 2/8 | 0.70% |
+| 流式 CPU | 25.684% | 17.055%–35.425% | 8/8 | 40% |
+
+　　本组达到 5/6。P1 同场空闲 CPU 中位 1.532%，范围 0.745%–4.574%，0/8 达标。高波动下不把两者的差异归因于具体补丁。空闲 CPU 仍未达标。70848b4c 的 ARM64 主程序通过发布边界，隔离 WKWebView 在 800、1024、1280 三种宽度下完成引导与重新检测，厂商启动为 0。
+
 ## Windows 隔离
 
 　　原验证脚本常会在受保护 LOCALAPPDATA 下选择默认 TEMP，然后被自己的隔离检查拒绝。复用 windows-qa-isolation.ps1，选择全新隔离目录，隔离数据、构建、测试临时目录，结束后恢复调用者环境。Rust 临时目录改用已锁定的 tempfile，避免 PID 复用时删除同名目录。Windows Codex 启动前复用现有打包程序的 PE 判据并核对架构。首次观测后同一进程内阻断路径或内容漂移，持有只读句柄直至连接返回。增加 Windows 测试宿主自身架构、空路径、未完成安装和同路径替换回归。[首次 D 线 Windows CI](https://github.com/waynewayne893/Libravion/actions/runs/53085023528/job/164383305089) 原生 684 项通过、4 项忽略，发布边界通过。对应 [Mac 作业](https://github.com/waynewayne893/Libravion/actions/runs/53085023528/job/164383305477) 1110 项通过、1 项失败、15 项忽略。Windows 私有程序绑定类型与 Mac 生命周期受限类型同名，触发跨文件构造检查。本机复现后将 Windows 私有类型改名为 ImageBinding，保留原有门禁和全部断言。
@@ -97,6 +109,16 @@
 　　[Mac 作业 164401248510](https://github.com/waynewayne893/Libravion/actions/runs/53090675950/job/164401248510) 1,119 项通过、17 项忽略、1 项失败。用同一个测试二进制和同一目录复现 session_lifecycle_tests.rs 第 279 行失败。经 /tmp 别名写入被 O_NOFOLLOW_ANY 拒绝，经 /private/tmp 路径写入通过。复用 mac_personal_lifecycle.rs 中的做法，仅让合成测试在创建临时目录前解析真实路径，保留全部生产检查和断言。
 
 　　修复后在 Mac ARM64 重新通过 /tmp 别名运行归档与并发回归。四路取消、同库多产品连接检查和重启时归档保护均通过。Windows 的同一组测试仍以原生作业结果为准。
+
+　　[Windows 作业 164441166989](https://github.com/waynewayne893/Libravion/actions/runs/53103404145/job/164441166989) 在 25e4b2b6 已通过上述两项并发回归。694 项通过、5 项忽略，新增的两项 ACP 测试在比对命令路径时失败。样本通过单次 join 传入含正斜杠的多级路径，宿主按目录逐级 join。两者可指向同一个文件，但不同于真正传给 Command 的原始字符串。正例现逐级构造，原混合写法作为不匹配反例。保留原生身份与路径核对。
+
+　　DeepSeek 的 Windows 发现已对齐既有 default_dsh_root。空目录变量沿用官方安装位置，非空但不存在的明确指定不会触发回退。Windows 目标含测试的交叉检查通过。windows-native-030-validate.ps1 同步纳入账户取消、程序变化和订阅回执顺序的合成回归，脚本执行及清洁用户验收仍等指定 Windows 节点。
+
+### 给 Track A 的最小共享接线请求
+
+　　Windows 安装后再检测使用真实 Desktop 组件和合成 IPC 复现。启动时 Codex 缺失，安装向导返回唯一候选后，desktop_environment 已查询一次，Codex discover 总计仍为一次，界面同时出现候选提示和入口未发现，重连按钮仍禁用。onAfterAuthProbe 只更新 ACP，无法更新桌面持有的 Codex 发现状态。
+
+　　建议仅在 Desktop.tsx 已有 AgentAccountCenter 参数中增加一行 onCodexInstallDetected={access.refreshWindowsProgram}。D 在原安装引导、账户卡与 providers/useProviderAccess.ts 中处理。只在 Windows 断开且空闲时重新请求既有只读 discover，保留手动确认、拒绝迟到回包和阻断自动连接。原 ACP 刷新照常执行，不改 Google 主账户、工作流或权限。由 A 接线或经明确授权由 D 加此行后交给 A 集成。
 
 ## Codex 断线恢复
 
