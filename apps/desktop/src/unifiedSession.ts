@@ -242,7 +242,7 @@ export function previewSessionsToUnified(
       sourceId: session.id,
       title: session.title,
       ...(session.localTitleSupported === true ? { localTitleSupported: true } : {}),
-      ...lifecycleField(session, session.history.length),
+      ...lifecycleField(session, (session.historyOffset ?? 0) + session.history.length),
       ...activityField(activity),
       status,
       updatedAt: session.createdAt ? session.createdAt * 1000 : null,

@@ -136,14 +136,39 @@ fn recheck(
     Ok(Some(choice))
 }
 
-pub(super) fn report(core: Option<&crate::Core>) -> &'static str {
+// A changed selection can still be a known, signed release. Keep its label
+// separate from the binding decision. Neither is permission to start ACP.
+pub(super) fn report(core: Option<&crate::Core>) -> (&'static str, Option<String>) {
     let (Some(core), Some(directory)) = (core, install_dir()) else {
-        return "unavailable";
+        return ("unavailable", None);
     };
-    match verified_selection(core, &directory) {
+    let mut version = None;
+    let checked = recheck(
+        || Selection::read(&core.db().map_err(|_| ())?.0, &directory),
+        |path| {
+            let current = Selection::inspect(path)?;
+            version = Some(current.version.clone());
+            Ok(current)
+        },
+    );
+    let state = match checked {
         Ok(None) => "unbound",
         Ok(Some(_)) => "bound",
         Err(_) => "changed",
+    };
+    (state, version)
+}
+
+impl Selection {
+    pub(super) fn binding_notice(&self) -> String {
+        let prefix = KNOWN.iter()
+            .find(|(v, _)| *v == self.version)
+            .map(|(_, digest)| &digest[..16])
+            .unwrap_or("未知");
+        format!(
+            "Antigravity {} · Google 签名已核验\n{}\n程序摘要前缀 {prefix}\n只保存程序位置。回到账户中心后，请另行确认运行授权。不会登录、连接或发送消息。",
+            self.version, self.path.display()
+        )
     }
 }
 
@@ -173,6 +198,25 @@ pub(crate) fn require_selection(core: &crate::Core) -> crate::Ipc<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_update_needs_a_new_binding_and_has_an_identifiable_native_prompt() {
+        let saved = Selection {
+            path: "/用户 测试/.local/bin/agy".into(),
+            fingerprint: "old".into(),
+            version: "1.6.4".into(),
+        };
+        let newer = Selection {
+            version: "1.6.6".into(),
+            fingerprint: "new".into(),
+            ..saved.clone()
+        };
+        assert!(recheck(|| Ok(Some(saved.clone())), |_| Ok(newer.clone())).is_err());
+        let notice = newer.binding_notice();
+        assert!(notice.contains("1.6.6") && notice.contains("af5cb9c6a6a336a4"));
+        assert!(notice.contains("另行确认运行授权"));
+        assert!(recheck(|| Ok(Some(newer.clone())), |_| Ok(newer.clone())).is_ok());
+    }
 
     #[test]
     fn every_pinned_release_maps_only_to_its_own_version() {

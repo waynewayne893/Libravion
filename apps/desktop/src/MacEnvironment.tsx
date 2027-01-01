@@ -8,6 +8,7 @@ type Installation = {
   version: string | null
   cli: boolean
   cliVersion?: string | null
+  candidateCount?: number
   embedded: boolean
 }
 type LocalTools = {
@@ -33,6 +34,7 @@ type Inspection = {
   antigravity?: 'unbound' | 'bound' | 'changed' | 'unavailable'
   standalone?: boolean
   agyCandidate?: boolean
+  agyVerifiedVersion?: string | null
   permitted?: boolean
   enabled?: boolean
   approved?: boolean
@@ -49,6 +51,7 @@ function validReport(value: Inspection) {
   const ids = new Set(ACCOUNT_AGENT_FACTS.map(item => item.id))
   return value?.offline === false && typeof value.personal === 'boolean' &&
     (value.antigravity === undefined || ['unbound', 'bound', 'changed', 'unavailable'].includes(value.antigravity)) &&
+    (value.agyVerifiedVersion == null || numericVersion(value.agyVerifiedVersion)) &&
     [value.installerBound, value.selected, value.standalone, value.agyCandidate].every(flag => flag === undefined || typeof flag === 'boolean') &&
     typeof value.permitted === 'boolean' && typeof value.enabled === 'boolean' && typeof value.approved === 'boolean' &&
     ['missing', 'verified', 'rejected'].includes(value.package ?? '') &&
@@ -56,6 +59,8 @@ function validReport(value: Inspection) {
     tools.agents.every(item => item && ids.delete(item.id) &&
       [item.app, item.cli, item.embedded].every(b => typeof b === 'boolean') &&
       (item.version === null || (item.app && numericVersion(item.version))) &&
+      (item.candidateCount === undefined || (Number.isSafeInteger(item.candidateCount) &&
+        item.candidateCount >= 0 && (item.candidateCount > 0) === item.cli)) &&
       (item.cliVersion == null || (item.cli && numericVersion(item.cliVersion))) &&
       (!item.embedded || item.id === 'codex')) &&
     (value.antigravity !== 'bound' || (value.personal && tools.agents.some(item => item.id === 'antigravity' && item.cli))) &&
@@ -105,6 +110,7 @@ export function installationLabel(report: Inspection | null | undefined, id: Acc
   }
   const item = report.tools?.agents.find(a => a.id === id)
   if (!item) return '未知'
+  if (item.candidateCount && item.candidateCount > 1) return '发现多个命令行程序，请核对要使用的版本'
   if (item.embedded && !item.cli) return '仅发现内嵌工具'
   if (item.cli && item.cliVersion) return `发现 CLI ${item.cliVersion}`
   if (item.app && item.cli) return '应用与 CLI'
@@ -144,7 +150,7 @@ export async function chooseMacCli(id: AccountAgentId, automatic = false) {
         ? '请选择官方独立版目录内的 bin/codex，或安装随附的 0.179.0 版本。'
         : '已找到候选文件。当前无法核验此版本和来源，未启用连接。' }
       case 'rejected': return id === 'antigravity'
-        ? { checked: true, message: '无法核验官方 ARM64 版 的签名、文件或权限，未保存选择。' }
+        ? { checked: true, message: '无法核验官方 ARM64 程序的签名、版本或文件权限，未保存选择。' }
         : { checked: id === 'codex', message: '安装校验失败。请使用随附的独立包修复后重新检查。' }
       case 'antigravityBound':
         if (id === 'antigravity') return { checked: true, bound: true, message: '已核验并保存 Antigravity CLI。尚未登录或连接。' }

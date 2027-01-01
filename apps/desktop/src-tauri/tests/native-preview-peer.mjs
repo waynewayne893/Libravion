@@ -35,7 +35,7 @@ const optionsFor = s => {
     snapshot.find(o => o.id === 'model').currentValue = s.model
     const effort = snapshot.find(o => o.id === 'reasoning_effort')
     effort.currentValue = s.effort
-    if (scenario === 'dsh-dependent-effort' && s.model !== dshModelDefault) {
+    if (scenario === 'dsh-dependent-effort' && s.model === dshModelDefault) {
       effort.options = [{value:'',name:'Provider default'}, {value:'high',name:'High'}]
     }
     return snapshot
@@ -116,7 +116,7 @@ function newSession(sessionCwd) {
   sessions[sid] = {
     cwd: sessionCwd,
     model: agent === 'dsh'
-      ? dshModelDefault
+      ? (scenario === 'dsh-dependent-effort' ? '["deepseek-account","deepseek-v4-pro"]' : dshModelDefault)
       : agent === 'minimax-code'
         ? 'minimax/MiniMax-M3.1-Flash'
         : agent === 'cursor-agent'

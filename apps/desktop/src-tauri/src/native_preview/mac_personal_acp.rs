@@ -666,9 +666,10 @@ pub(crate) async fn enable_mac_agent_runtime(
         let expected = host.while_mac_idle(agent, || Ok(opted_in_entry(&core.data_root, agent)))?;
         let (fingerprint, path_label) = verify_runtime(agent).map_err(|e| e.to_string())?;
         let mode = if personal_profile { "personal" } else { "isolated" };
+        let release = pinned_release(agent, &fingerprint).unwrap_or("未知版本");
         let disclosure = match agent {
             PreviewAgent::Antigravity => format!(
-                "将启用 Antigravity 本机 ACP 运行。\n路径：{path_label}\n摘要：{}\n模式：{}\n保护：发送前实时校验额度分组，0% 或受限分组硬拦截，禁止动用 AI credits；工具权限默认自动拒绝。",
+                "将启用 Antigravity {release} 本机 ACP 运行。\n路径：{path_label}\n摘要：{}\n模式：{}\n保护：发送前实时校验额度分组，0% 或受限分组硬拦截，禁止动用 AI credits；工具权限默认自动拒绝。",
                 &fingerprint[..16],
                 if personal_profile { "复用现有 Google 官方登录（禁用默认扩展与遥测）" } else { "完全隔离空目录" }
             ),
@@ -682,7 +683,7 @@ pub(crate) async fn enable_mac_agent_runtime(
                 if personal_profile { "使用个人 ~/.minimax（可能触发本地库迁移）" } else { "隔离 --profile libravion-iso（不动 ~/.minimax）" }
             ),
             PreviewAgent::CursorAgent => format!(
-                "将启用 Grok Build 旧版命令行协议核对。\n路径：{path_label}\n摘要：{}\n提示：须先在官方 CLI 执行 cursor-agent login；当前仅核对连接，不支持发送或恢复、关闭远端会话，工具权限默认拒绝。",
+                "将启用 Grok Build 旧版命令行协议核对（{release}）。\n路径：{path_label}\n摘要：{}\n提示：须先在官方 CLI 执行 cursor-agent login；当前仅核对连接，不支持发送或恢复、关闭远端会话，工具权限默认拒绝。",
                 &fingerprint[..16]
             ),
         };

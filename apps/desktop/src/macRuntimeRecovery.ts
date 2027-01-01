@@ -83,3 +83,27 @@ export function macConnectionWarning(state?: PreviewAgentState) {
 export function macConnectionIssue(state?: PreviewAgentState): string {
   return macConnectionWarning(state)?.reason ?? ''
 }
+
+// Display-only. Permission is always rechecked in the native confirmation
+// command and again before launch. No inferred model or account eligibility.
+export function macProgramChange(state?: PreviewAgentState, verified?: string | null) {
+  const saved = state?.macLifecycle
+  if (!state || !saved?.authorized || !['idle', 'failed'].includes(saved.phase) ||
+      state.connected || state.connecting || state.safeToStart || macRecovery(state)) return null
+  const release = (v: unknown) => typeof v === 'string' && /^\d{1,4}(?:\.\d{1,4}){1,3}$/.test(v) ? v : null
+  const before = release(saved.approvedVersion)
+  const current = release(verified)
+  const pending = state.reason === '程序版本或摘要已变化，请在「Agent 与账户」重新核验并授权。'
+  if (pending) {
+    const label = before && current && before !== current
+      ? '上次授权 ' + before + '，本机已核验 ' + current + '。'
+      : '本机程序已变化，原运行授权已失效。'
+    return { label: '需要重新授权', detail: label + '请核对原生窗口中的程序和使用范围。确认后再连接，取消会保留原记录。', renew: true }
+  }
+  // Raw OS and protocol errors may contain paths, private addresses or keys.
+  return {
+    label: '程序核验未通过',
+    detail: '未确认原程序的版本、签名或安装位置。请检查官方安装并重新检测。原授权不会自动转移。',
+    renew: false,
+  }
+}

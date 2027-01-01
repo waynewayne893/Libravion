@@ -243,3 +243,7 @@ fn personal_exit_receipt_has_one_host_no_process_arguments_and_requires_admissio
         assert!(route(json!({"provider":"antigravity","action":invalid})).is_none());
     }
 }
+
+#[cfg(target_os = "macos")]
+#[path = "status_perf.rs"]
+mod status_perf;
