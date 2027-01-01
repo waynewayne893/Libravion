@@ -1,7 +1,7 @@
 // Independent offline calculation. Reads only the selected message from
 // stdin. Never imports the producer or executes its code.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { json } from 'node:stream/consumers'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 
@@ -109,7 +109,7 @@ export function independentReview(id, selection) {
 // The runner supplies the exact JSON-encoded handoff sent to the existing
 // ACP transport fixture. Its acknowledgement is never a substantive review.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const text = JSON.parse(readFileSync(0,'utf8'))
+  const text = await json(process.stdin)
   assert.ok(text.startsWith('【Libravion · 工作流任务 v1】\n'))
   assert.doesNotMatch(text,/SCOPE_LOCAL|PLAN_LOCAL|CORRECTION_LOCAL|PRODUCER_LOCAL|Hello world/)
   const body = JSON.parse(text.slice(text.indexOf('{')))

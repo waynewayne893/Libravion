@@ -31,7 +31,10 @@ function validate(id,{receipt:r,files}) {
   const input = chosen(id)
   assert.equal(r.case,id)
   assert.equal(r.synthetic,true)
-  assert.equal(r.boundaries.liveProviderRequests,0)
+  assert.deepEqual(r.boundaries, {codex:'synthetic turn rows',acp:'local DSH and Antigravity fixture acknowledgements',
+    review:'separate offline computation',human:'simulated',liveProviderRequests:0})
+  assert.deepEqual(r.projection,{validated:43,mapped:29,previews:5,
+    verified:['locked','published','reassigned','rejected','reused','shared']})
   for (const key of ['scope','goal','plan','acceptance']) assert.equal(r[key],input[key])
   assert.equal(r.state,'done')
   assert.equal(r.coldReopens,2)
@@ -72,7 +75,7 @@ function validate(id,{receipt:r,files}) {
     const result = verify(id,selected,audit,scratch)
     assert.deepEqual(JSON.parse(files['verification.json']),result)
     assert.ok(files['delivery.md'].includes(result.handover))
-    console.log(id, result.summary, '·', r.events, 'events')
+    console.log(id, result.summary, '·', r.events, 'events ·', r.projection.validated, 'checked responses')
   } finally {
     assert.equal(dirname(realpathSync(scratch)),parent)
     assert.ok(basename(scratch).startsWith('libravion-recheck-'))
@@ -98,7 +101,8 @@ function replay(path) {
   assert.equal(list,checksums(root),'file integrity mismatch')
   const source = JSON.parse(checkedText(root,'source.json'))
   assert.match(source.revision,/^[0-9a-f]{40}$/)
-  assert.ok(source.synthetic)
+  assert.equal(source.synthetic,true)
+  assert.equal(typeof source.dirty,'boolean')
   for (const id of projects) {
     const dir = join(root,id)
     const files = Object.fromEntries(names(id).map(n => [n,checkedText(dir,n)]))
@@ -111,7 +115,8 @@ function replay(path) {
 function generate(parent) {
   const git = (...args) => execFileSync('git',args,{cwd:native,encoding:'utf8'}).trim()
   const revision = git('rev-parse','HEAD')
-  const dirty = Boolean(git('status','--porcelain','--untracked-files=normal','--', '..'))
+  const changed = () => Boolean(git('status','--porcelain','--untracked-files=normal','--','..'))
+  const dirty = changed()
   const result = spawnSync('cargo',['test','--offline','--locked','--bin','Libravion','workflow::tests::scenarios::',
     '--','--nocapture','--test-threads=1'],{
     cwd:native, encoding:'utf8', maxBuffer:8*1024*1024,
@@ -120,6 +125,7 @@ function generate(parent) {
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(result.stderr.slice(-2100) + result.stdout.slice(-850))
   assert.equal(git('rev-parse','HEAD'),revision)
+  assert.equal(changed(),dirty)
   const records = result.stdout.split(/\r?\n/).filter(line => line.startsWith('PRODUCTIVITY_RESULT '))
     .map(line => JSON.parse(line.slice('PRODUCTIVITY_RESULT '.length)))
   assert.deepEqual(records.map(r => r.receipt.case).sort(),projects.slice().sort())
@@ -136,6 +142,7 @@ function generate(parent) {
     '# Libravion · 三类生产力任务（合成数据验证）','',
     '　　[软件补丁](software/change.diff) · [金融样本及结果](empirical/result.json) · [研究论证](research/argument.md)','',
     '　　每个目录中的 delivery.md 是交付说明，review.json 是独立程序的复核，verification.json 是产物实跑结果，receipt.json 是工作流回执。五轮中包括一次被驳回的首轮执行。请求结束与人工验收分别记录。','',
+    '　　projection 按时间重放每条已接受的合成命令与响应，核对前端命令、工作流、Universe 投影和关键组件。它不证明安装版已经接入。','',
     '　　仅使用合成样本、模拟人工操作、Codex 测试账本和本地 ACP 程序。回执里的 Agent 名称只标识被测试的接口。复算由单独脚本完成。未发起真实厂商请求，未验证真实订阅计费。','',
     '　　在 source.json 对应的源码根目录，用 node apps/desktop/harness/workflow-productivity-check.mjs --verify 后接本目录路径，复验校验和、事件顺序、文件及结果。去掉 --verify 和路径可从头重跑三套任务。需要 Node、Git 与项目已缓存的 Rust 依赖。','',
   ].join('\n'))

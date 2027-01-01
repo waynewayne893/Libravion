@@ -3,6 +3,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { json } from 'node:stream/consumers'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 import { chosen, filesFor, sha256 } from './workflow-cases.mjs'
@@ -95,7 +96,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(JSON.stringify({ goal,scope,plan,claim,acceptance,files:filesFor(id) }))
   } else {
     assert.equal(operation,'verify')
-    const {files,review} = JSON.parse(readFileSync(0,'utf8'))
+    const {files,review} = await json(process.stdin)
     console.log(JSON.stringify(verify(id,files,review,process.cwd())))
   }
 }

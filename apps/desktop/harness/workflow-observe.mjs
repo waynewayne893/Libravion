@@ -1,0 +1,164 @@
+// Test-only pipe from workflow::tests::scenarios. The bridge may return
+// exactly one captured local response per command. It cannot access Tauri.
+import assert from 'node:assert/strict'
+import { json } from 'node:stream/consumers'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { React, loadDesktopModule, closeComponentServer } from '../test/componentHarness.mjs'
+import { chosen } from './workflow-cases.mjs'
+
+const input = chosen(process.argv[2])
+const checkpoints = await json(process.stdin)
+globalThis.window = globalThis
+const host = await loadDesktopModule('/src/workflow/host.ts')
+const { projectProductivity } = await loadDesktopModule('/src/universe/adapters/productivity.ts')
+const { workflowLayout } = await loadDesktopModule('/src/universe/workflowLayout.ts')
+const { emptyCounters } = await loadDesktopModule('/src/universe/model.ts')
+const { NodeDetail } = await loadDesktopModule('/src/workflow/NodeDetail.tsx')
+const { CommandCenter } = await loadDesktopModule('/src/universe/CommandCenter.tsx')
+const render = (component, props) => renderToStaticMarkup(React.createElement(component,props))
+let preview, budget, available, submitted = 0, mapped = 0, previews = 0
+let space
+const seen = new Set()
+const detail = (flow,id) => render(NodeDetail, {
+  flow, node:flow.definition.nodes.find(n => n.id === id), run:flow.nodes.find(n => n.id === id),
+  disabled:true, pending:false, sessions:[],
+})
+
+async function throughHost({project,cmd,reply}) {
+  const {op,action} = cmd
+  let calls = 0
+  globalThis.__TAURI_INTERNALS__ = { invoke:async (name,args) => {
+    assert.equal(++calls,1)
+    assert.equal(name,'workflow_request')
+    assert.equal(args.projectId,project)
+    const expected = op === 'proposeProductivity' ? {domain:null,...cmd}
+      : op === 'save' ? {prior:null,...cmd} : cmd
+    assert.deepEqual(args.request,expected)
+    return structuredClone(reply)
+  }}
+  try {
+    switch (op) {
+      case 'proposeProductivity': {
+        const p = await host.proposeProductivity(project,cmd.goal,null)
+        assert.equal(p.definition.goal,input.goal)
+        assert.equal(p.definition.nodes.length,9)
+        break
+      }
+      case 'projectBudget': budget = await host.projectBudget(project); break
+      case 'setBudget': budget = await host.setBudget(project,budget,cmd.change); break
+      case 'save': return await host.save(project,null,cmd.definition,cmd.origin)
+      case 'read': return await host.read(project,cmd.id)
+      case 'preview': {
+        await host.preview(project,cmd.flow,cmd.nodeId,cmd.sessionId,reply.agent,cmd.target)
+        previews++
+        break
+      }
+      case 'control': case 'node': case 'publish': case 'handoff': return await host.change(project,cmd)
+      case 'methods':
+        switch (action.kind) {
+          case 'prepare': preview = await host.methodPreview(project,action.flow); break
+          case 'share': await host.shareMethod(project,preview,action.selected,action.constellation); break
+          case 'library': available = await host.methodLibrary(project,action.offset); break
+          case 'apply':
+            await host.applyMethod(project,available.items[0],action.goal,action.acceptance,action.input)
+            break
+          default: assert.fail('unexpected method')
+        }
+        break
+      default: assert.fail('unexpected command')
+    }
+  } finally {
+    delete globalThis.__TAURI_INTERNALS__
+    assert.equal(calls,1)
+  }
+}
+
+function observe(flow) {
+  const previous = space
+  space = workflowLayout(flow,emptyCounters(),flow.updatedAt)
+  const view = projectProductivity(flow,space)
+  assert.equal(view.progress.revision,flow.revision)
+  assert.equal(view.progress.completed,flow.nodes.filter(n => n.state === 'done').length)
+  assert.equal(view.progress.usedAgentTurns,flow.usedAgentTurns)
+  assert.equal(view.progress.total,9)
+  assert.equal(view.choices.length,9)
+  assert.deepEqual(view.projectBudget,flow.projectBudget)
+  assert.doesNotMatch(JSON.stringify(space),/_LOCAL|requestId|sha256|审阅材料/)
+  assert.doesNotMatch(JSON.stringify(view.choices),/_LOCAL/)
+  if (flow.projectId === 2) {
+    assert.equal(space.planets.length,0)
+    assert.equal(view.progress.usedAgentTurns,0)
+    assert.equal(projectProductivity(flow,previous).progress,null)
+    seen.add('reused')
+    return
+  }
+  mapped++
+  const find = id => space.planets.find(p => p.nodeId === id)
+  const linked = id => view.nodes[find(id).id]
+  assert.equal(space.planets.length,4)
+  for (const {id,nodeId} of space.planets) {
+    const run = flow.nodes.find(n => n.id === nodeId)
+    const node = view.nodes[id]
+    assert.equal(node.state,run.state)
+    for (const key of ['requestId','sessionId','decision','execution','publicationCount','attempt'])
+      assert.deepEqual(node[key],run[key])
+    assert.deepEqual(view.details[id].allowed.filter(a => a !== 'publish'),run.allowed)
+    if (node.state === 'submitted') {
+      assert.equal(node.execution.attemptOutcome,'done')
+      assert.equal(node.decision.kind,'pending')
+      submitted++
+    }
+  }
+  const producer = linked('produce')
+  if (flow.state === 'unknown') {
+    assert.equal(producer.lock.requestId,producer.requestId)
+    assert.deepEqual(view.details[find('produce').id].allowed,['reconcile'])
+    assert.match(detail(flow,'produce'),/待核对原请求/)
+    seen.add('locked')
+  }
+  if (producer.decision?.kind === 'rejected') {
+    assert.equal(producer.execution.attemptOutcome,'done')
+    assert.ok(detail(flow,'produce').includes(producer.rejectionReason))
+    seen.add('rejected')
+  }
+  if (producer.agent === 'codex' && !seen.has('reassigned')) {
+    const old = previous.planets.find(p => p.nodeId === 'produce')
+    assert.equal(old.agent,'deepseek-harness')
+    assert.equal(projectProductivity(flow,previous).planets[old.id],'unknown')
+    seen.add('reassigned')
+  }
+  if (flow.nodes[4].handoff && !seen.has('shared')) {
+    const html = detail(flow,'review')
+    for (const f of flow.nodes[4].handoff.material.files) assert.ok(html.includes(f.sha256))
+    assert.ok(html.includes(input.acceptance))
+    seen.add('shared')
+  }
+  if (producer.publicationCount) {
+    assert.equal(view.progress.completed,9)
+    assert.equal(view.projectBudget.outstanding,0)
+    assert.equal(producer.publicationCount,1)
+    assert.match(detail(flow,'produce'),/已保存 1 条摘录/)
+    const html = render(CommandCenter,{space, nodes:view.nodes, statuses:view.planets,
+      routeStatuses:view.routes, context:null, projectBudget:view.projectBudget})
+    assert.match(html,/5\s*\/\s*5/)
+    seen.add('published')
+  }
+}
+
+try {
+  for (const [index,step] of checkpoints.entries()) {
+    try {
+      const flow = await throughHost(step)
+      if (flow) observe(flow)
+    } catch (err) {
+      console.error('Workflow check',index,step.cmd.op,step.cmd.nodeId || '',step.reply.state || '')
+      throw err
+    }
+  }
+  assert.deepEqual([...seen].sort(),['locked','published','reassigned','rejected','reused','shared'])
+  assert.equal(previews,5)
+  assert.ok(submitted >= 5)
+  console.log(JSON.stringify({validated:checkpoints.length, mapped, previews, verified:[...seen].sort()}))
+} finally {
+  await closeComponentServer()
+}

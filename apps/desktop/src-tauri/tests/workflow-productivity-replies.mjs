@@ -1,12 +1,13 @@
 // Offline test data for inject_at. No ACP implementation, provider, IPC
 // command or directory supplied by the task. Files are from the closed corpus.
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
+import { json } from 'node:stream/consumers'
 import { execFileSync } from 'node:child_process'
 import { chosen, pretty } from '../../harness/workflow-cases.mjs'
 
 const entry = chosen(process.argv[2])
-const text = JSON.parse(readFileSync(0,'utf8'))
+const text = await json(process.stdin)
 assert.ok(text.startsWith('【Libravion · 工作流任务 v1】\n'))
 assert.ok(!/PLAN_LOCAL|PRODUCER_LOCAL|REVIEW_LOCAL|Hello world/.test(text))
 const body = JSON.parse(text.slice(text.indexOf('{')))

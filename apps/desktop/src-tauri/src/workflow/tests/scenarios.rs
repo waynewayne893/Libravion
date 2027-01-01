@@ -6,6 +6,7 @@
 use super::*;
 use crate::native::Registry;
 use sha2::{Digest, Sha256};
+use std::cell::RefCell;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -29,6 +30,9 @@ fn example(root: &Path, operation: &str, domain: &str, input: Option<Value>) -> 
     let base = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut cmd = Child::new(node()?);
     match operation {
+        "observe" => {
+            cmd.arg(base.join("../harness/workflow-observe.mjs"));
+        }
         "input" | "verify" => {
             cmd.arg(base.join("../harness/workflow-verify.mjs"))
                 .arg(operation);
@@ -61,13 +65,14 @@ fn example(root: &Path, operation: &str, domain: &str, input: Option<Value>) -> 
     Ok(serde_json::from_slice(&output.stdout)?)
 }
 
-struct Lab {
+struct Lab<'a> {
+    observations: &'a RefCell<Vec<Value>>,
     core: Core,
     host: Host,
 }
 
-impl Lab {
-    fn open(root: &Path) -> Result<Self> {
+impl<'a> Lab<'a> {
+    fn open(root: &Path, observations: &'a RefCell<Vec<Value>>) -> Result<Self> {
         let host = Host::new(root.join("preview")).with_test_peer(
             node()?,
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/native-preview-peer.mjs"),
@@ -90,20 +95,30 @@ impl Lab {
             data_root: root.into(),
             updates: crate::updates::test_service(),
         };
-        Ok(Self { core, host })
+        Ok(Self {
+            core,
+            host,
+            observations,
+        })
     }
 
     fn request(&self, project: i64, cmd: Value) -> Result<Value> {
         let db = self.core.db()?;
         let operation = cmd["op"].as_str().unwrap_or("?").to_owned();
-        execute(
+        let reply = execute(
             &db,
             Some(&self.host),
             project,
-            serde_json::from_value(cmd)?,
+            serde_json::from_value(cmd.clone())?,
             now_ms()?,
         )
-        .map_err(|e| format!("{operation} on project {project}: {e}").into())
+        .map_err(|e| format!("{operation} on project {project}: {e}"))?;
+        if std::env::var("LIBRAVION_EXPORT_SYNTHETIC_PRODUCTS").as_deref() == Ok("1") {
+            self.observations
+                .borrow_mut()
+                .push(json!({"project":project,"cmd":cmd,"reply":reply}));
+        }
+        Ok(reply)
     }
 
     fn send(&self, cmd: Value) -> Result<Value> {
@@ -384,7 +399,7 @@ fn artifact(root: &Path, name: &str) -> Result<String> {
     Ok(fs::read_to_string(file)?)
 }
 
-impl Lab {
+impl Lab<'_> {
     fn complete(
         &self,
         root: &Path,
@@ -548,19 +563,20 @@ fn scenario(domain: &str) -> Result<()> {
         .tempdir()?;
     let root = dir.path();
     let entry = example(root, "input", domain, None)?;
-    let lab = Lab::open(root)?;
+    let observations = RefCell::new(vec![]);
+    let lab = Lab::open(root, &observations)?;
     let plan = lab.begin(&entry, domain)?;
     assert!(lab.host.close());
     drop(lab);
 
-    let lab = Lab::open(root)?;
+    let lab = Lab::open(root, &observations)?;
     let held = lab.read()?;
     let ready = lab.recover(&plan)?;
     let (completed, files) = lab.complete(root, domain, &entry, &ready)?;
     assert!(lab.host.close());
     drop(lab);
 
-    let lab = Lab::open(root)?;
+    let lab = Lab::open(root, &observations)?;
     let reopened = lab.read()?;
     assert_eq!(reopened, completed, "cold read must preserve approved work");
     assert!(lab.control(&reopened, "resume").is_err());
@@ -618,6 +634,14 @@ fn scenario(domain: &str) -> Result<()> {
     );
     assert!(lab.host.close());
     if std::env::var("LIBRAVION_EXPORT_SYNTHETIC_PRODUCTS").as_deref() == Ok("1") {
+        // Send only synthetic checkpoints to the UI checks through a local pipe.
+        // No raw command, prompt or observation goes into the export.
+        let projected = example(
+            root,
+            "observe",
+            domain,
+            Some(Value::Array(observations.take())),
+        )?;
         // Only whitelisted local example outputs and stripped test receipts
         // leave the disposable workspace. No sessions, prompts or database.
         let trace:Vec<_>=events.iter().map(|e| json!({
@@ -627,7 +651,7 @@ fn scenario(domain: &str) -> Result<()> {
         let receipt = json!({"synthetic":true,
           "boundaries":{"codex":"synthetic turn rows","acp":"local DSH and Antigravity fixture acknowledgements",
             "review":"separate offline computation","human":"simulated","liveProviderRequests":0},
-          "trace":trace, "recovery":{"state":held["state"],"unknown":held["projectBudget"]["unknown"],
+          "projection":projected, "trace":trace, "recovery":{"state":held["state"],"unknown":held["projectBudget"]["unknown"],
             "allowed":held["nodes"][3]["allowed"],"requestDigest":digest(held["nodes"][3]["requestId"].as_str().unwrap()),
             "resumed":ready["state"],"reassigned":ready["definition"]["nodes"][3]["agent"]},"case":domain,"goal":entry["goal"],"plan":entry["plan"],
           "scope":entry["scope"],"acceptance":entry["acceptance"],"attempts":attempts,"revision":reopened["revision"],
