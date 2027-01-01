@@ -1,6 +1,7 @@
 // Synthetic snapshot and protocol receipts only. Never run installed agents.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { AGENT_STATUS_WORDS } from '../src/agentStatusWords.ts'
 import { describeConnection } from '../src/accountConnection.ts'
 import { macConnectionIssue, macRecovery } from '../src/macRuntimeRecovery.ts'
 import { previewQuota } from '../src/quotaModel.ts'
@@ -158,6 +159,7 @@ test('a contradictory Mac owner invalidates the same connection across account, 
     assert.equal((await reconnect(stopped, view))[0], 'connectUnknown')
     assert.equal(card(patch).connection, '未知')
     const recovery = macRecovery(state)
+    assert.equal(recovery?.label, AGENT_STATUS_WORDS.pending)
     assert.equal(recovery?.disconnect, '断开并核对')
     assert.ok(macConnectionIssue(state))
     const quota = previewQuota(agent, { previewSnapshot: view, noProviderMode: false, manifests: [] }, null, Date.now())
