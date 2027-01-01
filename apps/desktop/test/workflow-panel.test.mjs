@@ -1140,6 +1140,32 @@ test('unreadable publication counts keep the accepted excerpt visible but hide n
   assert.doesNotMatch(ui.text(), /存入项目资料/)
 })
 
+test('project withdrawal is independent of source revocation, and is strictly read-only on the node', async t => {
+  const item = { entryId: 'a'.repeat(32), version: 1, state: 'withdrawn' }
+  const record = { projectId: 7, visibility: 'project', count: 0, withdrawnCount: 1, supersededCount: 1,
+    sourceState: 'invalidated', canWithdraw: false, truncated: false,
+    items: [item, { entryId: 'b'.repeat(32), version: 1, state: 'superseded' }] }
+  const run = { state: 'failed', attempt: 1, requestId: 'r', sessionId: '1', detail: '复核',
+    result: '证据不足', decision: {kind: 'revoked', reason: '证据不足'}, allowed: [], publicationSummary: record }
+  const flow = single(run, {state:'stopped',controls:[]})
+  const ui = await mount(t, req => req.op === 'list' ? [flow] : flow)
+  await ui.open()
+  assert.match(ui.text(), /已删除 1 条/)
+  assert.match(ui.text(), /已修订 1 条/)
+  assert.match(ui.text(), /源流程验收已失效/)
+  assert.doesNotMatch(ui.text(), /存入项目资料|可在项目资料中删除/)
+  const host = await loadDesktopModule('/src/workflow/host.ts')
+  for (const bad of [{projectId:8},{visibility:'public'},{sourceState:'accepted'},{canWithdraw:true},
+    {withdrawnCount:-1},{withdrawnCount:0},{count:1},{items:[item,item]},{truncated:true},{excerpt:'敏感'},
+    {items:[{...item,version:0},record.items[1]]},{items:[{...item,body:'文本'},record.items[1]]}]) {
+    flow.nodes[0].publicationSummary={...record,...bad}
+    await assert.rejects(host.read(7,9))
+  }
+  flow.nodes[0].publicationSummary=record
+  flow.publicationsUnavailable=true
+  await assert.rejects(host.read(7,9))
+})
+
 test('contradictory execution or publication claims cannot pass the IPC decoder', async t => {
   const host = await loadDesktopModule('/src/workflow/host.ts')
   const observation = { phase: 'running', instanceId: 'a'.repeat(64), runtimeId: 'runtime', model: 'offline',

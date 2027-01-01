@@ -1,6 +1,7 @@
 // A read-only projection of an already checked host response. The project
 // supplies choices in memory. Nothing here selects a session or writes a plan.
 import type { Flow, NodeRun, NodeSpec, WorkflowPanelProps } from './contract.ts'
+import { publicationView, validPublication } from './publication.ts'
 import { recommend, status } from './energy.ts'
 import { conversationText } from '../conversationText.ts'
 
@@ -28,6 +29,7 @@ export function requestLock(run: NodeRun) {
 
 export function canPublish(flow: Flow, spec: NodeSpec, run: NodeRun) {
   return !flow.unavailable && !flow.executionUnavailable && !flow.publicationsUnavailable && !flow.suspended &&
+    validPublication(flow, run) &&
     flow.state === 'done' && spec.kind === 'agent' && !!spec.agent && spec.id === run.id && run.state === 'done' &&
     run.attempt > 0 && !!run.requestId?.trim() && !!run.sessionId?.trim() &&
     (!run.decision || run.decision.kind === 'accepted') &&
@@ -69,7 +71,7 @@ export function observeTask(flow: Flow, nodeId: string, panel?: Panel, now = Dat
   return {
     choice: nodeChoice(spec),
     fields: {
-      publicationCount: flow.publicationsUnavailable ? undefined : run.publicationCount,
+      ...publicationView(flow, spec, run),
       followUp: run.followUp, routes: run.routes, requirement: flow.requirementsUnavailable ? undefined : spec.energy,
       decision, rejectionReason: decision?.kind === 'rejected' ? decision.reason : undefined,
       lock: requestLock(run), budget, energy: taskEnergy(flow, spec, run, panel, now),

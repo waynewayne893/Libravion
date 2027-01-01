@@ -1,5 +1,6 @@
 import { isLegacyGrok } from '../productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
+import { validPublication } from './publication.ts'
 import { validMaterial, validSelection } from './material.ts'
 import { conversationText } from '../conversationText.ts'
 import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodOrigin, MethodPattern } from './contract.ts'
@@ -116,7 +117,7 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       known(node.allowed, actions) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
     if (flow.budgetUnavailable || flow.executionUnavailable || flow.projectBudget?.blocked) check(!node.allowed.includes('dispatch'))
     if (flow.executionUnavailable) check(node.execution === undefined && !node.allowed.includes('accept'))
-    if (flow.publicationsUnavailable) check(node.publicationCount === undefined)
+    check(validPublication(flow, node))
     if (node.followUp !== undefined) {
       const opt = node.followUp
       const gate = flow.definition.nodes.find(n => n.id === node.id)
@@ -126,10 +127,6 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
         source?.kind === 'agent' && gate.dependsOn.includes(source.id) &&
         flow.nodes.find(n => n.id === source.id)?.state === 'done' &&
         known(opt.auditors, [...agents]) && opt.auditors.every(a => routable(a) && a !== source.agent && a !== source.fallback))
-    }
-    if (node.publicationCount !== undefined) {
-      check(int(node.publicationCount) && node.publicationCount > 0 &&
-        flow.definition.nodes.find(n => n.id === node.id)?.kind === 'agent')
     }
     if (node.handoff !== undefined) {
       const h = node.handoff

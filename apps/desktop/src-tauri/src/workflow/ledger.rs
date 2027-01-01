@@ -328,6 +328,7 @@ impl Flow {
             db,
             self.project,
             self.id,
+            self.state == Status::Done,
             &mut out["nodes"],
         )
         .is_err()

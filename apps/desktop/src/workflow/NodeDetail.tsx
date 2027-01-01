@@ -12,6 +12,7 @@ import { MaterialDetails, SelectMaterial } from './Materials'
 import { validMaterial } from './material'
 import type { Mutation } from './host'
 import type { ReviewIntent } from './reviewIntent'
+import { publicationView } from './publication'
 import { canPublish, requestLock } from './observation'
 import { earlierSelections, sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
 import { AgentSelect, InputScope, Stamp, Status, TextField } from './Parts'
@@ -68,7 +69,6 @@ function PublishResult({ flow, run, disabled, change }: Pick<Args, 'flow' | 'run
   const blocked = disabled || flow.suspended || conversationText(run.result) !== run.result
   const valid = excerpt && lengthOf(excerpt) <= limits.result && run.result.includes(excerpt)
   return <div className="wf-stack">
-    {run.publicationCount && <small>本项目已保存 {run.publicationCount} 条摘录，使用时会重新核对来源。</small>}
     <details>
       <summary>存入项目资料</summary>
       <div className="wf-stack">
@@ -238,6 +238,7 @@ export function NodeDetail(props: Args) {
   const linked = linkedSession(sessions, node.agent, run.sessionId)
   const lock = requestLock(run)
   const selections = earlierSelections(flow, node)
+  const { publicationSummary: publication, publicationCount } = publicationView(flow, node, run)
   return <section className="lr-detail wf-stack" aria-label="节点详情">
     <div className="wf-line">
       <strong>{node.title}</strong>
@@ -303,6 +304,13 @@ export function NodeDetail(props: Args) {
       {run.evidence.length > 0 && <Evidence items={run.evidence} />}
     </div>}
     {run.handoff && <MaterialDetails selection={run.handoff} />}
+    {publicationCount && <small>本项目已保存 {publicationCount} 条摘录，使用时会重新核对来源。</small>}
+    {publication && <div className="wf-stack">
+      <small>摘录仅在本项目中可见。{publication.withdrawnCount > 0 && <>已删除 {publication.withdrawnCount} 条。</>}
+        {publication.supersededCount > 0 && <>已修订 {publication.supersededCount} 条，原引用失效。</>}
+        {publication.sourceState === 'invalidated' && '源流程验收已失效，不能再交接这些摘录。'}</small>
+      {publication.canWithdraw && <small>可在项目资料中删除当前摘录。删除保留历史，无法收回已发送的内容。</small>}
+    </div>}
     {canPublish(flow, node, run) &&
       <PublishResult key={JSON.stringify([flow.id, flow.revision, run.id])} {...props} />}
     {run.execution && <div className="wf-stack">

@@ -12,9 +12,9 @@
 | [√] 输入自测 | 离线前端构建、工作流及 Universe 等 296 项、Rust workflow 121 项通过，1 项忽略。真实验收仍待授权 |
 | [√] 原生测试 · 集成人与 D | #97 `7b67c33` 已使用类型化请求处理下述问题，B 固定基线保留原测试。 [#97 CI](https://github.com/waynewayne893/Libravion/actions/runs/53081222962) Windows 原生测试失败，本机独立复现。`native_preview/tests.rs` 251/256 把内部 `#[serde(skip)] Request::Poll` 当公开 JSON 解析。请改用经 `provider_driver.rs` 校验的 `status { knownHistory, recent }` 路由，或在该测试直接向 `Host::handle` 传入类型化 Poll，保留 Flash 与历史增量断言。无需开放 poll 或变更生产协议 |
 | [√] 合成浏览器 · 集成人 | #97 `1eae8b2d` 已核对真实子进程、临时目录中的端口和合成页地址。原 [#97 `0a26cc10` 的 Mac CI](https://github.com/waynewayne893/Libravion/actions/runs/53083798041/job/164379407503) 在 `test/browser-tools.test.mjs` 第 121 行等待 Chrome DevTools 超时。更新后的 [CI](https://github.com/waynewayne893/Libravion/actions/runs/53084311101) 两平台通过该步。B 未改浏览器或 CI 配置 |
-| [ ] 文件协调 · C 与集成人 | 只读核对 `feat/universe-productivity-ux-030` 从 `0539ea59` 开始的在途变更，C 正接线 `DesktopUniverse.tsx` 和 `universe/adapters/{hostWorkflow,workflow,workflowProjection}.ts`。本轮保留这四份增量给 C，B 先在 `workflow/` 提供宿主校验、审批预填及投影数据，禁止对四文件整份选边。D `029b0ed` 相对 #97 `0a26cc10` 与 B 本轮无同路径增量 |
+| [ ] 文件协调 · C 与集成人 | [#99](https://github.com/waynewayne893/Libravion/pull/99) 目标仍为 #90。`4bfbf261` 的父提交就是 `0539ea59`，相对该点实际新增 1 个提交和 55 个文件变更。仅核对该增量，避免重放相对 #90 的 130 个提交。B 只与 `DesktopUniverse.tsx` 重叠，须保留 `Editor sessions={panel.sessions}` 及 C 的原因传递。另三份 `universe/adapters/{hostWorkflow,workflow,workflowProjection}.ts` 保留 C 最新改动，宿主组合要点见下文 |
 | [ ] 跨线请求 · C | `test/universe-contract-alignment.test.mjs` 把缺字段登记为断言。B 新增真实投影后，请 C 同步将相应缺失断言换成字段与消费行为断言，核对 `UNIVERSE-FRONTEND-SYNC-STATUS.md`。B 保持 C 文件原样并独立验证接线 |
-| [ ] 跨线请求 · C 与集成人 | `Inspector.tsx` 驳回传第四参，撤销传第三参，`Universe.tsx` 仅转发两参。请统一为 `(planetId, action, scope, reason?)`，只给驳回和撤销传已填写的原因。B 在 `DesktopUniverse.tsx` 复核绑定后仅作可编辑预填，仍需任务面板确认 |
+| [√] C 已转发原因 | `4bfbf261` 已将 `Inspector.tsx`、`Universe.tsx` 和 `DesktopUniverse.tsx` 统一到 `(planetId, action, scope, reason?)` 并在弹层展示。导航参数不授权写入，仍须本人确认 |
 | [√] I | `NodeSpec.outputs`、`execution.attemptOutcome`、`decision`、`WorkflowEvent.rejectionReason` 已接入原工作流和面板。检查点从 `e692fb26` 接续。无数据库迁移 |
 | [√] B 消费 D 接口 | `native_preview/workflow_access.rs` 复用 `dsh_catalog::selected`，`workflow/destination.ts` 核对 `flashSelected`、唯一清单和连接状态。本线原生 1 项、会话与 Energy 14 项通过。保留 Grok Build 的兼容入口展示，当前工作流无可核验的独立派发身份 |
 | [√] II | 从 `8d824937` 接续到本地三场景提案与编辑分工。沿用 `workflow_request`，新增只读 `proposeProductivity` 和 `advise`，未注册新入口。实发仍逐轮确认。 |
@@ -32,9 +32,10 @@
 | [√] 分工与身份 | 从 `612542e8` 接续。候选每步重排，避免两个上游偏好占完独立复核资源。仅接受本机执行清单，显式退出、非订阅、无效回执或受限读数不转为无额度数据的候选。D 仍负责授权与执行，E 登录不参与该判据 |
 | [√] C、D 接口演练 | 只读采集 C 在 `0539ea59` 上的未提交界面、接线与测试，补丁摘要 `ec78a964419987e34392bb76cbca41155bc07a2b99f05f6e3aec2e6489cc3c22`。D `e4929f71` 与 B `a53a1c01` 的隔离组合中，C 唯一重叠处是 `DesktopUniverse.tsx`。保留 B 的 `Editor sessions={panel.sessions}` 后 C 四处增量可同时使用。C 现将模型置于算力页签，B 回归已实际切换页签。组合的工作流、Universe、状态词与账户回归 365 项通过，C 待正式提交 |
 | [√] B 消费 D 的恢复警告 | 在 `workflow/destination.ts` 接受 `macConnectionWarning` 的否决。与 D `e4929f71` 的独立合成验证通过 1 种正常及 9 种连接漂移情况。先前状态词冲突已在 D 修正并复验 |
-| [ ] D 测试请求 | D `e4929f71` 单独运行 `node --test --test-name-pattern="DSH result gate" test/desktop-connection.test.mjs` 可复现新会话失败，B 加 D 连续三次失败，B 单独三次通过。`previewAgent` 保留 `jobActive: null, hello: null`，模拟的连接不足以证明已启动。请 D 使应发送的测试连接包含有效进程与握手观察，保留缺失证据时不允许发送的反例。只涉及测试数据，不放宽判断 |
+| [√] D 测试请求 | D `e4929f71` 单独运行 `node --test --test-name-pattern="DSH result gate" test/desktop-connection.test.mjs` 可复现新会话失败，B 加 D 连续三次失败，B 单独三次通过。`previewAgent` 保留 `jobActive: null, hello: null`，模拟的连接不足以证明已启动。D 本地 `40f0d9e2` 已修正合成数据，含 C `4bfbf261` 和 B `f385f1ed` 的独立目录内 1,203 项前端及 3 项桌面结构检查和构建均通过。含修正的远端 CI 待验 |
 | [√] 浏览器回放 | 基于 `f385f1ed` 扩展隔离用例。真实浏览器操作覆盖三种计划与方法复用，两个本地程序应答。`--productivity` 不启用订阅。 |
-| [ ] C 接口请求 | `4bfbf261` 已转发第四参并展示，取代上文有关原因丢失的旧观察。B 补充当前项目摘录的状态与带原因驳回接口，由 C 决定入口接线。保留对撤销的单独确认。 |
+| [ ] C 接口请求 | `4bfbf261` 提出的当前项目摘录状态已提供给 `projectProductivity`。请 C 使用 `publicationSummary` 并保持单条来源与聚合数量分开。画布确认驳回接口推进中，保留撤销的单独确认 |
+| [√] 成果可见性 | 接续 `d130b2fe`。`project_context/publications.rs` 仅读取本次尝试在当前项目的原始版本和最新状态，`workflow/{contract,host}.ts` 仅补充可选的 `publicationSummary` 与复核。区分修订、删除和源流程撤销，不改变使用或删除权限。无迁移与依赖变化 |
 | [ ] 验收 | 两家真实订阅的交接、独立复核与人工验收由 Human 暂停。离线的两次传输确认与程序复核不等同于真实模型复核或计费验证 |
 
 ## #91 历史工作树与基线

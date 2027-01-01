@@ -101,6 +101,41 @@ test('publishing opens a picker only after acceptance and cannot survive suspens
   assert.deepEqual(view.details.p.allowed,['revoke'])
 })
 
+test('the canvas receives project metadata, never bodies, stale counts or replacement revisions', () => {
+  const {flow, space, panel, task} = sample()
+  const current = () => projectProductivity(flow,space,panel,now).nodes.p
+  const id = 'a'.repeat(32)
+  const item = {entryId:id,version:1,state:'current'}
+  const record = {projectId:7, visibility:'project', sourceState:'accepted', count:1, withdrawnCount:0,
+    supersededCount:0, items:[item], truncated:false, canWithdraw:true}
+  flow.state='done'
+  Object.assign(task,{state:'done', attempt:2, requestId:'r', sessionId:'s', result:'已验收', allowed:[],
+    publicationCount:1, publicationSummary:record})
+  const visible = current().publication
+  assert.equal(visible.entryId,id)
+  assert.equal(visible.version,1)
+  assert.equal(visible.source,'核对 · 第 2 次')
+  assert.equal(current().publicationSummary.canWithdraw,true)
+  item.excerpt='不得带入'
+  assert.equal(current().publication,undefined)
+  assert.doesNotMatch(JSON.stringify(visible),/不得带入/)
+  delete item.excerpt
+  record.projectId=9
+  assert.equal(current().publication,undefined)
+  assert.equal(current().publicationSummary,undefined)
+  assert.equal(current().publicationCount,undefined)
+  record.projectId=7
+  record.count=2
+  record.items.push({...item,entryId:'b'.repeat(32)})
+  task.publicationCount=2
+  assert.equal(current().publication,undefined)
+  assert.equal(current().publicationSummary.items.length,2)
+  flow.publicationsUnavailable=true
+  assert.equal(current().publication,undefined)
+  assert.equal(current().publicationSummary,undefined)
+  assert.equal(current().publicationCount,undefined)
+})
+
 test('a picker opened from the space rereads the same accepted attempt and cannot itself publish', async () => {
   const { flow, space, task } = sample()
   Object.assign(flow,{state:'done',controls:[]})

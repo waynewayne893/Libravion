@@ -12,6 +12,14 @@
 
 　　共享接线需保留 C 的视觉与宿主增量。在 `hostWorkflow.view` 调用本投影，传入经项目校验的面板观察值。在 `workflowScope.inspect` 复读时核对同一动作集。在 `DesktopUniverse` 把核验后的 `page.action`、`page.reason` 经 `requestedAction`、`requestedReason` 传给 `Run`。只有驳回或撤销原因可编辑预填，项目、版本、节点、尝试、请求、会话及实例变化时弃用。不会自动审批。
 
+### 本项目成果摘录
+
+　　`NodeRun.publicationSummary?` 对应当前项目、流程、节点与尝试。`projectId` 必须匹配，`visibility: 'project'` 表示仅在当前项目资料中可见，不自动发给 Agent。`sourceState` 由源流程与节点的验收状态得出。`accepted` 仍需核验原会话、原文和前置引用。`invalidated` 表示源流程已失去验收，即使资料尚在也不能用于新交接。
+
+　　`count` 为仍是原版本的条数。正数才保留兼容的 `publicationCount`。`withdrawnCount` 为当前已删除的条数，`supersededCount` 为当前已修订的条数。`items[]` 最多列 24 个最近发布的 `{entryId, version, state}`，状态有 `current`、`withdrawn`、`superseded`，只标识原版本，`truncated` 提示超出。`canWithdraw` 表示仍有原版本可到项目资料中复核删除。删除走已有 `project_context_request` 的 `delete` 与 `previous` 版本校验，不赋予画布写权限，保留历史，也无法收回已发送的内容。
+
+　　C 使用 `projectProductivity` 的 `nodes[planetId].publicationSummary`。仅当一条当前记录可唯一定位时，另给 `publication` 的 `entryId`、`version`、`source` 和 `count`，用于现有 `excerptSources`。不把多条记录挤进一个条目，不返回正文或 `stamp`。旧宿主可能只给条数。`publicationsUnavailable` 时省略整组信息。资料版本可在工作流版本不变时改变，复读时一起更新。项目不匹配应清除投影，缺少权限结论时不推测拒绝原因。
+
 ### 已验收星座与方法库
 
 　　`methods.share` 的可选 `constellation { edition, scope }` 须由 Human 在核对结构后选入，未选时保留旧版清单。`methods.library` 列出当前有效的结构、适用场景、交付类型和本项目至多五次使用记录。源流程引用仅返回所属项目。撤回后再分享递增版号。`methods.apply` 用接收项目的 `origin { id, edition, stamp }`、目标、最终验收条件及可选单节点输入生成零轮草稿。无原项目正文、凭据、会话和派发权限。保存时重新核对 `origin`、拓扑与交付类型，结构已改可解除关联。首次事件保留 `methodOrigin`，撤回不删除已保存的本地流程。
@@ -150,7 +158,7 @@ export const packets = examples.map(request => ({ projectId, request }))
 
 ## 宿主异常与恢复
 
-　　可选 `executionUnavailable?: true` 表示同一工作流的执行观测无法核对。此时不返回任何 `execution`，不允许 `dispatch`，也不推荐接棒。保留在途请求、停止、对账与已用轮次。`publicationsUnavailable?: true` 时省略整组 `publicationCount`，界面保留已验收结果并隐藏新增摘录入口。旧记录缺少观测时只显示在途，不能凭登记推断已开始执行。队列仅在有证据的在途 Agent 项返回 `executionPhase?: 'dispatched' | 'running'`，不含会话和运行时详情。进度更新本身不需要改变工作流版本。
+　　可选 `executionUnavailable?: true` 表示同一工作流的执行观测无法核对。此时不返回任何 `execution`，不允许 `dispatch`，也不推荐接棒。保留在途请求、停止、对账与已用轮次。`publicationsUnavailable?: true` 时省略整组 `publicationCount`、`publicationSummary` 与单条来源，界面保留已验收结果并隐藏新增摘录入口。旧记录缺少观测时只显示在途，不能凭登记推断已开始执行。队列仅在有证据的在途 Agent 项返回 `executionPhase?: 'dispatched' | 'running'`，不含会话和运行时详情。进度更新本身不需要改变工作流版本。
 
 　　列表和详情每次读取都重查本项目的持久记录。客户端不得缓存验收结果作为授权，路由统计只随具有 `assign` 的节点返回。列表中 `unavailable: true` 必须显示为待核对，不能视为不存在。
 

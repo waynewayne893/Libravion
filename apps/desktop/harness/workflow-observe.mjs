@@ -153,6 +153,16 @@ function observe(flow) {
     assert.equal(view.progress.completed,9)
     assert.equal(view.projectBudget.outstanding,0)
     assert.equal(producer.publicationCount,1)
+    const meta = producer.publicationSummary
+    assert.equal(meta.projectId,flow.projectId)
+    assert.equal(meta.visibility,'project')
+    assert.equal(meta.sourceState,'accepted')
+    assert.equal(meta.canWithdraw,true)
+    assert.equal(meta.count,1)
+    assert.equal(meta.items[0].state,'current')
+    assert.deepEqual(Object.keys(meta.items[0]).sort(),['entryId','state','version'])
+    assert.equal(producer.publication.entryId,meta.items[0].entryId)
+    assert.match(detail(flow,'produce'),/可在项目资料中删除当前摘录/)
     assert.match(detail(flow,'produce'),/已保存 1 条摘录/)
     const html = render(CommandCenter,{space, nodes:view.nodes, statuses:view.planets,
       routeStatuses:view.routes, context:null, projectBudget:view.projectBudget})

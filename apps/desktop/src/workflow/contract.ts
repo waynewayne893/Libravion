@@ -91,11 +91,23 @@ export type Execution = Destination & {
   registeredAt: number
   settledAt: number | null
 }
+export type PublicationSummary = {
+  projectId: number
+  visibility: 'project'
+  sourceState: 'accepted' | 'invalidated'
+  count: number
+  withdrawnCount: number
+  supersededCount: number
+  canWithdraw: boolean // eligible for review in project context, never authority to delete here
+  truncated: boolean
+  items: { entryId: string; version: number; state: 'current' | 'withdrawn' | 'superseded' }[]
+}
 export type NodeRun = {
   decision?: Decision
   handoff?: HandoffSelection
   followUp?: { sourceId: string; auditors: Agent[] }
   publicationCount?: number
+  publicationSummary?: PublicationSummary
   execution?: Execution
   id: string
   state: NodeState
