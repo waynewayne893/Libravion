@@ -14,7 +14,7 @@ import type { Mutation } from './host'
 import type { ReviewIntent } from './reviewIntent'
 import { publicationView } from './publication'
 import { canPublish, directRecipients, requestLock } from './observation'
-import { earlierSelections, sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
+import { canTakeOver, earlierSelections, sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
 import { AgentSelect, InputScope, Stamp, Status, TextField } from './Parts'
 
 type Args = Pick<WorkflowPanelProps, 'onOpenSession' | 'sessions' | 'energy'> & {
@@ -117,6 +117,20 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
     change({ op: 'node', flow: reference(flow), nodeId: node.id, action, text, evidence: refs, agent,
       ...(action === 'complete' && citations.length > 0 && { citations }) })
   }
+  const [takeover, setTakeover] = useState<number>()
+  const eligible = canTakeOver(flow, node, run)
+  const locked = disabled || pending || changed || agent !== node.agent
+  if (eligible && takeover === flow.revision) return <div className="wf-note wf-stack">
+    <strong>由本人接续「{node.title}」</strong>
+    <p>本项将改为人工交付，不再指派 Agent。原任务目标、输出要求、前置条件和最终审批都保留。
+      {node.energy && '本项的 Agent 分配偏好会移除。'}</p>
+    <p>原请求和决定留在历史中，已用的 {flow.usedAgentTurns} 轮不会退回。确认后先暂停，手动继续后再填写自己的结果。此操作不会发送或批准任何内容。</p>
+    <div className="lr-toolbar">
+      <button tabIndex={0} type="button" disabled={disabled} onClick={() => setTakeover(undefined)}>保留 Agent 任务</button>
+      <button tabIndex={0} type="button" disabled={locked}
+        onClick={() => !locked && change({ op: 'takeOver', flow: reference(flow), nodeId: node.id })}>确认接续并暂停</button>
+    </div>
+  </div>
   if (unknown) return <div className="wf-note wf-stack">
     <p>尚未确认结果，已暂停新的操作。先核对会话和事件，再读取已有请求记录。核对不会重新发送。</p>
     <button tabIndex={0} type="button" disabled={disabled || !allowed('reconcile')} onClick={() => act('reconcile')}>核对请求结果</button>
@@ -155,6 +169,8 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
       </div>
       {flow.state === 'paused' && <small>请先继续工作流，再验收成果。</small>}
     </div>}
+    {eligible && <button tabIndex={0} type="button" disabled={locked}
+      onClick={() => setTakeover(flow.revision)}>改由本人完成</button>}
     {allowed('assign') && <RouteOptions energy={energy} flow={flow} node={node} run={run} sessions={sessions} select={setAgent} disabled={disabled} />}
     {allowed('assign') && node.kind === 'agent' && <div className="wf-fields">
       <AgentSelect value={agent} onChange={setAgent} disabled={disabled} blocked={blocked} />
@@ -259,6 +275,9 @@ export function NodeDetail(props: Args) {
       {(node.blindPeer || flow.definition.nodes.some(n => n.blindPeer === node.id))
         ? ' · 复算两侧使用相同资料，须选择不同服务的新会话。'
         : node.role === 'auditor' ? ' · 请使用新会话，核对提供的结果。服务不同不能证明人员独立。' : ''}</small>}
+    {run.continuedFrom && <small>本人接续 · {run.continuedFrom.state === 'waiting'
+      ? '原任务尚未发送' : agentName(run.continuedFrom.agent) + ' 第 ' + run.continuedFrom.attempt + ' 次未通过，原记录见历史'}。
+      人工交付单独记录。</small>}
     {node.energy && <RequirementLine value={node.energy} />}
     {!!node.outputs?.length && <small>预期交付物 · {node.outputs.map(k => outputNames[k]).join('、')}</small>}
     {run.execution?.attemptOutcome && <small>请求记录 · {{

@@ -12,7 +12,7 @@ import { agents, roleNames, type Agent, type Command, type Destination, type Def
 import { emptyDraft, isCollaboration, matchesShape, parameterPeer, parameterStep, type CollaborationTemplate } from './collaboration.ts'
 import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes, validOutputs } from './model.ts'
 
-export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
+export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'takeOver' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
 
 const ask = <T>(projectId: number, request: Command) => invoke<T>('workflow_request', { projectId, request })
 const int = (n: number) => Number.isSafeInteger(n) && n >= 0
@@ -115,6 +115,13 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       text(node.detail) && int(node.attempt) && text(node.result) && texts(node.evidence) &&
       (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
       known(node.allowed, actions) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
+    if (node.continuedFrom !== undefined) {
+      const prior = node.continuedFrom
+      check(prior && agent(prior.agent) && int(prior.attempt) && prior.attempt <= node.attempt &&
+        (prior.state === 'waiting' ? prior.attempt === 0 : prior.state === 'failed' && prior.attempt > 0 && !!prior.agent) &&
+        flow.definition.nodes.some(n => n.id === node.id && n.kind === 'human') &&
+        !node.canTakeOver && !node.execution && !node.requestId && !node.sessionId)
+    }
     if (flow.budgetUnavailable || flow.executionUnavailable || flow.projectBudget?.blocked) check(!node.allowed.includes('dispatch'))
     if (flow.executionUnavailable) check(node.execution === undefined && !node.allowed.includes('accept'))
     check(validPublication(flow, node))
@@ -375,7 +382,15 @@ export async function change(projectId: number, request: Mutation) {
     return null
   }
   check(result && result.revision >= request.flow.revision)
-  return checked(result, projectId, request.flow.id)
+  const updated = checked(result, projectId, request.flow.id)
+  if (request.op === 'takeOver' && !['stopping','stopped'].includes(updated.state)) {
+    const run = updated.nodes.find(n => n.id === request.nodeId)
+    check(updated.revision === request.flow.revision + 1 && ['paused','failed'].includes(updated.state) &&
+      updated.definition.nodes.some(n => n.id === request.nodeId && n.kind === 'human') &&
+      run?.state === 'pending' && run.continuedFrom && !run.result && !run.sessionId && !run.requestId &&
+      !run.decision && !run.execution && !run.canTakeOver && !run.handoff && !run.citations?.length && !run.evidence.length)
+  }
+  return updated
 }
 
 // Only the saved node identifies the inputs. The display's list is a

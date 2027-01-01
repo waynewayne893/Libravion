@@ -33,6 +33,41 @@ function sample() {
   return { flow, space, panel, spec, task }
 }
 
+test('a manual continuation keeps the same dependency as a Human gate and retires the old planet without editing the space', () => {
+  const {flow,space,panel,spec,task}=sample()
+  spec.role='executor'
+  task.canTakeOver=true
+  flow.events=[ledgerEvent(1,{attempt:0})]
+  flow.definition.policy.maxRetries=1
+  const observe=()=>projectProductivity(flow,space,panel,now)
+  assert.equal(observe().nodes.p.canTakeOver,false)
+  flow.definition.nodes.push({id:'accept',kind:'approval',dependsOn:['t'],title:'最终审批'})
+  flow.nodes.push({id:'accept',state:'blocked',attempt:0,allowed:[],result:'',detail:'',evidence:[]})
+  assert.equal(observe().nodes.p.canTakeOver,true)
+  flow.suspended=true
+  assert.equal(observe().nodes.p.canTakeOver,false)
+  flow.suspended=false
+  spec.role='auditor'
+  assert.equal(observe().nodes.p.canTakeOver,false)
+  spec.role='executor'
+  task.state='unknown'
+  assert.equal(observe().nodes.p.canTakeOver,false)
+  flow.state='paused'
+  flow.revision++
+  Object.assign(spec,{kind:'human',agent:null,role:undefined,energy:undefined,fallback:undefined})
+  Object.assign(task,{state:'pending',allowed:['correct'],canTakeOver:undefined,routes:undefined,
+    continuedFrom:{agent:'codex',attempt:0,state:'waiting'}})
+  const view=observe()
+  assert.equal(view.nodes.p,undefined)
+  assert.equal(view.details.p,undefined)
+  assert.equal(view.planets.p,'unlinked')
+  assert.deepEqual(view.gates.map(g=>[g.id,g.kind,g.state]),[['t','human','pending'],['accept','approval','blocked']])
+  assert.deepEqual(view.gates[1].dependsOn,['t'])
+  assert.deepEqual(view.gates[0].continuedFrom,{agent:'codex',attempt:0,state:'waiting'})
+  assert.equal(view.timeline.events[0].planetId,null)
+  assert.equal(space.planets[0].nodeId,'t')
+})
+
 function ledgerEvent(seq, patch={}) {
   return { seq, nodeId:'t', time:now, label:'事件 ' + seq, state:'waiting', attempt:1, agent:'codex',
     requestId:'private-turn', sessionId:'private-session', result:'private-body', evidence:['private-link'],

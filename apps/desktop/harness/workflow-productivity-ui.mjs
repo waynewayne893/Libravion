@@ -161,4 +161,49 @@ export async function useLibrary({click,fill,visibleText,until,capture,evidence,
   evidence.method = {edition:1,state:saved.state,parameterizedSteps:2,reusedWithoutSubmission:true}
   await click('返回列表')
   await until('button','管理已共享方法')
+  await takeOverJob({click,fill,visibleText,until,capture,evidence,js})
+}
+
+// The original workflow has exhausted the project budget. A new unsent
+// executor can still be replaced by Human without a preview or submission.
+async function takeOverJob({click,fill,visibleText,until,capture,evidence,js}) {
+  const start = evidence.requests.length
+  const group = '.workflow-panel .wf-templates'
+  await click('', '.workflow-panel details:has(.wf-templates) > summary')
+  await click('通用交付 · 2 个节点',group+' button strong')
+  await fill('input[aria-label="工作流名称"]','本地人工接续')
+  await fill('.workflow-panel select:has(option[value="agent"])','agent')
+  await fill('.workflow-panel select:has(option[value="codex"])','codex')
+  await fill('.workflow-panel input[type=number]','1')
+  await click('保存草稿')
+  await click('启动工作流')
+  await visibleText('项目累计轮次已达上限')
+  await click('改由本人完成')
+  await click('保留 Agent 任务')
+  assert.ok(!evidence.requests.slice(start).some(r=>r.op==='takeOver'))
+  await click('改由本人完成')
+  await click('确认接续并暂停')
+  await visibleText('本人接续 · 原任务尚未发送')
+  await click('刷新状态')
+  await click('继续运行')
+  await fill('textarea[aria-label="交付结果"]','已逐项核对合成输入，执行者为本人。')
+  await click('提交交付结果')
+  await visibleText('已完成 1 / 2 个节点')
+  await click('2. 验收交付物','nav[aria-label="节点与依赖"] button strong')
+  await visibleText('已逐项核对合成输入，执行者为本人。')
+  await fill('textarea[aria-label^="审批意见"]','本地生成的记录与人工交付相符。')
+  await click('批准','.workflow-panel button')
+  await visibleText('已完成 2 / 2 个节点')
+  await visibleText('Agent 已用 0 / 1 轮')
+  const calls = evidence.requests.slice(start)
+  const changes = calls.filter(r=>['save','control','node','takeOver'].includes(r.op))
+  assert.deepEqual(changes.map(r=>[r.op,r.state]),[
+    ['save','draft'],['control','active'],['takeOver','paused'],['control','active'],['node','active'],['node','done']])
+  assert.ok(changes.every((r,i)=>!r.failed && r.id===changes[0].id && r.revision===i+1))
+  assert.ok(!calls.some(r=>r.op==='preview'||r.op==='submit'||r.op==='setBudget'))
+  evidence.takeOver = {states:changes.map(r=>r.state),agentTurns:0,approved:true}
+  await centerField(js,'.workflow-panel nav[aria-label="节点与依赖"]')
+  await capture('07-manual-delivery')
+  await click('返回列表')
+  await until('button','管理已共享方法')
 }

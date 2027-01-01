@@ -1485,6 +1485,48 @@ test('a routing display withdraws a suggestion on expiry with no read, selection
   assert.doesNotMatch(ui.text(),/Codex 订阅/)
 })
 
+test('taking over a rejected executor requires a fresh explicit confirmation and never sends the old answer', async t => {
+  const definition = structuredClone(templates[0])
+  definition.policy.maxAgentTurns = 1
+  Object.assign(definition.nodes[0],{kind:'agent',agent:'codex',role:'executor',outputs:['diff']})
+  let flow = fixture(definition,{state:'failed',controls:['stop'],usedAgentTurns:1})
+  Object.assign(flow.nodes[0],{state:'failed',attempt:1,sessionId:'1',requestId:'first',detail:'原补丁缺少边界检查',
+    allowed:['assign','correct'],decision:{kind:'rejected',reason:'原补丁缺少边界检查'}})
+  const ui=await mount(t,req=>{
+    if(req.op==='list')return [flow]
+    if(req.op==='takeOver'){
+      const updated = structuredClone(definition)
+      Object.assign(updated.nodes[0],{kind:'human',agent:null,role:undefined})
+      flow = fixture(updated,{revision:4,state:'paused',controls:['resume','stop'],usedAgentTurns:1})
+      Object.assign(flow.nodes[0],{state:'pending',attempt:1,detail:'待本人提交并核验',
+        continuedFrom:{agent:'codex',state:'failed',attempt:1}})
+    }
+    return flow
+  })
+  await ui.click(/^工作流/)
+  await ui.click(/^通用交付#9/)
+  assert.doesNotMatch(ui.text(),/改由本人完成/)
+  flow=structuredClone(flow)
+  flow.revision++
+  flow.nodes[0].canTakeOver=true
+  await ui.click('刷新状态')
+  await ui.click('改由本人完成')
+  assert.match(ui.text(),/已用的 1 轮不会退回/)
+  assert.match(ui.text(),/不再指派/)
+  await ui.click('保留 Agent 任务')
+  await ui.click('改由本人完成')
+  flow={...flow,revision:3}
+  await ui.click('刷新状态')
+  assert.doesNotMatch(ui.text(),/确认接续并暂停/)
+  assert.equal(ui.calls.filter(c=>c.request.op==='takeOver').length,0)
+  await ui.click('改由本人完成')
+  await ui.click('确认接续并暂停')
+  assert.deepEqual(ui.calls.at(-1).request,{op:'takeOver',flow:{id:9,revision:3},nodeId:'prepare'})
+  assert.match(ui.text(),/待本人提交并核验/)
+  assert.match(ui.text(),/Codex 第 1 次未通过/)
+  assert.doesNotMatch(ui.text(),/改由本人完成|确认改派|确认发送一轮|重试失败节点/)
+})
+
 test('rework asks for confirmation and submits only the selected ancestor against the current revision', async t => {
   const flow=fixture(templates[0],{state:'failed',controls:['stop']})
   Object.assign(flow.nodes[0],{state:'done',result:'first'})

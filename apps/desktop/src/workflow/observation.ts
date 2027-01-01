@@ -1,7 +1,7 @@
 // A read-only projection of an already checked host response. The project
 // supplies choices in memory. Nothing here selects a session or writes a plan.
 import type { Flow, NodeRun, NodeSpec, WorkflowPanelProps } from './contract.ts'
-import { needsNewSession } from './model.ts'
+import { canTakeOver, needsNewSession } from './model.ts'
 import { publicationView, validPublication } from './publication.ts'
 import { currentSlot, quotaSummary, recommend, status } from './energy.ts'
 import { conversationText } from '../conversationText.ts'
@@ -83,6 +83,7 @@ export function observeTask(flow: Flow, nodeId: string, panel?: Panel, now = Dat
     fields: {
       ...publicationView(flow, spec, run),
       needsNewSession: needsNewSession(flow.definition.nodes,spec),
+      canTakeOver: canTakeOver(flow,spec,run),
       inputReferences: (spec.projectNotes ?? []).map(({id,version,mode}) => ({id,version,mode})),
       followUp: run.followUp, routes: run.routes, requirement: flow.requirementsUnavailable ? undefined : spec.energy,
       decision, rejectionReason: decision?.kind === 'rejected' ? decision.reason : undefined,

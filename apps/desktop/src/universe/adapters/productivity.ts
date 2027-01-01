@@ -21,7 +21,8 @@ function gateObservations(flow: Flow) {
     if (!run || !task) return []
     const { decision, rejectionReason, followUp, delivery, dependsOn, recipients, citationSources } = task.fields
     return [{ id: spec.id, kind: spec.kind, title: spec.title, state: run.state, attempt: run.attempt,
-      dependsOn, recipients, decision, rejectionReason, followUp, delivery, citationSources }]
+      dependsOn, recipients, decision, rejectionReason, followUp, delivery, citationSources,
+      ...(spec.kind === 'human' && run.continuedFrom && { continuedFrom: run.continuedFrom }) }]
   })
 }
 
@@ -33,9 +34,14 @@ export function projectProductivity(flow: Flow | null, space: Space, panel?: Pan
       flow.projectId !== binding.projectId || flow.id !== binding.flowId ||
       (panel && panel.projectId !== flow.projectId) || (flow.projectBudget && flow.projectBudget.projectId !== flow.projectId)) flow = null
 
-  const base = projectFlow(flow, space)
-  const nodes: Record<string, ObservedNode> = {}
   const gates = flow ? gateObservations(flow) : []
+  // A Human takeover preserves the task id and dependencies. A previously
+  // mapped Agent must not inherit the Human result, actions or replay.
+  const local = new Set(gates.filter(g => g.continuedFrom).map(g => g.id))
+  const mapped = local.size ? { ...space, planets: space.planets.map(p =>
+    p.nodeId && local.has(p.nodeId) ? { ...p, nodeId: null } : p) } : space
+  const base = projectFlow(flow, mapped)
+  const nodes: Record<string, ObservedNode> = {}
   const details: typeof base.details = {}
   const issues: string[] = []
   if (flow) {
@@ -67,6 +73,6 @@ export function projectProductivity(flow: Flow | null, space: Space, panel?: Pan
     choices: flow?.definition.nodes.map(nodeChoice) ?? [],
     projectBudget: flow?.budgetUnavailable ? undefined : flow?.projectBudget,
     progress: flow && projectState(flow),
-    timeline: flow && projectTimeline(flow,space,base.nodes),
+    timeline: flow && projectTimeline(flow,mapped,base.nodes),
   }
 }

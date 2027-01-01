@@ -112,6 +112,8 @@ export type PublicationSummary = {
   items: { entryId: string; version: number; state: 'current' | 'withdrawn' | 'superseded' }[]
 }
 export type NodeRun = {
+  canTakeOver?: true
+  continuedFrom?: { agent: Agent | null; attempt: number; state: 'waiting' | 'failed' }
   decision?: Decision
   citations?: Citation[]
   handoff?: HandoffSelection
@@ -198,6 +200,7 @@ export type Command =
   | { op: 'save'; prior: Ref | null; definition: Definition; origin?: MethodOrigin; requirements?: Array<Requirement & { nodeId: string }> }
   | { op: 'control'; flow: Ref; action: 'start' | 'pause' | 'resume' | 'stop' | 'delete' }
   | { op: 'node'; flow: Ref; nodeId: string; action: Exclude<Action,'dispatch'>; text: string; evidence: string[]; agent: Agent | null; citations?: Citation[] }
+  | { op: 'takeOver'; flow: Ref; nodeId: string }
   | { op: 'isolate'; flow: Ref; nodeId: string; requestId: string; reason: string; evidence: string[] }
   | { op: 'delegate'; flow: Ref; parent: string; before: string; digest: string }
   | { op: 'preview'; flow: Ref; nodeId: string; sessionId: string; target: Destination }

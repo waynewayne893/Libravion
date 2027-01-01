@@ -4,7 +4,7 @@ import { conversationText } from '../conversationText.ts'
 import { productForDisplay } from '../productAgents.ts'
 import { ACCOUNT_AGENT_FACTS } from '../agentAccountModel.ts'
 import { outputNames } from './contract.ts'
-import type { Agent, Definition, Destination, Flow, NodeKind, NodeSpec, NotePick, Policy, Ref } from './contract.ts'
+import type { Agent, Definition, Destination, Flow, NodeKind, NodeRun, NodeSpec, NotePick, Policy, Ref } from './contract.ts'
 
 export const routable = (agent: Agent): agent is Exclude<Agent, 'grok-build'> =>
   ['codex', 'deepseek-harness', 'antigravity', 'minimax-code'].includes(agent)
@@ -96,6 +96,24 @@ function sources(nodes: NodeSpec[], node: NodeSpec, peer = false) {
 // Mirrors Flow::needs_new_session for the reviewer and both blind peers.
 export function needsNewSession(nodes: readonly NodeSpec[], node: NodeSpec) {
   return node.role === 'auditor' || !!node.blindPeer || nodes.some(n => n.blindPeer === node.id)
+}
+
+// The native host owns availability. Missing or contradictory observations
+// cannot add a recovery action to the panel or the read-only space.
+export function canTakeOver(flow: Flow, spec: NodeSpec, run: NodeRun) {
+  if (run.canTakeOver !== true || flow.suspended || flow.executionUnavailable || flow.requirementsUnavailable ||
+      flow.unavailable || spec.id !== run.id || spec.kind !== 'agent' || !Number.isInteger(flow.definition.policy.maxRetries) ||
+      (spec.role && spec.role !== 'executor') || spec.projectNotes?.length || spec.id.startsWith('delegated-') ||
+      needsNewSession(flow.definition.nodes, spec) || run.attempt > flow.definition.policy.maxRetries ||
+      run.result || flow.nodes.some(n => n.state === 'running' || n.state === 'unknown') ||
+      !spec.dependsOn.every(id => flow.nodes.some(n => n.id === id && n.state === 'done'))) return false
+  if (!flow.definition.nodes.some(n => n.kind === 'approval' &&
+      upstreamIds(flow.definition.nodes,n).size + 1 === flow.definition.nodes.length)) return false
+  if (run.state === 'waiting') return (flow.state === 'active' || flow.state === 'paused') &&
+    !run.attempt && !run.requestId && !run.sessionId && !run.execution
+  return flow.state === 'failed' && run.state === 'failed' && run.attempt > 0 && !!run.requestId &&
+    !!run.sessionId && (!run.execution || run.execution.attemptOutcome === 'failed' ||
+      run.execution.attemptOutcome === 'done' && run.decision?.kind === 'rejected')
 }
 
 export function sharedAgentInput(nodes: NodeSpec[], node: NodeSpec) {
