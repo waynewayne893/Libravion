@@ -904,7 +904,9 @@ export function UniverseView({
     observer.observe(dock)
     observer.observe(stage)
     return () => observer.disconnect()
-  }, [])
+    // The space may arrive after the first mount: the room of the floating
+    // controls is measured again then.
+  }, [space?.id])
 
   // The run that follows the space on its own. It stays off until the
   // reader asks for it, and the reader's own move of the canvas stops it.

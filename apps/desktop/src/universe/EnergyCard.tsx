@@ -266,7 +266,7 @@ export function followAfterGesture(followOn: boolean): {
 
 // The room the perspective of the compute takes under the card of an
 // instance. The card grows by it, so a card never lies on another one.
-export const XRAY_HEIGHT = 72
+export const XRAY_HEIGHT = 92
 
 // The capability of the model the host reported. The words are the host's.
 export function xrayCapability(evidence: EnergyEvidence | null | undefined): string {

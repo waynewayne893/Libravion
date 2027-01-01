@@ -17,12 +17,12 @@
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 3.364
+      "milliseconds": 3.15
     },
     {
       "op": "proposeReview",
       "failed": false,
-      "milliseconds": 8.516
+      "milliseconds": 10.511
     },
     {
       "op": "save",
@@ -30,7 +30,7 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 5.509
+      "milliseconds": 13.983
     },
     {
       "op": "read",
@@ -38,19 +38,19 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 0.996
+      "milliseconds": 1.793
     },
     {
       "op": "projectBudget",
       "revision": 0,
       "failed": false,
-      "milliseconds": 0.492
+      "milliseconds": 0.674
     },
     {
       "op": "setBudget",
       "revision": 1,
       "failed": false,
-      "milliseconds": 5.068
+      "milliseconds": 2.484
     },
     {
       "op": "read",
@@ -58,7 +58,7 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 1.368
+      "milliseconds": 1.168
     },
     {
       "op": "read",
@@ -66,12 +66,12 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 1.915
+      "milliseconds": 2.587
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 1.049
+      "milliseconds": 0.924
     },
     {
       "op": "read",
@@ -79,12 +79,12 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 0.955
+      "milliseconds": 0.713
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.621
+      "milliseconds": 0.846
     },
     {
       "op": "read",
@@ -92,7 +92,7 @@
       "revision": 1,
       "state": "draft",
       "failed": false,
-      "milliseconds": 1.518
+      "milliseconds": 1.739
     },
     {
       "op": "control",
@@ -100,12 +100,12 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 4.032
+      "milliseconds": 2.737
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 1.438
+      "milliseconds": 0.764
     },
     {
       "op": "read",
@@ -113,12 +113,12 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 2.077
+      "milliseconds": 0.877
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.264
+      "milliseconds": 0.12
     },
     {
       "op": "read",
@@ -126,7 +126,7 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.07
+      "milliseconds": 1.036
     },
     {
       "op": "control",
@@ -134,12 +134,12 @@
       "revision": 3,
       "state": "paused",
       "failed": false,
-      "milliseconds": 0.837
+      "milliseconds": 1.168
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.52
+      "milliseconds": 0.534
     },
     {
       "op": "read",
@@ -147,12 +147,12 @@
       "revision": 3,
       "state": "paused",
       "failed": false,
-      "milliseconds": 1.044
+      "milliseconds": 0.886
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.155
+      "milliseconds": 0.183
     },
     {
       "op": "read",
@@ -160,7 +160,7 @@
       "revision": 3,
       "state": "paused",
       "failed": false,
-      "milliseconds": 1.569
+      "milliseconds": 1.065
     },
     {
       "op": "control",
@@ -168,12 +168,12 @@
       "revision": 4,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.865
+      "milliseconds": 1.8
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.622
+      "milliseconds": 0.657
     },
     {
       "op": "read",
@@ -181,12 +181,12 @@
       "revision": 4,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.222
+      "milliseconds": 0.978
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.193
+      "milliseconds": 0.145
     },
     {
       "op": "read",
@@ -194,7 +194,7 @@
       "revision": 4,
       "state": "active",
       "failed": false,
-      "milliseconds": 2.661
+      "milliseconds": 1.42
     },
     {
       "op": "read",
@@ -202,17 +202,17 @@
       "revision": 4,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.881
+      "milliseconds": 1.376
     },
     {
       "op": "preview",
       "failed": false,
-      "milliseconds": 5.276
+      "milliseconds": 2.429
     },
     {
       "op": "submit",
       "failed": false,
-      "milliseconds": 16.079
+      "milliseconds": 15.279
     },
     {
       "op": "read",
@@ -220,7 +220,7 @@
       "revision": 6,
       "state": "active",
       "failed": false,
-      "milliseconds": 2.81
+      "milliseconds": 2.191
     },
     {
       "op": "node",
@@ -228,12 +228,12 @@
       "revision": 7,
       "state": "active",
       "failed": false,
-      "milliseconds": 4.269
+      "milliseconds": 2.042
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 1.73
+      "milliseconds": 0.824
     },
     {
       "op": "read",
@@ -241,7 +241,271 @@
       "revision": 7,
       "state": "active",
       "failed": false,
-      "milliseconds": 2.217
+      "milliseconds": 1.691
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.219
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 7,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.388
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 7,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.291
+    },
+    {
+      "op": "handoff",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.487
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.635
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.035
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.21
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.768
+    },
+    {
+      "op": "list",
+      "failed": true,
+      "milliseconds": 0.13
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.475
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.749
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.249
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.198
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 3.616
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 5.61
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.388
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 4.036
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 8,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.38
+    },
+    {
+      "op": "preview",
+      "failed": false,
+      "milliseconds": 4.076
+    },
+    {
+      "op": "submit",
+      "failed": false,
+      "milliseconds": 66.893
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 10,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.945
+    },
+    {
+      "op": "node",
+      "id": 1,
+      "revision": 11,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 4.614
+    },
+    {
+      "op": "node",
+      "id": 1,
+      "revision": 12,
+      "state": "done",
+      "failed": false,
+      "milliseconds": 4.735
+    },
+    {
+      "op": "publish",
+      "id": 1,
+      "revision": 13,
+      "state": "done",
+      "failed": false,
+      "milliseconds": 7.317
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.298
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 13,
+      "state": "done",
+      "failed": false,
+      "milliseconds": 1.641
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.702
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 13,
+      "state": "done",
+      "failed": false,
+      "milliseconds": 3.139
+    },
+    {
+      "op": "read",
+      "id": 1,
+      "revision": 13,
+      "state": "done",
+      "failed": false,
+      "milliseconds": 2.619
+    },
+    {
+      "op": "save",
+      "id": 2,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 2.174
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 1.115
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 0.861
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.301
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 0.562
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 0.32
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 1,
+      "state": "draft",
+      "failed": false,
+      "milliseconds": 0.769
+    },
+    {
+      "op": "control",
+      "id": 2,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 1.418
+    },
+    {
+      "op": "list",
+      "failed": false,
+      "milliseconds": 1.375
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 0.825
     },
     {
       "op": "list",
@@ -250,254 +514,11 @@
     },
     {
       "op": "read",
-      "id": 1,
-      "revision": 7,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 2.735
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 7,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 2.204
-    },
-    {
-      "op": "handoff",
-      "id": 1,
-      "revision": 8,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 5.054
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 1.37
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 8,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 2.274
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.214
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 8,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 3.943
-    },
-    {
-      "op": "list",
-      "failed": true,
-      "milliseconds": 0.107
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.725
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 8,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 0.976
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.141
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 1.596
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 1.979
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 8,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 2.519
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.25
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 8,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 3.691
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 8,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 3.019
-    },
-    {
-      "op": "preview",
-      "failed": false,
-      "milliseconds": 6.871
-    },
-    {
-      "op": "submit",
-      "failed": false,
-      "milliseconds": 68.424
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 10,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 2.313
-    },
-    {
-      "op": "node",
-      "id": 1,
-      "revision": 11,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 9.647
-    },
-    {
-      "op": "node",
-      "id": 1,
-      "revision": 12,
-      "state": "done",
-      "failed": false,
-      "milliseconds": 6.635
-    },
-    {
-      "op": "publish",
-      "id": 1,
-      "revision": 13,
-      "state": "done",
-      "failed": false,
-      "milliseconds": 10.031
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 2.175
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 13,
-      "state": "done",
-      "failed": false,
-      "milliseconds": 3.245
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 1.069
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 13,
-      "state": "done",
-      "failed": false,
-      "milliseconds": 3.664
-    },
-    {
-      "op": "read",
-      "id": 1,
-      "revision": 13,
-      "state": "done",
-      "failed": false,
-      "milliseconds": 2.361
-    },
-    {
-      "op": "save",
-      "id": 2,
-      "revision": 1,
-      "state": "draft",
-      "failed": false,
-      "milliseconds": 2.649
-    },
-    {
-      "op": "read",
-      "id": 2,
-      "revision": 1,
-      "state": "draft",
-      "failed": false,
-      "milliseconds": 1.496
-    },
-    {
-      "op": "read",
-      "id": 2,
-      "revision": 1,
-      "state": "draft",
-      "failed": false,
-      "milliseconds": 2.024
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 2.006
-    },
-    {
-      "op": "read",
-      "id": 2,
-      "revision": 1,
-      "state": "draft",
-      "failed": false,
-      "milliseconds": 1.496
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.504
-    },
-    {
-      "op": "read",
-      "id": 2,
-      "revision": 1,
-      "state": "draft",
-      "failed": false,
-      "milliseconds": 2.128
-    },
-    {
-      "op": "control",
       "id": 2,
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 3.534
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 1.438
+      "milliseconds": 2.179
     },
     {
       "op": "read",
@@ -505,12 +526,20 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.088
+      "milliseconds": 2.217
+    },
+    {
+      "op": "read",
+      "id": 2,
+      "revision": 2,
+      "state": "active",
+      "failed": false,
+      "milliseconds": 2.113
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.372
+      "milliseconds": 2.105
     },
     {
       "op": "read",
@@ -518,28 +547,12 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 3.383
-    },
-    {
-      "op": "read",
-      "id": 2,
-      "revision": 2,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 2.902
-    },
-    {
-      "op": "read",
-      "id": 2,
-      "revision": 2,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 2.042
+      "milliseconds": 1.396
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 2.231
+      "milliseconds": 0.355
     },
     {
       "op": "read",
@@ -547,20 +560,7 @@
       "revision": 2,
       "state": "active",
       "failed": false,
-      "milliseconds": 1.877
-    },
-    {
-      "op": "list",
-      "failed": false,
-      "milliseconds": 0.425
-    },
-    {
-      "op": "read",
-      "id": 2,
-      "revision": 2,
-      "state": "active",
-      "failed": false,
-      "milliseconds": 3.239
+      "milliseconds": 2.511
     },
     {
       "op": "control",
@@ -568,12 +568,12 @@
       "revision": 3,
       "state": "stopped",
       "failed": false,
-      "milliseconds": 2.923
+      "milliseconds": 2.909
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 2.355
+      "milliseconds": 1.863
     },
     {
       "op": "read",
@@ -581,12 +581,12 @@
       "revision": 3,
       "state": "stopped",
       "failed": false,
-      "milliseconds": 1.537
+      "milliseconds": 1.5
     },
     {
       "op": "list",
       "failed": false,
-      "milliseconds": 0.452
+      "milliseconds": 0.405
     }
   ],
   "errors": [],
@@ -605,93 +605,104 @@
     "scrollWidth": 1280,
     "clientWidth": 1280,
     "harnessReady": "1",
-    "consoleErrors": []
+    "consoleErrors": [],
+    "reading": {
+      "barBottom": 76,
+      "bottom": 490,
+      "framed": "1",
+      "height": 800,
+      "left": 318,
+      "right": 578,
+      "state": "uni-canvas",
+      "top": 373,
+      "width": 1280
+    }
   },
   "reopened": true,
   "pipeByOp": {
     "list": {
       "samples": 29,
       "unit": "ms",
-      "p50": 0.622,
-      "p95": 2.355,
-      "max": 3.364
+      "p50": 0.657,
+      "p95": 3.15,
+      "max": 3.616
     },
     "proposeReview": {
       "samples": 1,
       "unit": "ms",
-      "p50": 8.516,
-      "p95": 8.516,
-      "max": 8.516
+      "p50": 10.511,
+      "p95": 10.511,
+      "max": 10.511
     },
     "save": {
       "samples": 2,
       "unit": "ms",
-      "p50": 2.649,
-      "p95": 5.509,
-      "max": 5.509
+      "p50": 2.174,
+      "p95": 13.983,
+      "max": 13.983
     },
     "read": {
       "samples": 37,
       "unit": "ms",
-      "p50": 2.077,
-      "p95": 3.691,
-      "max": 3.943
+      "p50": 1.42,
+      "p95": 4.036,
+      "max": 5.61
     },
     "projectBudget": {
       "samples": 1,
       "unit": "ms",
-      "p50": 0.492,
-      "p95": 0.492,
-      "max": 0.492
+      "p50": 0.674,
+      "p95": 0.674,
+      "max": 0.674
     },
     "setBudget": {
       "samples": 1,
       "unit": "ms",
-      "p50": 5.068,
-      "p95": 5.068,
-      "max": 5.068
+      "p50": 2.484,
+      "p95": 2.484,
+      "max": 2.484
     },
     "control": {
       "samples": 5,
       "unit": "ms",
-      "p50": 2.923,
-      "p95": 4.032,
-      "max": 4.032
+      "p50": 1.8,
+      "p95": 2.909,
+      "max": 2.909
     },
     "preview": {
       "samples": 2,
       "unit": "ms",
-      "p50": 5.276,
-      "p95": 6.871,
-      "max": 6.871
+      "p50": 2.429,
+      "p95": 4.076,
+      "max": 4.076
     },
     "submit": {
       "samples": 2,
       "unit": "ms",
-      "p50": 16.079,
-      "p95": 68.424,
-      "max": 68.424
+      "p50": 15.279,
+      "p95": 66.893,
+      "max": 66.893
     },
     "node": {
       "samples": 3,
       "unit": "ms",
-      "p50": 6.635,
-      "p95": 9.647,
-      "max": 9.647
+      "p50": 4.614,
+      "p95": 4.735,
+      "max": 4.735
     },
     "handoff": {
       "samples": 1,
       "unit": "ms",
-      "p50": 5.054,
-      "p95": 5.054,
-      "max": 5.054
+      "p50": 2.487,
+      "p95": 2.487,
+      "max": 2.487
     },
     "publish": {
       "samples": 1,
       "unit": "ms",
-      "p50": 10.031,
-      "p95": 10.031,
-      "max": 10.031
+      "p50": 7.317,
+      "p95": 7.317,
+      "max": 7.317
     }
   }
 }

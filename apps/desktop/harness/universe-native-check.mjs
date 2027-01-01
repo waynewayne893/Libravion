@@ -276,6 +276,25 @@ async function captureNativeWindow() {
     "  return true;",
     "})()",
   ].join('\n')
+  // The reading of the native window: where the instance stands and
+  // where the bar ends, so the rule can be checked on the picture.
+  const watch = [
+    "(() => {",
+    "  const pod = document.querySelector('[data-planet]');",
+    "  const bar = document.querySelector('.universe-bar');",
+    "  if (!pod) return;",
+    "  const p = pod.getBoundingClientRect();",
+    "  const b = bar ? bar.getBoundingClientRect() : null;",
+    "  window.__lvWatch = {",
+    "    left: Math.round(p.left), top: Math.round(p.top),",
+    "    right: Math.round(p.right), bottom: Math.round(p.bottom),",
+    "    barBottom: b ? Math.round(b.bottom) : 0,",
+    "    framed: (document.querySelector('.uni-canvas') || { dataset: {} }).dataset.framed || '',",
+    "    state: (document.querySelector('.uni-canvas') || { className: '' }).className || '',",
+    "    width: window.innerWidth, height: window.innerHeight,",
+    "  };",
+    "})()",
+  ].join('\n')
   const png = resolve(join(output, '06-native-wkwebview.png'))
   const json = resolve(join(output, '06-native-wkwebview.json'))
   const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/harness/universe-native.html'
@@ -284,6 +303,7 @@ async function captureNativeWindow() {
     '--width', '1280', '--height', '800',
     '--wait-ms', '30000', '--settle-ms', '1500',
     '--script', drive,
+    '--watch', watch,
     '--expect', '[data-planet]',
   ], { cwd: tmpdir() })
   let stderr = ''
@@ -297,6 +317,10 @@ async function captureNativeWindow() {
     return
   }
   const measurement = JSON.parse(readFileSync(json, 'utf8'))
+  const reading = measurement.watch
+  assert.ok(reading && reading.left >= 12, 'the instance keeps 12px from the left edge in the native window: ' + JSON.stringify(reading))
+  assert.ok(reading && reading.top >= reading.barBottom, 'the instance is not cut by the bar in the native window: ' + JSON.stringify(reading))
+  assert.ok(reading && reading.right <= reading.width - 12, 'the instance stays inside the native window: ' + JSON.stringify(reading))
   rmSync(json, { force: true })
   evidence.images.push('06-native-wkwebview.png')
   evidence.nativeWindow = {
@@ -307,6 +331,9 @@ async function captureNativeWindow() {
     clientWidth: measurement.clientWidth,
     harnessReady: measurement.harnessReady,
     consoleErrors: measurement.consoleErrors ?? [],
+    // Where the instance stands in the native window, and where the bar
+    // ends: the numbers the rule above is checked on.
+    reading,
   }
 }
 

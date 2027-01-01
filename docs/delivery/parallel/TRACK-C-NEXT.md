@@ -196,5 +196,25 @@
 
 - **顾问复核后补上的四条**：摘录芯片在 `SharedContext.tsx` 里也可点开，写「来源节点 · X → 引用节点」并给出发布计数、状态与「权限/撤回状态：宿主未报告」；缺权限/撤回字段时诚实占位。缺预算时透视条写「算力/预算：宿主未报告」，不写 0%。卡片未绑定会话时提示「未绑定会话」。算力透视另有浅色一张（`04b-pack2-energy-xray-light-1280x720.png`）。「卡片互不重叠」只对实时/窄窗/透视三态成立，远景缩放下实例重叠是设计使然。
 - **原生 WKWebView 窗口连的是真实宿主**（这一轮补上的）：原生 harness 页现在用 HTTP 桥直接向真实 Rust 宿主要数（peers 与请求都走服务端转发，宿主在 WKWebView 里真的应答），探针在原生窗口里执行与镜像相同的一串操作（新建空间 → 指挥中心 → 审阅本地方案 → 保存草稿 → 按任务新建空间），因此 `wkwebview/06-native-wkwebview.png` 是**真实宿主**在 **macOS WKWebView** 窗口里的画面（详情面板里是宿主真实的工作流、目标与状态；测量 `overflowCount=0`、`consoleErrors=[]`）。
-- **一处如实记录的缺陷**：那张原生画面里，实例被画在画布原点、左侧被裁掉——宿主的流程位置与空空间不同，而取景没有跟着重跑。Chromium 门禁的空间位置是受控的，覆盖不到这一条；已记在本节。
+- **一处如实记录的缺陷**（**Phase 2 · T2-Fix 已修**）：那张原生画面里，实例被画在画布原点、左侧被裁掉——宿主的流程位置与空空间不同，而取景没有跟着重跑。Chromium 门禁的空间位置是受控的，覆盖不到这一条；根因与修法见下文 Phase 2 登记。
 - **Pack 1 的两处笔误**：TRACK-C-NEXT.md 里 Pack 1 表格的表头乱码（缺失时的表现）与单测总数（1161 → 1162）一并修正。
+---
+
+# Track C · Phase 2 登记（星历铭牌 Ephemeris Marker）
+
+基线：分支 `feat/universe-productivity-ux-030`，起点 HEAD `db45cc04`（Task Pack 2 已验收）。设计事实源：`design-refs/ephemeris-marker/EPHEMERIS-SPEC-AND-TASKS.md` 与同目录 `libravion-ephemeris-preview.html`。禁改路径不变（`src-tauri/`、Rust 引擎与 DB、Provider Driver、`main.rs`、`Alpha2App.tsx`、`Desktop.tsx`、`src/workflow/contract.ts` 及共享宿主类型、Track D 性能模块）；零新增 npm 依赖。
+
+## 四步进度
+
+- [x] **T2-Fix**：修 Pack 2 验收的 3 处遗留，建立干净检查点
+- [ ] **E-1**：单 Agent 节点重构为「星历铭牌 + 5 大专属天体核」
+- [ ] **E-2**：轨道转移弧、1B 深空微星尘背景、三级语义缩放、2B 星域总览
+- [ ] **E-3**：全矩阵视觉回归、Mac WKWebView 原生终验与边界审计
+
+### T2-Fix · Pack 2 的三处遗留
+
+- **真实宿主 WKWebView 节点裁切（根因修掉）**：画布上下控制带的测量 effect 之前只在挂载时跑一次，而原生窗口里空间是**后创建**的——那一刻 ref 还是空，取景从未触发，实例落在宿主的流程位置（左缘 −124px）被裁掉。现在测量会跟着空间的出现再跑一次；并且「实例落出可视区」就会重新取景（读者自己选过的视图不动）。原生窗口补断言：实例 left ≥ 12px、不被顶栏裁切、右缘不出窗口。
+- **Replay 回放条孤字折行**：「历史回放中 · #seq · 只读」与「回到实时」按钮加 `white-space: nowrap; flex-shrink: 0`。
+- **Energy X-Ray 底栏高度放开**：透视条的占位高度由 72px 放宽到 92px，长的一行不再把底栏裁掉。
+- **验收（绿灯全记）**：`npm run typecheck` 通过；`npm test` 1187 项 0 失败；`npm run build` 通过；门禁 wave1 / wave2 / wave3 / wave4 / stage1 / pack1 / pack2 / studio / css-cascade-probe 全绿（css 探针唯一一条 console 记录是 favicon 404）；`universe-native-check.mjs` 全绿（PASS 85 calls，含新的原生窗口居中断言，实测读数 left=318、top=373 ≥ barBottom=76、right=578 ≤ 1280−12）；`webkit-matrix.mjs` 5 状态 0 失败。
+- **门禁里读者手势的注入方式改了（不是削弱断言）**：Pack 2 第 9 场景原本用合成 `WheelEvent` 缩放，但画布此刻正停在**最小缩放 0.25**，d3-zoom 对「缩小后仍等于当前缩放」的滚轮**直接忽略**，手势从未落到画布上，跟焦也就没有理由让位。改成 CDP 真实鼠标按下—拖动—松开（落在画布空白处，拖动方向按左右余量选，保证卡片仍留在窗口内），断言「视图真的被读者拖动了」由恒真改为真检查；跟焦让位断言未动。

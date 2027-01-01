@@ -575,24 +575,44 @@ try {
   await sleep(700)
   const followOn = await evalJson("(() => { const b = window.__lr.byText('.uni-dock .uni-button', '自动跟焦'); if (!b) return false; window.__lr.click(b); return true; })()")
   assert.equal(followOn, true, 'the follow is on before the reader takes the view')
-  const zoomedByHand = await evalJson([
+  // The reader takes the view: a real drag on the empty part of the board,
+  // the way a person moves the board aside. The wheel cannot carry this
+  // gesture: the board already sits at its smallest zoom, so a wheel that
+  // zooms out is clamped by the canvas and the view never moves at all.
+  const room = await evalJson([
     "(() => {",
-    "  const pane = document.querySelector('.react-flow__pane');",
-    "  if (!pane) return { zoomed: false };",
-    "  const box = pane.getBoundingClientRect();",
-    "  for (let i = 0; i < 3; i++) {",
-    "    pane.dispatchEvent(new WheelEvent('wheel', {",
-    "      deltaY: 240,",
-    "      clientX: box.left + box.width / 2,",
-    "      clientY: box.top + box.height / 2,",
-    "      bubbles: true,",
-    "      cancelable: true,",
-    "    }));",
+    "  const canvas = document.querySelector('.uni-canvas');",
+    "  if (!canvas) return null;",
+    "  const box = canvas.getBoundingClientRect();",
+    "  const pods = [...document.querySelectorAll('.uni-planet')].map(n => n.getBoundingClientRect());",
+    "  const left = pods.length ? Math.min(...pods.map(p => p.left)) : box.left;",
+    "  const right = pods.length ? Math.max(...pods.map(p => p.right)) : box.right;",
+    "  let spot = null;",
+    "  for (let y = Math.round(box.top + 16); y < Math.round(box.bottom - 16) && !spot; y += 8) {",
+    "    for (let x = Math.round(box.left + 16); x < Math.round(box.right - 16); x += 8) {",
+    "      const el = document.elementFromPoint(x, y);",
+    "      if (el && el.closest('.react-flow__pane') && !el.closest('.uni-planet')) { spot = { x, y }; break; }",
+    "    }",
     "  }",
-    "  return { zoomed: true };",
+    "  return { box: { l: box.left, r: box.right }, left, right, spot };",
     "})()",
   ].join('\n'))
-  assert.equal(zoomedByHand.zoomed, true, 'the reader changed the view by hand')
+  assert.ok(room && room.spot, 'the board has an empty place the reader can drag')
+  // The board is dragged towards the side that has room, so the cards of
+  // the reader stay inside the window.
+  const slackLeft = Math.round(room.left - room.box.l)
+  const slackRight = Math.round(room.box.r - room.right)
+  const dx = slackLeft >= slackRight ? -Math.min(16, slackLeft) : Math.min(16, slackRight)
+  assert.notEqual(dx, 0, 'the board has room for the hand of the reader')
+  const beforeDrag = await evalJson("(() => { const view = document.querySelector('.react-flow__viewport'); return view ? view.style.transform : ''; })()")
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: room.spot.x, y: room.spot.y, button: 'left', buttons: 1, clickCount: 1 })
+  await sleep(80)
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: room.spot.x + dx, y: room.spot.y, button: 'left', buttons: 1 })
+  await sleep(80)
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: room.spot.x + dx, y: room.spot.y, button: 'left', buttons: 0, clickCount: 1 })
+  await sleep(700)
+  const afterDrag = await evalJson("(() => { const view = document.querySelector('.react-flow__viewport'); return view ? view.style.transform : ''; })()")
+  assert.notEqual(afterDrag, beforeDrag, 'the view really moved under the hand of the reader')
   await sleep(900)
   const followOff = await evalJson("(() => { const b = window.__lr.byText('.uni-dock .uni-button', '自动跟焦'); return b ? b.getAttribute('aria-pressed') : null; })()")
   assert.equal(followOff, 'false', 'the reader took the view: the follow steps back')

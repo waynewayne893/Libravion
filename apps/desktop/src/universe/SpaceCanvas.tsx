@@ -399,10 +399,13 @@ function CanvasInner({
       })
       programmaticMove.current = true
       ownZoom.current = view.zoom
+      // The canvas says that it framed the space, so a probe can tell a
+      // framed space from one that was never framed.
+      if (canvas.dataset) canvas.dataset.framed = '1'
       if (programmaticTimer.current !== null) window.clearTimeout(programmaticTimer.current)
       programmaticTimer.current = window.setTimeout(() => {
         programmaticMove.current = false
-      }, 800)
+      }, 450)
       void flow.setCenter(view.centreX, view.centreY, {
         zoom: view.zoom,
         duration: animate && !reducedMotion ? 320 : 0,
@@ -410,6 +413,27 @@ function CanvasInner({
     },
     [bands.bottom, bands.top, bounds, flow, reducedMotion],
   )
+
+  // Whether the instances are still inside the visible area. A space
+  // whose instances fell out of it is framed again, so nothing is left under
+  // the edge of the window or under the bar.
+  const outsideTheView = useCallback(() => {
+    const canvas = canvasRef.current
+    if (!canvas || !bounds) return false
+    const view = lastView.current ?? space.viewport
+    const left = bounds.x * view.zoom + view.x
+    const top = bounds.y * view.zoom + view.y
+    const right = left + bounds.width * view.zoom
+    const bottom = top + bounds.height * view.zoom
+    const box = canvas.getBoundingClientRect()
+    const margin = FRAME_MARGIN
+    return (
+      left < box.left + margin ||
+      top < box.top + margin ||
+      right > box.right - margin ||
+      bottom > box.bottom - margin
+    )
+  }, [bounds, space.viewport])
 
   // The first look at a space is framed by the canvas itself: the reader
   // never has to hunt for the instances in a corner of the board. A view
@@ -422,14 +446,28 @@ function CanvasInner({
     if (!bands.ready) return
     const viewport = space.viewport
     const untouched = viewport.x === 0 && viewport.y === 0 && viewport.zoom === 1
-    if (!untouched) {
+    // The instances fell out of the visible area and the reader did not ask
+    // for that view: the space is framed again.
+    const fallen = outsideTheView() && !chosen.current
+    if (!untouched && !fallen) {
       fitted.current = true
       return
     }
     fitted.current = true
     const frame = window.requestAnimationFrame(() => frameTheSpace(true))
     return () => window.cancelAnimationFrame(frame)
-  }, [bands.ready, nodes.length, frameTheSpace, space.viewport])
+  }, [bands.ready, nodes.length, frameTheSpace, outsideTheView, space.viewport])
+
+  // A space whose instances fell out of the visible area is framed again:
+  // the reader must never find an instance under the edge of the window or
+  // under the bar. A view the reader chose is left alone.
+  useEffect(() => {
+    if (!nodes.length || !bands.ready) return
+    if (chosen.current) return
+    if (!outsideTheView()) return
+    const frame = window.requestAnimationFrame(() => frameTheSpace(false))
+    return () => window.cancelAnimationFrame(frame)
+  }, [bands.ready, bounds, frameTheSpace, nodes.length, outsideTheView, space.id, space.viewport])
 
   // Keep an untouched live layout framed when a drawer opens or the
   // window narrows. Never replace a viewport the user has moved.

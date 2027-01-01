@@ -2804,6 +2804,12 @@
   color: var(--lr-text-secondary);
 }
 
+.uni-replay-banner,
+.uni-replay .uni-button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .uni-replay-banner[data-state='replay'] {
   color: var(--lr-color-brass);
   font-weight: 600;
