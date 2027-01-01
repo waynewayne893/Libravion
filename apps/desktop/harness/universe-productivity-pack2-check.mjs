@@ -222,7 +222,7 @@ try {
     "  const dock = rect('.uni-dock');",
     "  const pods = [...document.querySelectorAll('.uni-planet')].map(n => { const r = n.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) }; });",
     "  const titles = [...document.querySelectorAll('.uni-planet .uni-pod-head')].map(n => { const r = n.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) }; });",
-    "  const bodies = [...document.querySelectorAll('.uni-planet .uni-pod-body')].map(n => { const r = n.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) }; });",
+    "  const bodies = [...document.querySelectorAll('.uni-planet .uni-star-plate')].map(n => { const r = n.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) }; });",
     "  const hit = (a, b) => Boolean(a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b);",
     "  let pairs = 0;",
     "  for (let i = 0; i < pods.length; i++) for (let j = i + 1; j < pods.length; j++) if (hit(pods[i], pods[j])) pairs++;",
@@ -273,6 +273,39 @@ try {
   assert.equal(live.podPairs, 0, 'no instance lies on another one')
   assert.equal(live.banner, '实时', 'the space starts on the live run')
   await snap('01-pack2-live-dark-1280x720')
+
+  // ---- 10. the plate of an instance opens and closes --------------------
+  // The mouse is put away first, so nothing is hovered by accident, and
+  // the instance that is not picked is the one the reader opens.
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4, button: 'none', buttons: 0 })
+  await sleep(300)
+  const PLATE = [
+    "(() => {",
+    "  const plate = document.querySelector('.uni-planet:not(.is-selected) .uni-star-plate');",
+    "  if (!plate) return { pinned: null, body: '', height: 0 };",
+    "  const pod = plate.closest('.uni-planet');",
+    "  const body = pod.querySelector('.uni-pod-body');",
+    "  const r = plate.getBoundingClientRect();",
+    "  return { pinned: pod.getAttribute('data-pinned'), body: getComputedStyle(body).display, height: Math.round(r.height) };",
+    "})()",
+  ].join('\n')
+  const closed = await evalJson(PLATE)
+  assert.equal(closed.pinned, 'false', 'the plate of an instance starts closed')
+  assert.equal(closed.body, 'none', 'the closed plate says only the name and the state')
+  const touched = await evalJson("(() => { const plate = document.querySelector('.uni-planet:not(.is-selected) .uni-star-plate'); if (!plate) return false; window.__lr.click(plate); return true; })()")
+  assert.equal(touched, true, 'the reader touched the plate')
+  await sleep(400)
+  const pinned = await evalJson(PLATE)
+  assert.equal(pinned.pinned, 'true', 'the plate is pinned open')
+  assert.notEqual(pinned.body, 'none', 'the pinned plate shows the rest of the words')
+  assert.ok(pinned.height > closed.height, 'the pinned plate is taller than the closed one')
+  await snap('01b-pack2-pinned-plate-1280x720')
+  await evalJson("(() => { const plate = document.querySelector('.uni-planet:not(.is-selected) .uni-star-plate'); if (plate) window.__lr.click(plate); return true; })()")
+  await sleep(400)
+  const shut = await evalJson(PLATE)
+  assert.equal(shut.pinned, 'false', 'the plate is closed again')
+  assert.equal(shut.body, 'none', 'the closed plate is quiet again')
+
 
   // ---- 2. the narrow window in the light theme --------------------------
   await evalJson("(() => { document.documentElement.dataset.theme = 'light'; return true; })()")
@@ -508,7 +541,7 @@ try {
   await waitFor('.uni-planet', 'the space')
   await evalJson(PAGE_HELPERS)
   await sleep(2200)
-  const picked = await evalJson("(() => { const pod = document.querySelector('.uni-planet'); if (!pod) return false; return window.__lr.click(pod); })()")
+  const picked = await evalJson("(() => { const pod = document.querySelector('.uni-planet'); if (!pod) return false; return window.__lr.click(pod.querySelector('.uni-star-core')); })()")
   assert.equal(picked, true, 'the reader picked an instance')
   await sleep(700)
   const viewChanged = await evalJson([
@@ -570,7 +603,7 @@ try {
   await waitFor('.uni-planet', 'the space')
   await evalJson(PAGE_HELPERS)
   await sleep(2400)
-  const focused = await evalJson("(() => { const pod = document.querySelector('.uni-planet'); if (!pod) return false; window.__lr.click(pod); return true; })()")
+  const focused = await evalJson("(() => { const pod = document.querySelector('.uni-planet'); if (!pod) return false; window.__lr.click(pod.querySelector('.uni-star-core')); return true; })()")
   assert.equal(focused, true, 'the reader picked an instance')
   await sleep(700)
   const followOn = await evalJson("(() => { const b = window.__lr.byText('.uni-dock .uni-button', '自动跟焦'); if (!b) return false; window.__lr.click(b); return true; })()")

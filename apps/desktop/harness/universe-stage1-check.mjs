@@ -225,7 +225,7 @@ try {
     "(() => {",
     "  const pod = document.querySelector('.uni-planet[data-planet=planet-4]');",
     "  if (!pod) return { picked: false };",
-    "  window.__lr.click(pod);",
+    "  window.__lr.click(pod.querySelector('.uni-star-core'));",
     "  return { picked: true };",
     "})()",
   ].join('\n'))
@@ -277,7 +277,7 @@ try {
     "(() => {",
     "  const pod = document.querySelector('.uni-planet[data-planet=planet-1]');",
     "  if (!pod) return { picked: false };",
-    "  window.__lr.click(pod);",
+    "  window.__lr.click(pod.querySelector('.uni-star-core'));",
     "  return { picked: true };",
     "})()",
   ].join('\n'))
@@ -303,7 +303,7 @@ try {
     "(() => {",
     "  const pod = document.querySelector('.uni-planet[data-planet=planet-3]');",
     "  if (!pod) return { picked: false };",
-    "  window.__lr.click(pod);",
+    "  window.__lr.click(pod.querySelector('.uni-star-core'));",
     "  return { picked: true };",
     "})()",
   ].join('\n'))

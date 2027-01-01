@@ -21,6 +21,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { UniversePlanetNode, planetNodeData, type UniverseFlowNode } from './Planet'
+import { starNumber } from './spatial'
 import { XRAY_HEIGHT, type XrayView } from './EnergyCard.tsx'
 import { UniverseRouteEdge, UniverseRouteMarkers, routeEdgeData, type UniverseFlowEdge } from './Route'
 import { GhostPreview } from './GhostPreview'
@@ -216,6 +217,12 @@ function CanvasInner({
   useEffect(() => {
     setNodes((current) => {
       const byId = new Map(current.map((node) => [node.id, node]))
+      // The number of an instance in the catalogue of its agent: the star
+      // of the agent and the number of the instance among its stars.
+      const catalogue = new Map<string, number>()
+      for (const planet of space.planets) {
+        catalogue.set(planet.agent, (catalogue.get(planet.agent) ?? 0) + 1)
+      }
       return space.planets.map((planet) => {
         const status = statuses[planet.id] ?? 'unlinked'
         const selected = planet.id === selectedPlanetId
@@ -237,6 +244,8 @@ function CanvasInner({
         // on, so a card never lies on the one below it.
         const style = { width: POD_WIDTH, height: xrayOn ? POD_HEIGHT + XRAY_HEIGHT : POD_HEIGHT }
         const perspective = xrayOn ? xray[planet.id] ?? null : null
+        const ordinal = catalogue.get(planet.agent) ?? 1
+        const catalog = starNumber(planet.agent, ordinal)
         if (existing) {
           const sameData =
             existing.data.planet === planet &&
@@ -250,7 +259,8 @@ function CanvasInner({
             existing.data.nodeState === nodeState &&
             existing.data.locked === locked &&
             existing.data.xray === perspective &&
-            existing.data.model === model
+            existing.data.model === model &&
+            existing.data.catalog === catalog
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y &&
             existing.style?.height === style.height
           if (sameData && samePlace && existing.selected === selected) return existing
@@ -258,7 +268,7 @@ function CanvasInner({
             ...existing,
             position: { x: planet.x, y: planet.y },
             style,
-            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState, locked, perspective),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState, locked, perspective, ordinal),
             selected,
           }
         }
@@ -267,7 +277,7 @@ function CanvasInner({
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
           style,
-          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState, locked, perspective),
+          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState, locked, perspective, ordinal),
           selected,
         }
       })

@@ -28,6 +28,42 @@ export function podAccent(agent: string): string {
   return POD_ACCENTS[agent] ?? POD_ACCENTS.codex!
 }
 
+/* The star of an agent ------------------------------------------------ */
+
+// The core of an instance is a star. Five providers have a star of their
+// own; every other agent is an uncatalogued star until it is named.
+export type StarKind = 'codex' | 'antigravity' | 'deepseek' | 'minimax' | 'grok' | 'uncataloged'
+
+export const STAR_CATALOG: Record<string, { kind: StarKind; prefix: string }> = {
+  codex: { kind: 'codex', prefix: 'CDX' },
+  antigravity: { kind: 'antigravity', prefix: 'AGY' },
+  'deepseek-harness': { kind: 'deepseek', prefix: 'DSK' },
+  'minimax-code': { kind: 'minimax', prefix: 'MMX' },
+  'grok-build': { kind: 'grok', prefix: 'GRK' },
+}
+
+// The prefix of an agent that is not in the catalogue yet.
+export const UNCATEGORIZED_PREFIX = 'UNC'
+
+/** The star of an agent, or the uncatalogued one. */
+export function starKind(agent: string | null | undefined): StarKind {
+  return STAR_CATALOG[agent ?? '']?.kind ?? 'uncataloged'
+}
+
+/** The prefix of the catalogue an agent belongs to. */
+export function starPrefix(agent: string | null | undefined): string {
+  return STAR_CATALOG[agent ?? '']?.prefix ?? UNCATEGORIZED_PREFIX
+}
+
+/**
+ * The number of an instance in the catalogue of its agent: the prefix of
+ * the star and the number of the instance among the stars of that agent.
+ */
+export function starNumber(agent: string | null | undefined, ordinal: number): string {
+  const count = Number.isFinite(ordinal) && ordinal > 0 ? Math.floor(ordinal) : 1
+  return starPrefix(agent) + '\u00b7' + String(count).padStart(2, '0')
+}
+
 export type PodPoint = { key: string; x: number; y: number }
 export type PodLink = { from: string; to: string; kind: RouteKind }
 

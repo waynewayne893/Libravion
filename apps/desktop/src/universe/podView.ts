@@ -1087,3 +1087,65 @@ export function roleMark(role: string | null | undefined): { mark: string; lead:
   if (!mark) return null
   return { mark, lead: true }
 }
+
+/* The ring around the core ---------------------------------------------- */
+
+// The ring that tells the state of a run. Six states speak for themselves;
+// the others wear a quiet ring and say their word on the plate.
+export type RingState =
+  | 'submitted'
+  | 'running'
+  | 'dispatched'
+  | 'unknown'
+  | 'failed'
+  | 'done'
+  | 'plain'
+
+/**
+ * The ring of a state.
+ *
+ * A result that waits for a human is the gold ring with the four corner
+ * brackets; a run that executes turns its own arc; a run that is on its
+ * way wears the thin cobalt ring and the arrow that came in; a state the
+ * host never reported is a broken grey ring; a failure is a red ring with
+ * a break; a finished run is a closed ring with the mark of a job done.
+ */
+export function ringState(status: PodStatus): RingState {
+  switch (status) {
+    case 'submitted':
+      return 'submitted'
+    case 'running':
+      return 'running'
+    case 'awaiting':
+      return 'dispatched'
+    case 'unknown':
+      return 'unknown'
+    case 'failed':
+      return 'failed'
+    case 'done':
+      return 'done'
+    default:
+      return 'plain'
+  }
+}
+
+/**
+ * The main ticks of a role on the tick ring, in degrees.
+ *
+ * The planner marks one point, the coordinator three, the reviewer four,
+ * the integrator a pair, and the executor none.
+ */
+export function roleMajorTicks(role: string | null | undefined): number[] {
+  switch (role) {
+    case 'planner':
+      return [0]
+    case 'coordinator':
+      return [0, 120, 240]
+    case 'auditor':
+      return [0, 90, 180, 270]
+    case 'integrator':
+      return [155, 205]
+    default:
+      return []
+  }
+}

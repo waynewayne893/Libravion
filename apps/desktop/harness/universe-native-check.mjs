@@ -391,7 +391,7 @@ async function exercise() {
   await click('继续', '.universe-inspector button')
   await click('确认', '.universe-inspector button')
   await until('[data-agent=codex][data-status=awaiting]')
-  await click('', '[data-agent=codex] .uni-pod-summary')
+  await click('', '[data-agent=codex] .uni-star-core')
   await click('派发', '.universe-inspector button')
   await click('确认', '.universe-inspector button')
   await until('dialog[open]')

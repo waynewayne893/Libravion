@@ -611,384 +611,404 @@
   height: 0;
 }
 
-/* A spatial pod ----------------------------------------------------- */
+/* An ephemeris marker ------------------------------------------------- */
 
-/* The pod is a card of frosted glass. The rim at its top carries the
-   colour of the agent; everything else stays quiet. */
+/* The tokens of the star chart. A dark room is a night sky, a light room
+   is a printed sheet of an ephemeris. */
+.universe {
+  --uni-core-1: #222b52;
+  --uni-core-2: #0e1324;
+  --uni-core-stroke: rgba(154, 163, 184, 0.34);
+  --uni-tick: rgba(154, 163, 184, 0.38);
+  --uni-tick-major: rgba(230, 233, 242, 0.72);
+  --uni-rail: rgba(154, 163, 184, 0.34);
+  --uni-plate: rgba(9, 12, 20, 0.86);
+  --uni-gold: #f2b84b;
+  --uni-gold-text: #f2b84b;
+  --uni-cobalt: #5c7cfa;
+  --uni-violet: #7460f5;
+  --uni-red: #ff6b6b;
+  --uni-unknown: #8a93a6;
+  --uni-done: #69db7c;
+  --uni-star-codex: #66d9e8;
+  --uni-star-antigravity: #e9ecef;
+  --uni-star-deepseek: #38d9a9;
+  --uni-star-minimax: #f783ac;
+  --uni-star-grok: #c0eb75;
+}
+
+:root[data-theme='light'] .universe {
+  --uni-core-1: #ffffff;
+  --uni-core-2: #f8fafe;
+  --uni-core-stroke: rgba(18, 26, 46, 0.22);
+  --uni-tick: rgba(18, 26, 46, 0.28);
+  --uni-tick-major: rgba(18, 26, 46, 0.72);
+  --uni-rail: rgba(18, 26, 46, 0.28);
+  --uni-plate: rgba(255, 255, 255, 0.94);
+  --uni-gold: #b7791f;
+  --uni-gold-text: #8f5a0a;
+  --uni-cobalt: #3b5bdb;
+  --uni-red: #c92a2a;
+  --uni-unknown: #868e96;
+  --uni-done: #2b8a3e;
+  --uni-star-codex: #0b7285;
+  --uni-star-antigravity: #343a40;
+  --uni-star-deepseek: #087f5b;
+  --uni-star-minimax: #a61e4d;
+  --uni-star-grok: #5c940d;
+}
+
+/* The marker itself. There is no card: the core stands at the left of the
+   box and the plate hangs on a rail over the space. */
 .uni-planet {
-  --uni-agent-a: #3B5BDB;
-  --uni-agent-glow: rgba(59, 91, 219, 0.32);
   position: relative;
   width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 11px 14px 0;
-  border-radius: 16px;
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 44%),
-    rgba(17, 22, 43, 0.78);
-  backdrop-filter: blur(14px) saturate(1.25);
-  -webkit-backdrop-filter: blur(14px) saturate(1.25);
-  box-shadow:
-    0 18px 40px rgba(0, 0, 0, 0.46),
-    0 2px 8px rgba(0, 0, 0, 0.3);
-  cursor: grab;
-  transition:
-    transform 180ms var(--lr-ease-standard),
-    border-color 180ms var(--lr-ease-standard),
-    box-shadow 180ms var(--lr-ease-standard);
-}
-
-.uni-planet[data-agent='antigravity'] {
-  --uni-agent-a: #7460F5;
-  --uni-agent-glow: rgba(116, 96, 245, 0.34);
-}
-
-.uni-planet[data-agent='deepseek-harness'] {
-  --uni-agent-a: #2DD4BF;
-  --uni-agent-glow: rgba(45, 212, 191, 0.3);
-}
-
-.uni-planet[data-agent='minimax-code'] {
-  --uni-agent-a: #EAB308;
-  --uni-agent-glow: rgba(234, 179, 8, 0.26);
-}
-
-.uni-planet[data-agent='grok-build'] {
-  --uni-agent-a: #94A3B8;
-  --uni-agent-glow: rgba(148, 163, 184, 0.24);
-}
-
-:root[data-theme='light'] .uni-planet {
-  --uni-agent-glow: rgba(59, 91, 219, 0.2);
-  border-color: rgba(15, 23, 42, 0.1);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 44%),
-    rgba(255, 255, 255, 0.88);
-  box-shadow:
-    0 14px 30px rgba(15, 23, 42, 0.1),
-    0 1px 3px rgba(15, 23, 42, 0.06);
-}
-
-/* The card lifts a little and lets the colour of its agent into the
-   space around it. */
-.uni-planet:hover {
-  transform: translateY(-2px);
-  border-color: rgba(148, 163, 184, 0.3);
-  box-shadow:
-    0 22px 46px rgba(0, 0, 0, 0.5),
-    0 0 24px var(--uni-agent-glow);
-}
-
-/* The selected pod wears the ring of the brand: two rings, one hard and
-   one soft. */
-.uni-planet.is-selected {
-  border-color: rgba(59, 91, 219, 0.5);
-  box-shadow:
-    0 0 0 1px rgba(59, 91, 219, 0.8),
-    0 0 0 5px rgba(59, 91, 219, 0.16),
-    0 22px 46px rgba(0, 0, 0, 0.5);
-}
-
-.uni-planet.is-selected:hover {
-  box-shadow:
-    0 0 0 1px rgba(59, 91, 219, 0.8),
-    0 0 0 5px rgba(59, 91, 219, 0.16),
-    0 24px 48px rgba(0, 0, 0, 0.52),
-    0 0 26px var(--uni-agent-glow);
-}
-
-.uni-planet.is-unlinked {
-  filter: saturate(0.3);
-}
-
-/* A result that waits for a human wears the amber of a thing to accept
-   and the teal of a thing to check. */
-.uni-planet[data-status='submitted'] {
-  border-color: rgba(234, 179, 8, 0.45);
-  box-shadow:
-    0 0 0 1px rgba(234, 179, 8, 0.6),
-    0 0 0 4px rgba(45, 212, 191, 0.14),
-    0 18px 40px rgba(0, 0, 0, 0.46);
-}
-
-.uni-planet[data-status='submitted'] .uni-pod-rim {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(234, 179, 8, 0.92) 30%,
-    rgba(45, 212, 191, 0.92) 70%,
-    transparent
-  );
-  opacity: 1;
-}
-
-.uni-planet.is-unlinked .uni-pod-rim {
-  opacity: 0.45;
-}
-
-/* The rim of light at the top of the card. */
-.uni-pod-rim {
-  position: absolute;
-  top: 0;
-  left: 14px;
-  right: 14px;
-  height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--uni-agent-a) 28%, var(--uni-agent-a) 72%, transparent);
-  opacity: 0.88;
-  pointer-events: none;
-  /* The light that travels along the rim stays inside the rim: the band
-     is the only thing it may paint on. */
-  overflow: hidden;
-}
-
-/* A card that leads the collaboration wears a stronger rim. */
-.uni-planet.is-lead .uni-pod-rim {
-  opacity: 1;
-  box-shadow: 0 0 10px var(--uni-agent-glow);
-}
-
-/* The mark of a leading role sits in the corner of the card. */
-.uni-pod-mark {
-  position: absolute;
-  top: -7px;
-  right: 12px;
-  z-index: 3;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: var(--lr-type-10);
-  line-height: 1;
-  color: var(--lr-text-on-brand);
-  background: var(--uni-agent-a);
-  border: 1px solid rgba(9, 12, 20, 0.55);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.34);
-  pointer-events: none;
-}
-
-/* A running pod lets a thread of light travel along its rim. */
-.uni-pod-rim::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -40%;
-  width: 36%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.92), transparent);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.uni-planet.is-running .uni-pod-rim::after {
-  opacity: 1;
-  animation: uni-pod-thread 2.4s ease-in-out infinite;
-}
-
-/* A run the host only registered is not a run that executes: its light
-   does not travel and its dot does not breathe. */
-.uni-planet[data-phase='dispatched'] .uni-pod-rim::after {
-  animation: none;
-  opacity: 0;
-}
-
-/* The head of the pod: the mark of the agent, the name of the node and the
-   state it is in. */
-.uni-pod-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.uni-pod-badge {
-  flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: rgba(148, 163, 184, 0.13);
-  border: 1px solid rgba(148, 163, 184, 0.18);
-}
-
-:root[data-theme='light'] .uni-pod-badge {
-  background: rgba(15, 23, 42, 0.05);
-  border-color: rgba(15, 23, 42, 0.09);
-}
-
-.uni-pod-badge .agent-logo {
-  width: 20px;
-  height: 20px;
-}
-
-.uni-pod-titles {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.uni-planet-label {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 18px;
+  min-height: 100%;
   color: var(--lr-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--lr-font-size-body);
 }
 
-.uni-pod-sub {
-  font-size: 11px;
-  line-height: 14px;
-  color: var(--lr-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.uni-planet.is-dimmed {
+  opacity: 0.42;
 }
 
-/* The state of the pod, in one small capsule. */
-.uni-pod-status {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: var(--lr-type-10);
-  line-height: 15px;
-  color: var(--lr-text-secondary);
-  background: rgba(148, 163, 184, 0.12);
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  white-space: nowrap;
+/* The core: a star of the agent, a ring of the state and a ring of ticks
+   of the role around it. */
+.uni-star-core {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 64px;
+  height: 64px;
+  cursor: pointer;
+  transform-origin: 32px 32px;
+  transition: transform 180ms var(--lr-ease-standard);
 }
 
-:root[data-theme='light'] .uni-pod-status {
-  background: rgba(15, 23, 42, 0.04);
-  border-color: rgba(15, 23, 42, 0.08);
+.uni-planet:hover .uni-star-core {
+  transform: scale(1.05);
 }
 
-.uni-pod-dot {
-  flex: none;
-  width: 5px;
-  height: 5px;
+.uni-planet.is-selected .uni-star-core {
+  transform: scale(1.08);
+}
+
+/* The disc of the core is a flat plane of night. An instance without a
+   session wears a dashed rim: nothing is bound to it yet. */
+.uni-star-disc {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  background: currentColor;
+  border: 1px solid var(--uni-core-stroke);
+  background: radial-gradient(circle at 38% 32%, var(--uni-core-1), var(--uni-core-2) 72%);
 }
 
-.uni-pod-status[data-status='running'] {
-  color: var(--lr-status-running-fg);
-  background: var(--lr-status-running-bg);
-  border-color: var(--lr-status-running-border);
-}
-
-.uni-pod-status[data-status='done'] {
-  color: var(--lr-status-success-fg);
-  background: var(--lr-status-success-bg);
-  border-color: var(--lr-status-success-border);
-}
-
-.uni-pod-status[data-status='failed'] {
-  color: var(--lr-status-danger-fg);
-  background: var(--lr-status-danger-bg);
-  border-color: var(--lr-status-danger-border);
-}
-
-.uni-pod-status[data-status='awaiting'] {
-  color: var(--lr-status-warning-fg);
-  background: var(--lr-status-warning-bg);
-  border-color: var(--lr-status-warning-border);
-}
-
-.uni-pod-status[data-status='waiting'] {
-  color: var(--lr-status-neutral-fg);
-  background: var(--lr-status-neutral-bg);
-  border-color: var(--lr-status-neutral-border);
-}
-
-.uni-pod-status[data-status='stopped'] {
-  color: var(--lr-text-muted);
-}
-
-/* A result that waits for a human is neither running nor done: it wears
-   the amber of a thing to accept. */
-.uni-pod-status[data-status='submitted'] {
-  color: #EAB308;
-  background: rgba(234, 179, 8, 0.12);
-  border-color: rgba(234, 179, 8, 0.4);
-}
-
-.uni-pod-status[data-status='stopping'] {
-  color: var(--lr-status-warning-fg);
-  background: var(--lr-status-warning-bg);
-  border-color: var(--lr-status-warning-border);
-}
-
-.uni-pod-status[data-status='pending'] {
-  color: var(--lr-text-secondary);
-}
-
-.uni-pod-status[data-status='blocked'] {
-  color: var(--lr-status-danger-fg);
-  background: var(--lr-status-danger-bg);
-  border-color: var(--lr-status-danger-border);
-}
-
-.uni-pod-status[data-status='unlinked'],
-.uni-pod-status[data-status='unknown'] {
-  color: var(--lr-text-muted);
+.uni-star-disc[data-bound='no'] {
   border-style: dashed;
 }
 
-/* A running pod and a pod that waits for a human breathe. */
-.uni-pod-status[data-status='running'] .uni-pod-dot,
-.uni-pod-status[data-status='awaiting'] .uni-pod-dot {
-  animation: uni-pulse 1.8s ease-in-out infinite;
+.uni-star-disc-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
 }
 
-/* A run the host only registered does not breathe yet. */
-.uni-pod-status[data-phase='dispatched'] .uni-pod-dot {
+/* The tick ring: 24 marks, and the main marks of the role on it. */
+.uni-star-ticks {
+  stroke: var(--uni-tick);
+}
+
+.uni-star-role-ticks line {
+  stroke: var(--uni-tick-major);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+}
+
+/* The star of the agent. Every provider has its own. */
+.uni-star-glyph {
+  color: var(--uni-star);
+}
+
+.uni-planet[data-agent='codex'] {
+  --uni-star: var(--uni-star-codex);
+}
+
+.uni-planet[data-agent='antigravity'] {
+  --uni-star: var(--uni-star-antigravity);
+}
+
+.uni-planet[data-agent='deepseek-harness'] {
+  --uni-star: var(--uni-star-deepseek);
+}
+
+.uni-planet[data-agent='minimax-code'] {
+  --uni-star: var(--uni-star-minimax);
+}
+
+.uni-planet[data-agent='grok-build'] {
+  --uni-star: var(--uni-star-grok);
+}
+
+/* A state the host never reported is not a state: its star is only half
+   there. */
+.uni-planet[data-status='unknown'] .uni-star-glyph {
+  opacity: 0.45;
+}
+
+/* The arc of a run that executes turns on its own layer, so the core
+   itself never repaints. */
+.uni-star-spin {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.uni-star-spin svg {
+  transform-origin: 32px 32px;
+}
+
+.uni-planet.is-running .uni-star-spin {
+  display: block;
+}
+
+.uni-planet.is-running .uni-star-spin svg {
+  animation: uni-star-spin 2.8s linear infinite;
+}
+
+/* A run the host only registered is not a run that executes: its arc
+   does not turn yet. */
+.uni-planet[data-phase='dispatched'] .uni-star-spin svg {
   animation: none;
 }
 
-/* The one line that says what this pod is doing. */
-.uni-pod-body {
-  flex: 1;
-  min-width: 0;
+@keyframes uni-star-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* The four corner brackets of a result that waits for a human breathe. */
+.uni-star-locks {
+  animation: uni-star-breath 2.4s ease-in-out infinite;
+}
+
+@keyframes uni-star-breath {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.48; }
+}
+
+/* The motion of the core is stopped when the reader asked for less of it,
+   and when the space is read from far away. */
+.universe.is-reduced-motion .uni-star-spin svg,
+.universe.is-reduced-motion .uni-star-locks,
+.uni-canvas[data-zoom='far'] .uni-star-spin svg,
+.uni-canvas[data-zoom='far'] .uni-star-locks {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uni-star-spin svg,
+  .uni-star-locks {
+    animation: none;
+  }
+}
+
+/* The anchor of a relation floats on the rim of the core while the reader
+   is over it: the centre of a star is no place to drag a line from. */
+.uni-star-port {
+  position: absolute;
+  right: -3px;
+  top: 27px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--uni-cobalt);
+  background: var(--lr-surface-canvas);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms var(--lr-ease-standard);
+}
+
+.uni-planet:hover .uni-star-port {
+  opacity: 0.95;
+}
+
+/* A pinned marker stands above its neighbours, so the plate of a
+   reader never lies under another star. React Flow keeps the depth on the
+   wrapper of the node, so the lift is written there. */
+.react-flow__node:has(.uni-planet[data-pinned='true']) {
+  z-index: 1200 !important;
+}
+
+/* The number of the instance in the catalogue of its agent. */
+.uni-star-cat {
+  position: absolute;
+  left: -10px;
+  top: 78px;
+  width: 84px;
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: var(--uni-plate);
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: var(--lr-text-muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The line that carries the words out of the core, and the rail it hangs
+   on. The rail grows while the plate is open. */
+.uni-star-leader {
+  position: absolute;
+  left: 54px;
+  top: 40px;
+  width: 14px;
+  height: 1px;
+  background: var(--uni-rail);
+}
+
+.uni-star-rail {
+  position: absolute;
+  left: 68px;
+  top: 24px;
+  width: 1px;
+  height: 32px;
+  background: var(--uni-rail);
+  transition: top 160ms var(--lr-ease-standard), height 160ms var(--lr-ease-standard);
+}
+
+.uni-planet:hover .uni-star-rail {
+  top: 14px;
+  height: 66px;
+}
+
+.uni-planet[data-pinned='true'] .uni-star-rail {
+  top: 14px;
+  height: 106px;
+}
+
+/* The plate: no frame, no shadow, only the words over the space. */
+.uni-star-plate {
+  position: absolute;
+  left: 72px;
+  top: 12px;
+  width: 174px;
+  padding: 2px 6px 4px;
+  border-radius: 2px;
+  background: var(--uni-plate);
+  cursor: pointer;
+}
+
+.uni-pod-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  line-height: 1.3;
+}
+
+.uni-planet-label {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lr-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uni-pod-status {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.uni-pod-status-text {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--lr-text-secondary);
+}
+
+.uni-pod-status[data-status='submitted'] .uni-pod-status-text {
+  color: var(--uni-gold-text);
+}
+
+.uni-pod-status[data-status='running'] .uni-pod-status-text,
+.uni-pod-status[data-status='awaiting'] .uni-pod-status-text {
+  color: var(--uni-cobalt);
+}
+
+.uni-pod-status[data-status='failed'] .uni-pod-status-text {
+  color: var(--uni-red);
+}
+
+.uni-pod-status[data-status='unknown'] .uni-pod-status-text {
+  color: var(--uni-unknown);
+}
+
+.uni-pod-status[data-status='done'] .uni-pod-status-text {
+  color: var(--uni-done);
+}
+
+.uni-star-caret {
+  flex: none;
+  margin-left: 2px;
+  font-size: 10px;
+  color: var(--lr-text-muted);
+  transition: transform 150ms var(--lr-ease-standard);
+}
+
+.uni-planet[data-pinned='true'] .uni-star-caret {
+  transform: rotate(180deg);
+  color: var(--uni-cobalt);
+}
+
+/* The rest of the plate waits: the reader peeks at it, or pins it open. */
+.uni-pod-body {
+  display: none;
+  margin-top: 5px;
+}
+
+.uni-planet:hover .uni-pod-body,
+.uni-planet.is-selected .uni-pod-body,
+.uni-planet[data-pinned='true'] .uni-pod-body {
+  display: block;
 }
 
 .uni-pod-summary {
   display: block;
-  width: 100%;
-  font-size: var(--lr-type-11);
-  line-height: 16px;
-  color: var(--lr-text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--lr-text-secondary);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-/* The foot of the card: the small facts of the instance. A hairline
-   keeps it apart from the line that says what the instance is doing. */
+.uni-planet[data-pinned='true'] .uni-pod-summary {
+  white-space: normal;
+}
+
+/* The small facts of the instance: the model it runs on and the session it
+   is bound to. */
 .uni-pod-foot {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--lr-space-2);
-  min-height: 24px;
-  margin: 0 -14px;
-  padding: 0 14px;
+  min-height: 18px;
+  margin-top: 4px;
+  padding-top: 4px;
   border-top: 1px solid rgba(148, 163, 184, 0.14);
 }
 
@@ -1028,8 +1048,7 @@
   background: currentColor;
 }
 
-/* The bar of the pod: the session and the handover. It sits inside the
-   card, so it never covers the anchor at the lower edge. */
+/* The bar of the plate: the session and the handover. */
 .uni-pod-actions {
   position: relative;
   flex: 1;
@@ -1037,7 +1056,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  border-radius: 10px;
 }
 
 .uni-pod-action {
@@ -1107,7 +1125,7 @@
   height: 14px;
 }
 
-/* The four anchors sit on the middle of the four edges of the card. */
+/* The four anchors sit on the rim of the core. */
 .uni-planet .uni-handle {
   width: 10px;
   height: 10px;
@@ -1140,27 +1158,19 @@
 }
 
 /* Semantic zoom: the space shows less the further away it is read. */
-.uni-canvas[data-zoom='far'] .uni-pod-sub,
+.uni-canvas[data-zoom='far'] .uni-star-leader,
+.uni-canvas[data-zoom='far'] .uni-star-rail,
 .uni-canvas[data-zoom='far'] .uni-pod-body,
 .uni-canvas[data-zoom='far'] .uni-pod-actions,
-.uni-canvas[data-zoom='far'] .uni-pod-foot {
+.uni-canvas[data-zoom='far'] .uni-pod-foot,
+.uni-canvas[data-zoom='far'] .uni-pod-status-text,
+.uni-canvas[data-zoom='far'] .uni-star-caret,
+.uni-canvas[data-zoom='far'] .uni-xray {
   display: none;
 }
 
-.uni-canvas[data-zoom='far'] .uni-planet {
-  justify-content: center;
-}
-
-.uni-canvas[data-zoom='far'] .uni-pod-status-text {
-  display: none;
-}
-
-.uni-canvas[data-zoom='far'] .uni-pod-status {
-  padding: 3px;
-}
-
-.uni-canvas[data-zoom='far'] .uni-route-label {
-  display: none;
+.uni-canvas[data-zoom='far'] .uni-star-core {
+  transform: scale(1.8);
 }
 
 /* A route ----------------------------------------------------------- */

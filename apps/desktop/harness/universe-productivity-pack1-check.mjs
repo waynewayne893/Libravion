@@ -219,7 +219,7 @@ try {
     "(() => {",
     "  const pod = document.querySelector('.uni-planet[data-agent=deepseek-harness]');",
     "  if (!pod) return { picked: false };",
-    "  window.__lr.click(pod);",
+    "  window.__lr.click(pod.querySelector('.uni-star-core'));",
     "  return { picked: true };",
     "})()",
   ].join('\n'))
