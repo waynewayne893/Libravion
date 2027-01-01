@@ -1,6 +1,9 @@
 //! User-initiated metadata checks, never a grant to start a paid turn.
 //! Only fixed commands are accepted. Neither stdout nor stderr crosses IPC.
 use super::{antigravity, LocalAgent};
+
+#[path = "codex_connection.rs"]
+pub(crate) mod codex_connection;
 use crate::agent_adapter::dsh_acp::{AcpClient, StdioAcpTransport};
 use crate::native::quota::evidence::{self as quota_evidence, RuntimeIdentity};
 use serde_json::Value;

@@ -62,18 +62,15 @@ pub(crate) fn stop_tree(child: &mut Child, tree: &ProcessTree) -> io::Result<()>
 mod tests {
     use super::*;
     use std::{
-        fs,
         io::{BufRead, BufReader},
         process::Stdio,
     };
 
-    fn isolated_dir(label: &str) -> std::path::PathBuf {
-        let root = std::env::temp_dir().join(format!(
-            "Libravion 隔离 数据 {label} {}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&root).unwrap();
-        root
+    fn isolated_dir(label: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("Libravion 隔离 数据 {label} "))
+            .tempdir()
+            .unwrap()
     }
 
     fn node() -> std::path::PathBuf {
@@ -87,7 +84,7 @@ mod tests {
     fn job_object_stop_clears_descendants_under_spaced_chinese_cwd() {
         let cwd = isolated_dir("进程树");
         let mut cmd = Command::new(node());
-        cmd.current_dir(&cwd).args([
+        cmd.current_dir(cwd.path()).args([
             "-e",
             r#"let p=require('child_process').spawn(process.execPath,['-e','console.log(process.pid);setInterval(()=>{},1000)'],{detached:true,stdio:['ignore','inherit','ignore']});p.unref()"#,
         ]);
@@ -104,14 +101,13 @@ mod tests {
         assert!(!tree_empty(&tree).unwrap());
         stop_tree(&mut child, &tree).unwrap();
         assert!(tree_empty(&tree).unwrap());
-        let _ = fs::remove_dir_all(cwd);
     }
 
     #[test]
     fn missing_job_accounting_is_not_treated_as_exit() {
         let cwd = isolated_dir("记账失败");
         let mut cmd = Command::new(node());
-        cmd.current_dir(&cwd)
+        cmd.current_dir(cwd.path())
             .args(["-e", "setInterval(()=>{},1000)"]);
         let (mut child, mut tree) = spawn_in_job(&mut cmd, |_, _| true).unwrap();
         tree.unavailable = true;
@@ -119,6 +115,5 @@ mod tests {
         assert!(stop_tree(&mut child, &tree).is_err());
         tree.unavailable = false;
         stop_tree(&mut child, &tree).unwrap();
-        let _ = fs::remove_dir_all(cwd);
     }
 }

@@ -1,7 +1,7 @@
 name: Local agent onboarding
 on:
   pull_request:
-    branches: [integration/mac-personal-030-acceptance]
+    branches: [integration/mac-personal-030-acceptance, integration/preflight-030-four-track]
 permissions:
   contents: read
 concurrency:
@@ -9,7 +9,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   check:
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'feat/native-local-onboarding' || github.head_ref == 'integration/preflight-030-four-track')
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.base_ref == 'integration/mac-personal-030-acceptance' &&
+        (github.head_ref == 'feat/native-local-onboarding' || github.head_ref == 'integration/preflight-030-four-track')) ||
+       (github.event.pull_request.number == 98 && github.base_ref == 'integration/preflight-030-four-track' &&
+        github.head_ref == 'feat/native-runtime-readiness-030'))
     name: Native onboarding on ${{ matrix.os }}
     strategy:
       fail-fast: false

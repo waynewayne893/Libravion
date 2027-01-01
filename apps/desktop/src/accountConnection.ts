@@ -1,3 +1,4 @@
+import { previewLinkProblem } from './accountReconnect.ts'
 import { grokRuntimeVerified } from './productAgents.ts'
 import type { AgentCapabilityManifest } from './agentCapability'
 import { PREVIEW_STORAGE_NOTICE, type PreviewSnapshot } from './nativePreviewModel.ts'
@@ -35,13 +36,14 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     const state = preview?.agents?.['cursor-agent']
     const cli = !offline && (state?.install?.available === true || state?.install?.grokBuildDetected === true)
     const verified = !offline && !preview?.closed && !preview?.storeError && grokRuntimeVerified(state)
-    const handshake = verified && state?.connected && !state.connecting && state.blocked === false
+    const problem = previewLinkProblem(state)
+    const handshake = verified && state?.connected && !state.connecting && state.blocked === false && !problem
     return {
       installation: cli ? '已发现 CLI' : !offline && state?.install?.ideDetected ? '已安装编辑器' : '未知',
       discovered: cli ? '可发现' : '未知',
       connection: handshake ? STATUS.handshakeOnly : verified && state?.connecting ? STATUS.connecting : '未知',
       authorization: '未知', run: '受限',
-      reason: preview?.storeError ? PREVIEW_STORAGE_NOTICE : offline ? null : handshake ? GROK_IDENTITY_UNKNOWN : '尚未核实旧版运行时与登录身份。',
+      reason: preview?.storeError ? PREVIEW_STORAGE_NOTICE : offline ? null : problem ?? (handshake ? GROK_IDENTITY_UNKNOWN : '尚未核实旧版运行时与登录身份。'),
       historical: auth?.agents['cursor-agent']?.auth?.status === 'signedIn',
       sourceLabel: '本机安装与协议核对', hasUsage: false, refreshOnly: true,
       discoveryNote: cli ? '已发现命令行工具。安装记录不代表账户授权。' : null, models: [] as string[],
@@ -57,25 +59,30 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
   const runtime = host.codexRuntime
   const install = state?.install
   const probe = install?.probe as { installed?: boolean } | undefined
-  const installation = key === 'deepseek-harness' && probe?.installed === true ? '已安装'
-    : key === 'minimax-code' && typeof install?.version === 'string' && install.version.trim() ? '已安装'
-    : '未知'
   const available = codex ? host.codexDiscovered : install?.available
+  const installation = offline ? '未知'
+    : key === 'deepseek-harness' && probe?.installed === true ? '已安装'
+    : key === 'minimax-code' && typeof install?.version === 'string' && install.version.trim() ? '已安装'
+    : available ? '已发现 CLI' : '未知'
+  // Offline mode suppresses the login and connection, not local inventory.
   const discovered = observedLabel(available, '可发现', '未发现')
   const connected = codex ? runtime?.connected : state?.connected
-  const connection = state?.connecting ? STATUS.connecting
-    : observedLabel(connected, STATUS.connected, STATUS.disconnected)
+  const problem = previewLinkProblem(state)
+  const stale = !codex && (preview?.closed || Boolean(preview?.storeError) || !!problem || state?.blocked && connected)
+  const connection = offline ? '未知' : state?.connecting ? STATUS.connecting
+    : stale ? '未知' : observedLabel(connected, STATUS.connected, STATUS.disconnected)
   const readiness = agentReadiness(row.id, runtime, snapshot, auth, preview, nowMs, host.activeProjectId)
   const entry = auth?.agents[authAgentKeyFor(row.id)]
   const isolation = install?.isolation as { safe?: boolean } | undefined
-  const verified = !offline && readiness.auth === 'authorized' && row.login.state === 'signed_in'
+  const loginRequired = connected && !stale && (state?.loginAtConnect === false || state?.authState === 'needsLogin')
+  const verified = !offline && !stale && !loginRequired && readiness.auth === 'authorized' && row.login.state === 'signed_in'
   const activeSession = !codex && connected === true && preview?.sessions.some(session =>
     session.agent === previewKey && session.open)
   const pending = preview?.sessions.some(session => session.agent === previewKey &&
     (session.locked || session.history.some(turn => turn.state === 'pending' || turn.state === 'unknown')))
   const busy = codex ? host.codexBusy : host.previewBusy || state?.connecting || pending
   const hostBlocked = codex ? runtime?.blocked || available === false || manifest?.availability === 'blocked_by_gate' :
-    preview?.closed || Boolean(preview?.storeError) || state?.blocked || state?.safeToStart === false ||
+    stale || state?.blocked || state?.safeToStart === false ||
     (key === 'antigravity' && isolation?.safe !== true)
   const missing = codex ? !runtime || available == null : !state || available == null
   const restricted = offline || hostBlocked || Boolean(state?.sendBlockedReason) ||
@@ -89,8 +96,8 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
       (key === 'antigravity' && entry.auth.reason === 'loginCompletedReconnectToVerify' && entry.auth.status === 'unconfirmed') ||
       (entry.auth.status === 'signedIn' && !isStale(entry.auth.checkedAt, nowMs) &&
         key === 'minimax-code' && entry.auth.billingSource === 'subscription'))
-  const authorization = offline ? '未知' : row.loginWaiting ? '核对中'
-    : verifyLogin ? '待核对' : readiness.auth === 'signedOut' ? '未授权'
+  const authorization = offline || stale ? '未知' : row.loginWaiting ? '核对中'
+    : verifyLogin ? '待核对' : loginRequired || readiness.auth === 'signedOut' ? '未授权'
     : verified ? '已授权' : '未知'
   const runnable = !restricted && !busy && verified && readiness.chat === 'preflightPassed' &&
     available === true && manifest?.availability === 'ready' && manifest.capabilities.plainTextChat &&
@@ -99,15 +106,29 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     : restricted ? '受限' : busy ? '忙碌' : runnable ? '可运行' :
     connected === false || readiness.auth === 'signedOut' || readiness.quota === 'exhausted'
       ? STATUS.unavailable : '未知'
+  const locked = Boolean(offline || busy || row.loginWaiting || hostBlocked || missing || available !== true ||
+    (codex ? runtime?.blocked !== false : state?.safeToStart !== true || state.blocked !== false))
+  // Only project our exact native refusal. Never display provider errors
+  // (which can include local paths) or use an error to enable an action.
+  const needsProgram = !codex && !locked && !restricted && connected === false && !state?.macLifecycle &&
+    (state?.lastError === '本机程序尚未确认或已变更，请在「Agent 与账户」手动重新连接。' ||
+      (entry?.auth.status === 'blocked' && entry.auth.reason === 'programUnconfirmed'))
+  const programAction = key === 'minimax-code' ? '在「更多操作」中点「重新连接运行时」' : '点「重新连接运行时」'
   const reason = !codex && preview?.storeError ? PREVIEW_STORAGE_NOTICE
     : offline ? null
     : !codex && !state ? '尚未取得本机检测结果。'
-    : available === false ? '本机未发现可用入口，请检查安装和运行环境。'
+    : problem ? problem
+    : available === false ? '本机未发现可用入口。请打开官方安装说明，安装完成后重新检测。'
     : missing ? '入口尚未确认，请重新核对。'
     : pending ? '有未结束或结果未知的会话，请先核对结果。'
     : busy ? '正在处理任务，请稍后再操作。'
+    : needsProgram ? `本机程序首次使用或已更新。请${programAction}，在系统窗口核对程序位置和指纹。`
     : activeSession && verifyLogin ? '当前连接仍有打开的会话，请先结束会话再核对新登录。'
     : verifyLogin ? '登录流程已结束。请手动重新连接，核对授权和可用模型。'
+    : loginRequired ? '当前连接要求厂商登录。请完成官方登录，再核对账户和模型。'
+    : connected && key === 'deepseek-harness' && state?.catalog?.models?.length === 0
+      ? '当前目录没有可核验的账户版 V4.1 Flash。请核对 DeepSeek Harness 登录与版本，不会切换到其他模型或 API。'
+    : connected && state?.sendBlockedReason ? '已建立连接，订阅计费尚未核实。不会切换到按量计费。'
     : manifest?.blockReasonUserCopy ?? (state?.lastError && !connected ? '上次连接未成功，请重新核对登录和连接状态。'
       : readiness.quota === 'exhausted' ? '当前普通额度已用尽。'
       : hostBlocked || (!codex && state?.safeToStart !== true) ? '本机尚不满足安全连接条件。'
@@ -129,14 +150,14 @@ export function describeConnection(row: AccountRow, host: AccountHost, auth: Age
     : '本机连接与官方登录状态'
   const sourceLabel = [source, checked, historical ? '仅供参考，请重新核对' : null].filter(Boolean).join(' · ')
   const lockProbe = Boolean(offline || busy || row.loginWaiting || preview?.closed || state?.blocked || preview?.storeError)
-  const locked = Boolean(offline || busy || row.loginWaiting || hostBlocked || missing || available !== true ||
-    (codex ? runtime?.blocked !== false : state?.safeToStart !== true || state.blocked !== false))
   return {
     installation, discovered, connection, authorization, run, reason, historical, sourceLabel,
     hasUsage: codex && codexUsageLines(snapshot).length > 0,
     refreshOnly: available !== true || state?.safeToStart !== true,
-    discoveryNote: null,
-    models: connected && !restricted && readiness.models === 'available' ? manifest?.models.map(model => model.label) ?? [] : [],
+    discoveryNote: !offline && !stale && connected && state?.hello?.protocolVersion === 1
+      ? ['已完成 ACP 1 握手', state.hello.sessionList && (state.hello.sessionResume || state.hello.loadSession)
+          ? '可核对原生会话' : '未确认原生会话恢复'].join(' · ') : null,
+    models: connected && !loginRequired && !restricted && readiness.models === 'available' ? manifest?.models.map(model => model.label) ?? [] : [],
     lockProbe,
     lockRead: Boolean(busy || row.loginWaiting || hostBlocked || runtime?.connected === false),
     lockAuth: locked || verifyLogin,

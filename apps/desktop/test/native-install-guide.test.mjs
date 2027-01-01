@@ -24,8 +24,10 @@ afterEach(async () => {
   screen = undefined
 })
 const click = name => act(async () => buttonByText(screen.root, name).props.onClick())
-const render = async (onDetected = async () => {}) => {
-  await act(async () => { screen = TestRenderer.create(React.createElement(NativeInstallGuide, { mac: true, busy: false, onDetected })) })
+const render = async (onDetected = async () => {}, options = {}) => {
+  await act(async () => {
+    screen = TestRenderer.create(React.createElement(NativeInstallGuide, { mac: true, busy: false, onDetected, ...options }))
+  })
   await click('安装与修复本机 Agent')
 }
 const report = row => ({ offline: false, tools: { agents: [{ id: 'codex', ...row }] } })
@@ -95,4 +97,56 @@ test('a stalled inventory times out and cannot overwrite a later successful chec
   assert.match(textOf(screen.root), /候选程序/)
   assert.equal(refreshed, 1)
   assert.deepEqual(requests.map(([op]) => op), ['desktop_environment', 'desktop_environment'])
+})
+
+test('Windows browser return rechecks only Codex and stops a stalled binding check before ACP refresh', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const calls = []
+  let complete
+  let refreshed = 0
+  probe = () => ({ offline: false, platform: 'windows', codex: { available: true }, antigravity: { available: true } })
+  await render(async () => { refreshed++ }, {
+    mac: false,
+    onCodexInstallDetected: (signal, candidate) => {
+      calls.push({ signal, candidate })
+      return new Promise(resolve => { complete = resolve })
+    },
+  })
+  await click('打开官方安装说明')
+  assert.equal(calls.length, 0)
+  await act(async () => { events.dispatchEvent(new Event('focus')) })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].candidate, true)
+  await act(async () => { t.mock.timers.tick(20_001) })
+  assert.equal(calls[0].signal.aborted, true)
+  assert.match(textOf(screen.root), /核对 Codex 程序超时/)
+  await act(async () => { complete() })
+  assert.equal(refreshed, 0)
+  await act(async () => { screen.root.findByType('select').props.onChange({ target: { value: 'antigravity' } }) })
+  await click('重新检测安装')
+  assert.equal(calls.length, 1)
+  assert.equal(refreshed, 1)
+  assert.match(textOf(screen.root), /候选程序/)
+  assert.deepEqual(requests.map(([op]) => op), ['provider_request', 'desktop_environment', 'desktop_environment'])
+})
+
+test('Windows rechecks removed and ambiguous programs but skips restricted or unknown inventories', async () => {
+  const calls = []
+  let row
+  probe = () => row
+  await render(async () => {}, {
+    mac: false, onCodexInstallDetected: async (_signal, candidate) => { calls.push(candidate) },
+  })
+  for (const value of [
+    { offline: true, platform: 'windows', codex: { available: true } },
+    { offline: false, platform: 'windows' },
+    { offline: false, platform: 'windows', codex: { available: false } },
+    { offline: false, platform: 'windows', codex: { available: false, ambiguous: true } },
+  ]) {
+    row = value
+    await click('重新检测安装')
+  }
+  assert.deepEqual(calls, [false, false])
+  assert.match(textOf(screen.root), /多个候选程序/)
+  assert.ok(requests.every(([op]) => op === 'desktop_environment'))
 })

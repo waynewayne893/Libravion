@@ -430,7 +430,9 @@ export function usePreviewHost(
     const timer = window.setInterval(() => {
       if (disposed || busyRef.current || observing) return
       observing = true
-      const token = ++generation.current
+      // An unchanged observation cannot invalidate a revision-bound page.
+      // Only a new projection or a real recovery attempt supersedes it.
+      let token = generation.current
       const current = () => !disposed && !busyRef.current && token === generation.current
       const started = performance.now()
       const base = snapshotRef.current
@@ -441,10 +443,14 @@ export function usePreviewHost(
           const partial = base && tags.length ? resolvePoll(base, response) : response
           const next = partial === null && tags.length ? await previewIpc({ op: 'status' }) : partial
           if (!current() || !isPreviewSnapshot(next)) return
-          if (next !== base) commit(next)
+          if (next !== base) {
+            token = ++generation.current
+            commit(next)
+          }
           measureLocal('status', started)
           if (next.reconnectPending !== true || next.closed || next.noProviderMode ||
               next.storeError || pending.current.size || !current()) return
+          if (next === base) token = ++generation.current
           const recovered = await provider.reconnectLost<PreviewSnapshot>()
           if (current()) commit(recovered)
         })

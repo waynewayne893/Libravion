@@ -1,3 +1,5 @@
+import { AGENT_STATUS_WORDS as STATUS } from './agentStatusWords.ts'
+import { previewLinkProblem } from './accountReconnect.ts'
 import type { PreviewAgentState } from './nativePreviewModel'
 
 type Recovery = {
@@ -24,8 +26,14 @@ export function macRecovery(state?: PreviewAgentState): Recovery | null {
   switch (status.phase) {
     case 'idle':
     case 'failed':
-    case 'connected':
       return null
+    case 'connected': {
+      // The lifecycle observation and the last process count can straddle
+      // an exit. Preserve the explicit recovery path until the next snapshot.
+      if ('bindingRevision' in status && state?.connected !== true) return unknown
+      const problem = previewLinkProblem(state)
+      return problem ? { label: STATUS.pending, detail: problem, disconnect: '断开并核对' } : null
+    }
     case 'connecting':
       return { label: '正在连接', detail: '正在核对进程和协议，请等待本次连接结束。' }
     case 'owned':
@@ -76,7 +84,13 @@ export function macRecovery(state?: PreviewAgentState): Recovery | null {
 export function macConnectionWarning(state?: PreviewAgentState) {
   const recovery = macRecovery(state)
   if (recovery) return { label: recovery.label, reason: recovery.label + '。请在「Agent 与账户」核对本机运行时。' }
-  return state?.macLifecycle?.phase === 'failed'
+  // Windows Job Objects share the runtime/transport evidence but have no
+  // Mac lifecycle. Suppress a stale reading without offering Mac controls.
+  if (!state?.macLifecycle) {
+    const issue = previewLinkProblem(state)
+    return issue ? { label: STATUS.pending, reason: issue } : null
+  }
+  return state.macLifecycle.phase === 'failed'
     ? { label: '连接失败', reason: '上次连接失败。请在「Agent 与账户」查看原因。' } : null
 }
 
