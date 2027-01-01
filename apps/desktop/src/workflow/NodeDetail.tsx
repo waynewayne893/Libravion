@@ -2,14 +2,14 @@ import { githubKind } from './evidence'
 import { linkedSession } from './destination'
 import { useState } from 'react'
 import { conversationText } from '../conversationText'
-import type { Action, Agent, Flow, HandoffMaterial, NodeRun, NodeSpec, SendSelection, WorkflowPanelProps } from './contract'
+import type { Action, Agent, Citation, Flow, HandoffMaterial, NodeRun, NodeSpec, SendSelection, WorkflowPanelProps } from './contract'
 import { roleNames, outputNames } from './contract'
 import { FollowUp, Replanning } from './Governance'
 import { RequirementLine, RouteOptions } from './EnergyPanel'
 import { SelectionList } from './ProjectNotes'
 import { Handoff } from './Handoff'
-import { MaterialDetails, SelectMaterial } from './Materials'
-import { originalLines, selectedText, validMaterial } from './material'
+import { CitedText, MaterialDetails, SelectCitations, SelectMaterial } from './Materials'
+import { citationsMatch, originalLines, selectedText, validMaterial } from './material'
 import type { Mutation } from './host'
 import type { ReviewIntent } from './reviewIntent'
 import { publicationView } from './publication'
@@ -107,11 +107,15 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
     n.id === direct.id && n.state === 'done' && conversationText(n.result) === n.result)
   const [original, setOriginal] = useState(true)
   const [material, setMaterial] = useState<HandoffMaterial>()
+  const [citations, setCitations] = useState<Citation[]>([])
+  const badCitations = !!citations.length && (flow.suspended || !citationsMatch(flow, node, citations))
   const badMaterial = !!(source && material && !validMaterial(material, source.result))
   const [checking, setChecking] = useState(false)
   function act(action: Exclude<Action, 'dispatch'>, text = '', refs: string[] = [], agent: Agent | null = null) {
     if (disabled || !allowed(action) || (unknown && action !== 'reconcile')) return
-    change({ op: 'node', flow: reference(flow), nodeId: node.id, action, text, evidence: refs, agent })
+    if (action === 'complete' && badCitations) return
+    change({ op: 'node', flow: reference(flow), nodeId: node.id, action, text, evidence: refs, agent,
+      ...(action === 'complete' && citations.length > 0 && { citations }) })
   }
   if (unknown) return <div className="wf-note wf-stack">
     <p>尚未确认结果，已暂停新的操作。先核对会话和事件，再读取已有请求记录。核对不会重新发送。</p>
@@ -160,7 +164,7 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
     {allowed('complete') && node.kind === 'human' && <>
       {source && <label className="wf-check">
         <input type="checkbox" checked={original} disabled={disabled}
-          onChange={e => { setOriginal(e.target.checked); setNote(''); setMaterial(undefined) }} />
+          onChange={e => { setOriginal(e.target.checked); setNote(''); setMaterial(undefined); setCitations([]) }} />
         从已验收成果选取连续原文（取消勾选可手动整理）
       </label>}
       {source && original && <>
@@ -173,6 +177,10 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
       <TextField label={source && original ? '交接摘录' : '交付结果'} rows={4} value={note}
         onChange={v => setNote(source && original ? originalLines(source.result,v) : v)}
         disabled={disabled} limit={limits.result} />
+      {!(source && original) && <SelectCitations flow={flow} node={node} items={citations}
+        change={setCitations} disabled={disabled} />}
+      {badCitations && <small className="wf-error">{flow.suspended ? '交接暂停，请先取消引用或等待恢复。'
+        : '请核对每份引文的来源、连续原文和字数，或取消该项引用。'}</small>}
       <TextField label="交付证据（可选）" rows={2} value={proof} onChange={setProof} disabled={disabled} hint={linkHint} />
       {invalid && <small className="wf-error">{invalid}</small>}
       {source && original && <SelectMaterial source={source.result} value={material} change={setMaterial} disabled={disabled} />}
@@ -182,7 +190,7 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
             disabled={disabled || flow.suspended || !note.trim() || invalidNote || badMaterial || !source.result.includes(note.trim())}
             onClick={() => change({ op: 'handoff', flow: reference(flow), nodeId: node.id,
               sourceId: source.id, excerpt: note.trim(), evidence, ...(material ? { material } : {}) })}>确认交接摘录</button>
-        : <button tabIndex={0} type="button" className="wf-primary" disabled={disabled || !note.trim() || invalidNote}
+        : <button tabIndex={0} type="button" className="wf-primary" disabled={disabled || !note.trim() || invalidNote || badCitations}
             onClick={() => act('complete', note.trim(), evidence)}>提交交付结果</button>}
     </>}
     {node.kind === 'approval' && (run.state === 'waiting' || allowed('approve') || allowed('reject')) && <>
@@ -287,6 +295,7 @@ export function NodeDetail(props: Args) {
             <span>{dep.title} · {executor(dep)}</span><Status state={status.state} execution={status.execution} approval={dep.kind === 'approval'} />
           </button>
           {status.state === 'done' && status.result && <p className="wf-text">{conversationText(status.result)}</p>}
+          {status.state === 'done' && status.citations && <CitedText items={status.citations} />}
           {status.handoff && <MaterialDetails scope={materialScope} selection={status.handoff} />}
           {status.evidence.length > 0 && <Evidence items={status.evidence} />}
         </div>
@@ -305,6 +314,7 @@ export function NodeDetail(props: Args) {
       {run.result && !(run.decision && 'reason' in run.decision) && <p className="wf-text">{conversationText(run.result)}</p>}
       {run.evidence.length > 0 && <Evidence items={run.evidence} />}
     </div>}
+    {run.state === 'done' && run.citations && <CitedText items={run.citations} />}
     {run.handoff && <MaterialDetails scope={materialScope} selection={run.handoff} />}
     {publicationCount && <small>本项目已保存 {publicationCount} 条摘录，使用时会重新核对来源。</small>}
     {publication && <div className="wf-stack">

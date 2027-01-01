@@ -19,6 +19,9 @@ impl Flow {
         let n = &self.data.nodes[i];
         let scope = super::hash(("human-decision/v1", self.project, self.id, &d.goal, &d.nodes[i],
                                  n.attempt, &n.result, &n.evidence))?;
+        if !n.citations.is_empty() {
+            return super::hash(("human-citations/v1", scope, &n.citations));
+        }
         match &n.handoff {
             Some(selection) => super::hash(("handoff/v1", scope, selection)),
             None => Ok(scope),
@@ -59,6 +62,12 @@ impl Flow {
             {
                 return Err(INVALID.into());
             }
+            if !n.citations.is_empty() {
+                if !matches!(n.state, State::Done | State::Stopped) {
+                    return Err(INVALID.into());
+                }
+                self.check_citation_sources(i, &n.citations)?;
+            }
             if let Some(selection) = &n.handoff {
                 selection.validate(self, i)?;
             }
@@ -84,6 +93,7 @@ impl Flow {
                 || e.request_id != n.request_id
                 || e.result != n.result
                 || e.handoff != n.handoff
+                || e.citations != n.citations
                 || e.evidence != n.evidence
                 || (spec.kind == Kind::Agent) != n.request_id.is_some()
                 || (spec.kind == Kind::Approval && e.label != "人工批准")

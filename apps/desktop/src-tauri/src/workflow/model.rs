@@ -155,6 +155,8 @@ pub(super) struct Node {
     pub result: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<super::handoff::Selection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub citations: Vec<super::handoff::Citation>,
     pub evidence: Vec<String>,
     pub session_id: Option<String>,
     pub request_id: Option<String>,
@@ -182,6 +184,8 @@ pub(super) struct Event {
     pub rejection_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<super::handoff::Selection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub citations: Vec<super::handoff::Citation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_scope: Option<String>,
     pub seq: i64,
@@ -332,6 +336,8 @@ pub(crate) enum Command {
         text: String,
         evidence: Vec<String>,
         agent: Option<Provider>,
+        #[serde(default)]
+        citations: Vec<super::handoff::Citation>,
     },
     Isolate {
         flow: Ref,

@@ -1,8 +1,54 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FileReference, HandoffMaterial, HandoffSelection } from './contract'
+import { conversationText } from '../conversationText'
+import type { Citation, Flow, NodeSpec, FileReference, HandoffMaterial, HandoffSelection } from './contract'
 import { inspectFile, originalLines, selectedText, verifyFiles, type FileCheck } from './material'
 import { TextField } from './Parts'
 import { lengthOf } from './model'
+
+export function CitedText({ items }: { items: readonly Citation[] }) {
+  return <div className="wf-stack" aria-label="人工选定引文">
+    {items.map(item => <div key={item.sourceId}>
+      <small>引文 · {item.sourceId} · 第 {item.sourceAttempt} 次</small>
+      <pre className="wf-text">{item.excerpt}</pre>
+    </div>)}
+  </div>
+}
+
+export function SelectCitations({ flow, node, items, change, disabled }: {
+  flow: Flow; node: NodeSpec; items: Citation[]; change: (items: Citation[]) => void; disabled: boolean
+}) {
+  const sources = node.dependsOn.flatMap(id => {
+    const spec = flow.definition.nodes.find(n => n.id === id)
+    const source = flow.nodes.find(n => n.id === id)
+    return spec?.kind === 'agent' && source?.state === 'done' && source.result &&
+      conversationText(source.result) === source.result ? [{ spec, source }] : []
+  })
+  if (!sources.length) return null
+  return <section className="wf-stack" aria-label="选取引文">
+    <strong>附上已验收的原文（可选）</strong>
+    <small>交付说明由你填写。可另选至多 5 个来源，每份一段，合计不超过 4,000 字。只附选中的文字与来源，不附上游文件。</small>
+    {sources.map(({ spec, source }) => {
+      const entry = items.find(item => item.sourceId === spec.id)
+      const update = (excerpt: string) => change(items.map(item => item === entry ? { ...item, excerpt } : item))
+      return <div key={spec.id} className="wf-stack">
+        <label className="wf-check">
+          <input type="checkbox" checked={!!entry} aria-label={'引用 ' + spec.id + ' 的原文'}
+            disabled={disabled || (!entry && (!!flow.suspended || items.length >= 5))}
+            onChange={e => change(e.target.checked
+              ? [...items,{ sourceId:spec.id, sourceAttempt:source.attempt, excerpt:'' }]
+              : items.filter(item => item.sourceId !== spec.id))} />
+          {spec.title}（{spec.id}） · 第 {source.attempt} 次
+        </label>
+        {entry && <>
+          <textarea rows={3} readOnly disabled={disabled || !!flow.suspended} value={source.result} aria-label={'上游原文 · ' + spec.id}
+            onSelect={e => update(selectedText(source.result,e.currentTarget).trim())} />
+          <TextField label={'引文 · ' + spec.id} rows={2} value={entry.excerpt} limit={1000} disabled={disabled || !!flow.suspended}
+            onChange={v => update(originalLines(source.result,v))} />
+        </>}
+      </div>
+    })}
+  </section>
+}
 
 function FileLabel({ file }: { file: FileReference }) {
   return <div className="wf-stack">

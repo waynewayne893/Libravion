@@ -471,12 +471,13 @@ impl Lab<'_> {
         )?;
         files["review.json"] = json!(raw);
         files["verification.json"] = json!(serde_json::to_string_pretty(&verification)? + "\n");
-        let verified = self.act(
-            &reviewed,
-            "verify",
-            "complete",
-            verification["handover"].as_str().ok_or("verification")?,
-        )?;
+        // Quote the accepted producer. The synthetic review transport
+        // replied only with an ACK. Do not cite that as a review finding.
+        let citations = json!([{"sourceId":"produce","sourceAttempt":2,"excerpt":entry["claim"]}]);
+        let verified = self.send(json!({"op":"node","flow":key(&reviewed),"nodeId":"verify",
+            "action":"complete","text":verification["handover"],"agent":null,"evidence":[],
+            "citations":citations}))?;
+        assert_eq!(verified["nodes"][6]["citations"], citations);
         let delivered = self.simulated(&verified, 7, domain)?;
         files["delivery.md"] = json!(artifact(root, "delivery.md")?);
         assert!(files["delivery.md"]
@@ -672,6 +673,9 @@ fn scenario(domain: &str) -> Result<()> {
         )?;
         // Only whitelisted local example outputs and stripped test receipts
         // leave the disposable workspace. No sessions, prompts or database.
+        let quotes = &reopened["nodes"][6]["citations"];
+        assert_eq!(quotes, &json!([{"sourceId":"produce","sourceAttempt":2,"excerpt":entry["claim"]}]));
+        let citation = &quotes[0];
         let trace: Vec<_> = events
             .iter()
             .map(|e| {
@@ -690,6 +694,8 @@ fn scenario(domain: &str) -> Result<()> {
           "boundaries":{"codex":"synthetic turn rows","acp":"local DSH and Antigravity fixture acknowledgements",
             "review":"separate offline computation","human":"simulated","liveProviderRequests":0},
           "review":{"requestDigest":reviewer["requestDigest"],"promptDigest":review["promptDigest"]},
+          "verificationCitations":[{"sourceId":citation["sourceId"],"sourceAttempt":citation["sourceAttempt"],
+            "excerptDigest":digest(citation["excerpt"].as_str().ok_or("citation")?)}],
           "projection":projected, "trace":trace, "recovery":{"state":held["state"],"unknown":held["projectBudget"]["unknown"],
             "allowed":held["nodes"][3]["allowed"],"requestDigest":digest(held["nodes"][3]["requestId"].as_str().unwrap()),
             "resumed":ready["state"],"reassigned":ready["definition"]["nodes"][3]["agent"]},"case":domain,"goal":entry["goal"],"plan":entry["plan"],

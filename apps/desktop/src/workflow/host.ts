@@ -1,7 +1,7 @@
 import { isLegacyGrok } from '../productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { validPublication } from './publication.ts'
-import { validMaterial, validSelection } from './material.ts'
+import { citationsMatch, validCitations, validMaterial, validSelection } from './material.ts'
 import { conversationText } from '../conversationText.ts'
 import type { LibraryMethod, LibraryPage, MethodConsent, MethodInput, MethodParameter, MethodOrigin, MethodPattern } from './contract.ts'
 import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
@@ -128,6 +128,11 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
         flow.nodes.find(n => n.id === source.id)?.state === 'done' &&
         known(opt.auditors, [...agents]) && opt.auditors.every(a => routable(a) && a !== source.agent && a !== source.fallback))
     }
+    if (node.citations !== undefined) {
+      const spec = flow.definition.nodes.find(n => n.id === node.id)
+      check(spec && node.handoff === undefined && node.attempt > 0 && node.result.trim() &&
+        (node.state === 'done' || node.state === 'stopped') && citationsMatch(flow, spec, node.citations))
+    }
     if (node.handoff !== undefined) {
       const h = node.handoff
       const spec = flow.definition.nodes.find(n => n.id === node.id)
@@ -191,6 +196,8 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
       (event.nodeId === null || text(event.nodeId)) && agent(event.agent) && texts(event.evidence) &&
       (event.result === undefined || text(event.result)) &&
       (event.methodOrigin === undefined || event.seq === 1 && event.nodeId === null && event.state === 'draft' && validOrigin(event.methodOrigin)) &&
+      (event.citations === undefined || event.state === 'done' && event.nodeId && event.attempt > 0 &&
+        event.agent === null && event.handoff === undefined && validCitations(event.citations)) &&
       (event.handoff === undefined || validSelection(event.handoff)) &&
       (event.rejectionReason === undefined || event.state === 'failed' && event.nodeId && event.attempt > 0 &&
         typeof event.rejectionReason === 'string' && !!event.rejectionReason.trim() &&

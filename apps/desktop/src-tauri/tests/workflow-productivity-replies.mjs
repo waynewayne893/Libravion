@@ -41,6 +41,7 @@ switch (job) {
     assert.ok(!/SCOPE_LOCAL|CORRECTION_LOCAL|Agy OK/.test(text))
     assert.ok(input['结果'].startsWith('产物已复验'))
     assert.ok(!input['人工选定交接'])
+    assert.deepEqual(input['人工选定引文'],[{sourceId:'produce',sourceAttempt:2,excerpt:entry.claim}])
     reply = '合成任务交付 · ' + entry.goal + '\n' + input['结果'] +
       '\n范围限于本地固定样本和合成会话，真实厂商与本人验收待核。'
     write('delivery.md','# ' + entry.goal + '\n\n　　' + reply.split('\n').slice(1).join('\n\n　　') + '\n')

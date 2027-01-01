@@ -1,5 +1,5 @@
 import { conversationText } from '../conversationText.ts'
-import type { FileReference, HandoffMaterial, HandoffSelection } from './contract.ts'
+import type { Citation, FileReference, Flow, HandoffMaterial, HandoffSelection, NodeSpec } from './contract.ts'
 
 const maxBytes = 16 * 1024 * 1024
 const sha = /^[a-f0-9]{64}$/
@@ -53,6 +53,29 @@ export function validMaterial(m: HandoffMaterial, source?: string) {
       validFile(f.name, f.bytes) && typeof f.sha256 === 'string' && sha.test(f.sha256) &&
       (f.excerpt === undefined || clean(f.excerpt, 1000) && new TextEncoder().encode(f.excerpt).length <= f.bytes)) &&
     new Set(m.files.map(f => f.name.toLowerCase())).size === m.files.length
+}
+
+// Historical entries keep the text selected at the time, even when a
+// later attempt supersedes it. Current selections must match active parents.
+export function validCitations(items: readonly Citation[]) {
+  return Array.isArray(items) && items.length > 0 && items.length <= 5 &&
+    items.every(item => item && Object.keys(item).length === 3 &&
+      typeof item.sourceId === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(item.sourceId) &&
+      Number.isSafeInteger(item.sourceAttempt) && item.sourceAttempt >= 1 && item.sourceAttempt <= 4 &&
+      clean(item.excerpt,1000) && item.excerpt === item.excerpt.trim()) &&
+    new Set(items.map(item => item.sourceId)).size === items.length &&
+    items.reduce((n,item) => n + [...item.excerpt].length,0) <= 4000
+}
+
+export function citationsMatch(flow: Flow, step: NodeSpec, items: readonly Citation[]) {
+  return step.kind === 'human' && validCitations(items) && items.every(item => {
+    const parent = flow.nodes.find(n => n.id === item.sourceId)
+    return step.dependsOn.includes(item.sourceId) &&
+      flow.definition.nodes.some(n => n.id === item.sourceId && n.kind === 'agent') &&
+      parent?.attempt === item.sourceAttempt &&
+      (['stopping','stopped'].includes(flow.state) ||
+        parent.state === 'done' && parent.result.includes(item.excerpt))
+  })
 }
 
 export function validSelection(item: HandoffSelection) {

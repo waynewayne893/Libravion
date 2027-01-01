@@ -115,6 +115,10 @@ impl Flow {
                 input["人工选定交接"] = json!(selection);
                 input["文件范围"] = json!("仅含用户选择的文件标识与可选摘录，来源和内容须独立核验。没有授予文件访问权限。");
             }
+            if !n.citations.is_empty() {
+                self.check_citation_sources(j, &n.citations)?;
+                input["人工选定引文"] = json!(n.citations);
+            }
             inputs.push(input);
         }
         let mut body = json!({"工作流":self.id,"总目标":self.data.definition.goal,"任务":spec.id,"目标":spec.goal,"验收条件":spec.acceptance,

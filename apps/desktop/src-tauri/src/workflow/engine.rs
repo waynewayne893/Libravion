@@ -23,6 +23,7 @@ impl Node {
             attempt: 0,
             result: String::new(),
             handoff: None,
+            citations: vec![],
             evidence: vec![],
             session_id: None,
             request_id: None,
@@ -72,6 +73,7 @@ impl Flow {
             method_origin: None,
             rejection_reason: None,
             handoff: node.and_then(|n| n.handoff.clone()),
+            citations: node.filter(|n| n.state == State::Done).map(|n| n.citations.clone()).unwrap_or_default(),
             decision_scope: None,
             seq: 0,
             time: 0,
@@ -340,6 +342,7 @@ impl Flow {
                 // attempt identities remain attached to their events.
                 node.state = State::Pending;
                 node.handoff = None;
+                node.citations.clear();
                 node.result.clear();
                 node.evidence.clear();
                 node.session_id = None;

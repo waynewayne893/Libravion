@@ -191,7 +191,14 @@ fn execute(
             text,
             evidence,
             agent,
+            citations,
         } => {
+            if !citations.is_empty() {
+                if action != Action::Complete {
+                    return Err(ledger::STALE.into());
+                }
+                interlock::open(&tx)?;
+            }
             let mut f = Flow::current(&tx, project, flow, now)?;
             let i = f.index(&node_id)?;
             f.expire(now);
@@ -210,6 +217,10 @@ fn execute(
                 }
                 if matches!(action, Action::Approve | Action::Complete | Action::Accept) {
                     f.verify_inputs(store, i, dependencies::Sources::Inspect(host))?;
+                }
+                if !citations.is_empty() {
+                    f.check_citation_sources(i, &citations)?;
+                    f.data.nodes[i].citations = citations;
                 }
                 if action == Action::Assign {
                     f.assign(&tx, i, agent.ok_or(ledger::STALE)?, &text, &evidence)?;

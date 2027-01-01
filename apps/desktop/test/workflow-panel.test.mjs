@@ -194,6 +194,74 @@ test('human handoff names only immediate agent tasks and discards drafts on reas
   assert.equal(ui.calls.length,0)
 })
 
+function pairedResults() {
+  const plan = single().definition
+  const source = plan.nodes[0]
+  const nodes = [
+    {...source, id:'alpha', title:'初次分析'},
+    {...source, id:'beta', title:'复算报告', agent:'antigravity'},
+    {...source, id:'check', kind:'human', title:'复验', agent:null, dependsOn:['alpha','beta']},
+    {...source, id:'deliver', title:'交付报告', dependsOn:['check']},
+  ]
+  const flow = fixture({...plan, nodes, policy:{...plan.policy,maxAgentTurns:4}},
+    { state:'active', controls:['pause','stop'], usedAgentTurns:3 })
+  Object.assign(flow.nodes[0],{ state:'done', attempt:2, result:'甲私有附录\r\n公开 41\r\n第一行', requestId:'producer', sessionId:'1' })
+  Object.assign(flow.nodes[1],{ state:'done', attempt:1, result:'乙私有附录\n复算 41', requestId:'reviewer', sessionId:'2' })
+  Object.assign(flow.nodes[2],{ state:'waiting', allowed:['complete'] })
+  return flow
+}
+
+test('manual citations require explicit contiguous selections and send no private material', async t => {
+  const { NodeDetail } = await loadDesktopModule('/src/workflow/NodeDetail.tsx')
+  const flow = pairedResults(), sent = []
+  const ui = await mount(t, () => assert.fail('local form'), { flow, node:flow.definition.nodes[2],
+    run:flow.nodes[2], change:request => sent.push(request) }, NodeDetail)
+  const action = '提交交付结果'
+  await ui.input('交付结果','两份结果一致')
+  assert.equal(ui.button(action).props.disabled,false)
+  await ui.input('引用 alpha 的原文',true)
+  assert.ok(ui.button(action).props.disabled)
+  await ui.input('引文 · alpha','复算 41')
+  assert.ok(ui.button(action).props.disabled)
+  await ui.input('引文 · alpha','公开 41\n第一行')
+  await ui.input('引用 beta 的原文',true)
+  await ui.input('引文 · beta','乙私有附录')
+  await ui.input('引用 beta 的原文',false)
+  assert.equal(ui.button(action).props.disabled,false)
+  await ui.input('引用 beta 的原文',true)
+  assert.ok(ui.button(action).props.disabled)
+  await ui.input('引文 · beta','复算 41')
+  await ui.click(action)
+  assert.deepEqual(sent,[{ op:'node', action:'complete', flow:{ id:9, revision:1 }, nodeId:'check',
+    text:'两份结果一致', agent:null, evidence:[], citations:[
+      {sourceId:'alpha',sourceAttempt:2,excerpt:'公开 41\r\n第一行'},
+      {sourceId:'beta',sourceAttempt:1,excerpt:'复算 41'},
+    ] }])
+  assert.doesNotMatch(JSON.stringify(sent),/私有附录|producer|reviewer|requestId|sessionId/)
+})
+
+test('manual citations are checked against the source attempt on reload, with no excerpts in Universe', async t => {
+  const host = await loadDesktopModule('/src/workflow/host.ts')
+  const { observeTask } = await loadDesktopModule('/src/workflow/observation.ts')
+  const flow = pairedResults()
+  const citation = {sourceId:'beta',sourceAttempt:1,excerpt:'复算 41'}
+  Object.assign(flow.nodes[2],{state:'done',result:'人工核对结论',attempt:1,allowed:[],citations:[citation]})
+  const ui = await mount(t, () => structuredClone(flow))
+  const viewed = observeTask(await host.read(7,9),'check')
+  assert.deepEqual(viewed.fields.citationSources,[{sourceId:'beta',sourceAttempt:1}])
+  assert.doesNotMatch(JSON.stringify(viewed),/私有附录|人工核对结论|复算 41|requestId|sessionId/)
+  for (const citations of [[citation,citation],[{...citation,sourceAttempt:2}],[{...citation,sourceId:'alpha'}],
+    [{...citation,excerpt:'改写'}],[{...citation,excerpt:''}],[{...citation,sessionId:'1'}],
+    [{...citation,sourceId:'deliver'}],null,{},[]]) {
+    flow.nodes[2].citations = citations
+    await assert.rejects(host.read(7,9))
+  }
+  flow.nodes[2].citations = [citation]
+  flow.nodes[1].state = 'submitted'
+  await assert.rejects(host.read(7,9))
+  assert.ok(ui.calls.every(c => c.request.op === 'read'))
+})
+
 test('a human picks only the approved excerpt and explicit references', async t => {
   const plan = single().definition
   const node = plan.nodes[0]

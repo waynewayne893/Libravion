@@ -354,6 +354,14 @@ pub(super) fn events(db: &Connection, id: i64, before: Option<i64>) -> Result<Va
         if seq != event.seq {
             return Err(INVALID.into());
         }
+        if !event.citations.is_empty() {
+            if event.node_id.is_none() || event.state != "done" || event.agent.is_some()
+                || event.handoff.is_some() || event.attempt == 0
+            {
+                return Err(INVALID.into());
+            }
+            super::handoff::check_citations(&event.citations)?;
+        }
         if let Some(selection) = &event.handoff {
             selection.validate_record()?;
         }

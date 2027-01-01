@@ -8,6 +8,7 @@ import type { Draft } from './Editor'
 import type { Mutation } from './host'
 import { agentName, limits, reference } from './model'
 import { Evidence, NodeDetail } from './NodeDetail'
+import { CitedText } from './Materials'
 import { NodePicker, Stamp, Status } from './Parts'
 import { ShareMethod } from './SharedMethods'
 import { EnergyPanel } from './EnergyPanel'
@@ -100,6 +101,7 @@ function History({ flow, selected, sessions, onOpenSession }: HistoryProps) {
         {event.result && !event.rejectionReason && <details>
           <summary>查看本次结果</summary>
           <p className="wf-text">{conversationText(event.result)}</p>
+          {event.citations && <CitedText items={event.citations} />}
         </details>}
         {event.requestId && <small>请求 <code>{event.requestId}</code></small>}
         {event.sessionId && <div className="wf-line">

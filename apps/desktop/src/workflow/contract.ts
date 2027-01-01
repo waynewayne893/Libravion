@@ -81,6 +81,7 @@ export type Definition = { name: string; goal: string; nodes: NodeSpec[]; policy
 export type Action = 'complete' | 'accept' | 'approve' | 'revoke' | 'reject' | 'retry' | 'rework' | 'assign' | 'correct' | 'dispatch' | 'reconcile' | 'stop'
 export type FileReference = { name: string; bytes: number; sha256: string; excerpt?: string }
 export type HandoffMaterial = { files: FileReference[]; diff?: string; acceptance: string }
+export type Citation = { sourceId: string; sourceAttempt: number; excerpt: string }
 export type HandoffSelection = { sourceId: string; sourceAttempt: number; material: HandoffMaterial }
 export type Decision = { kind: 'pending' | 'accepted' | 'approved' } |
   { kind: 'rejected' | 'revoked'; reason: string }
@@ -105,6 +106,7 @@ export type PublicationSummary = {
 }
 export type NodeRun = {
   decision?: Decision
+  citations?: Citation[]
   handoff?: HandoffSelection
   followUp?: { sourceId: string; auditors: Agent[] }
   publicationCount?: number
@@ -127,6 +129,7 @@ export type NodeRun = {
 export type WorkflowEvent = {
   rejectionReason?: string
   methodOrigin?: MethodOrigin
+  citations?: Citation[]
   handoff?: HandoffSelection
   seq: number; time: number; nodeId: string | null; label: string; state: NodeState | RunState
   attempt: number; agent: Agent | null; evidence: string[]; requestId?: string | null; sessionId?: string | null; result?: string
@@ -184,7 +187,7 @@ export type Command =
   | { op: 'handoff'; flow: Ref; nodeId: string; sourceId: string; excerpt: string; evidence: string[]; material?: HandoffMaterial }
   | { op: 'save'; prior: Ref | null; definition: Definition; origin?: MethodOrigin; requirements?: Array<Requirement & { nodeId: string }> }
   | { op: 'control'; flow: Ref; action: 'start' | 'pause' | 'resume' | 'stop' | 'delete' }
-  | { op: 'node'; flow: Ref; nodeId: string; action: Exclude<Action,'dispatch'>; text: string; evidence: string[]; agent: Agent | null }
+  | { op: 'node'; flow: Ref; nodeId: string; action: Exclude<Action,'dispatch'>; text: string; evidence: string[]; agent: Agent | null; citations?: Citation[] }
   | { op: 'isolate'; flow: Ref; nodeId: string; requestId: string; reason: string; evidence: string[] }
   | { op: 'delegate'; flow: Ref; parent: string; before: string; digest: string }
   | { op: 'preview'; flow: Ref; nodeId: string; sessionId: string; target: Destination }

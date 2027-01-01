@@ -32,14 +32,14 @@ function validate(id,{receipt:r,files}) {
   assert.deepEqual(Object.keys(r).sort(),[
     'acceptance','attempts','boundaries','case','coldReopens','events','goal','handoff','outstanding',
     'plan','projection','publicationCount','recovery','rejectionReason','reuse','review','revision',
-    'scope','state','synthetic','trace','usedAgentTurns',
+    'scope','state','synthetic','trace','usedAgentTurns','verificationCitations',
   ])
   assert.equal(r.case,id)
   assert.equal(r.synthetic,true)
   assert.deepEqual(r.boundaries, {codex:'synthetic turn rows',acp:'local DSH and Antigravity fixture acknowledgements',
     review:'separate offline computation',human:'simulated',liveProviderRequests:0})
   assert.deepEqual(r.projection,{validated:45,mapped:31,previews:5,
-    verified:['approval','canvasRejection','files','locked','published','reassigned','rejected','reused','shared']})
+    verified:['approval','canvasRejection','citations','files','locked','published','reassigned','rejected','reused','shared']})
   for (const key of ['scope','goal','plan','acceptance']) assert.equal(r[key],input[key])
   assert.equal(r.state,'done')
   assert.equal(r.coldReopens,2)
@@ -63,6 +63,7 @@ function validate(id,{receipt:r,files}) {
   const selected = Object.fromEntries(filesFor(id).map(name => [name,files[name]]))
   const attached = filesFor(id).map(name => ({ name,bytes:Buffer.byteLength(files[name]),sha256:sha256(files[name]) }))
   assert.deepEqual(r.handoff,attached)
+  assert.deepEqual(r.verificationCitations,[{sourceId:'produce',sourceAttempt:2,excerptDigest:sha256(input.claim)}])
   const audit = readJson(files['review.json'])
   const {promptDigest,...report} = audit
   assert.match(promptDigest,/^[a-f0-9]{64}$/)
@@ -87,7 +88,7 @@ function validate(id,{receipt:r,files}) {
 const readme = [
   '# Libravion · 三类生产力任务（合成数据验证）','',
   '　　[软件补丁](software/change.diff) · [金融样本及结果](empirical/result.json) · [研究论证](research/argument.md)','',
-  '　　每个目录中的 delivery.md 是交付说明，review.json 是独立程序的复核，verification.json 是产物实跑结果，receipt.json 是工作流回执。五轮中包括一次被驳回的首轮执行。请求结束与人工验收分别记录。','',
+  '　　每个目录中的 delivery.md 是交付说明，review.json 是独立程序的复核，verification.json 是产物实跑结果，receipt.json 是工作流回执。五轮中包括一次被驳回的首轮执行。请求结束与人工验收分别记录。verificationCitations 保存汇总前选定的执行引文摘要和来源轮次。复核侧的本地收件回执不能用作复核结论。','',
   '　　projection 按时间重放每条已接受的合成命令与响应，核对前端命令、工作流、Universe 投影和关键组件。画布驳回检查使用两次实际读取的响应，核对原请求、原因和持久化决定。它不证明安装版已经接入。','',
   '　　仅使用合成样本、模拟人工操作、Codex 测试账本和本地 ACP 程序。回执里的 Agent 名称只标识被测试的接口。复算由单独脚本完成。未发起真实厂商请求，未验证真实订阅计费。','',
   '　　如有另行留存的 SHA256SUMS 摘要，可在复验命令末尾加 --digest 和 64 位摘要值。仅有同目录校验和时可以查错，无法证明来源身份或防止整套替换。','',

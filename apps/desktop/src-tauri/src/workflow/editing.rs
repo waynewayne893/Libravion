@@ -227,6 +227,7 @@ impl Flow {
             let n = &mut self.data.nodes[i];
             n.state = State::Pending;
             n.handoff = None;
+            n.citations.clear();
             n.session_id = None;
             n.request_id = None;
             n.evidence.clear();

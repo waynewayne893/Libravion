@@ -193,6 +193,12 @@ async function observe(flow) {
   const gate = view.gates.find(g => g.id === 'accept')
   if (gate.state === 'waiting') {
     assert.equal(gate.followUp.sourceId,'deliver')
+    const check = view.gates.find(g => g.id === 'verify')
+    assert.deepEqual(check.citationSources,[{sourceId:'produce',sourceAttempt:2}])
+    assert.doesNotMatch(JSON.stringify(check),/excerpt|_LOCAL|Agy OK/)
+    assert.deepEqual(flow.nodes[6].citations,[{sourceId:'produce',sourceAttempt:2,excerpt:input.claim}])
+    assert.ok(detail(flow,'deliver').includes('人工选定引文'))
+    seen.add('citations')
     assert.equal(gate.decision.kind,'pending')
     const markup = detail(flow,'accept')
     const files = flow.nodes[4].handoff.material.files
@@ -250,7 +256,7 @@ try {
       throw err
     }
   }
-  assert.deepEqual([...seen].sort(),['approval','canvasRejection','files','locked','published','reassigned','rejected','reused','shared'])
+  assert.deepEqual([...seen].sort(),['approval','canvasRejection','citations','files','locked','published','reassigned','rejected','reused','shared'])
   assert.equal(previews,5)
   assert.ok(submitted >= 5)
   console.log(JSON.stringify({validated:checkpoints.length, mapped, previews, verified:[...seen].sort()}))

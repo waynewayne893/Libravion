@@ -49,6 +49,138 @@ fn share(st: &Store, f: &Value, source: &str, text: &str) -> Result<Value> {
     )
 }
 
+fn accepted_pair() -> Result<(Store, Value)> {
+    let st = fixture()?;
+    let mut f = start(
+        &st,
+        vec![
+            spec("alpha", "agent", &[]),
+            spec("beta", "agent", &[]),
+            spec("check", "human", &["alpha", "beta"]),
+            spec("deliver", "agent", &["check"]),
+            spec("judge", "approval", &["check"]),
+        ],
+    )?;
+    for (id, sid, req, answer) in [
+        ("alpha", 1, REQUEST, "甲非公开附录\r\n核对 41\r\n第一行"),
+        ("beta", 2, OTHER, "乙非公开附录\n另算 41"),
+    ] {
+        let session = sid.to_string();
+        let p = preview(&st, &f, id, &session)?;
+        reserve(&st, &binding(&f, id, &p)?, &p, &session, req, T + 300)?;
+        inject(&st, sid, req, p["prompt"].as_str().unwrap(), Some(answer))?;
+        receipt::startup(&st.0, T + 300)?;
+        f = control(&st, &read(&st, &f)?, "resume")?;
+        f = act(&st, &f, id, "accept", answer)?;
+    }
+    Ok((st, f))
+}
+
+fn quote(id: &str, text: &str) -> Value {
+    json!({"sourceId":id,"sourceAttempt":1,"excerpt":text})
+}
+
+fn confirm_pair(st: &Store, f: &Value, choices: Value) -> Result<Value> {
+    send(
+        st,
+        json!({"op":"node","flow":key(f),"nodeId":"check","action":"complete",
+          "text":"对照两份独立记录。","agent":null,"evidence":["worktree:pair"],"citations":choices}),
+        T + 300,
+    )
+}
+
+#[test]
+fn human_citations_bind_each_accepted_attempt_and_only_forward_selected_fragments() -> Result<()> {
+    let (st, f) = accepted_pair()?;
+    let a = quote("alpha", "核对 41\r\n第一行");
+    let b = quote("beta", "另算 41");
+    for forged in [
+        json!([a, a]),
+        json!([quote("alpha", "另算 41")]),
+        json!([quote("check", "核对 41")]),
+        json!([quote("deliver", "另算 41")]),
+        json!([quote("alpha", "核对 41\n第一行")]),
+        json!([quote("alpha", " 41")]),
+        json!([quote("alpha", "")]),
+        json!([{"sourceId":"beta","sourceAttempt":2,"excerpt":"另算 41"}]),
+        json!([{"sourceId":"alpha","sourceAttempt":1,"excerpt":"核对 41","sessionId":"1"}]),
+    ] {
+        assert!(confirm_pair(&st, &f, forged.clone()).is_err(), "{forged}");
+    }
+    let choices = json!([b, a]);
+    assert!(send(
+        &st,
+        json!({"op":"node","flow":key(&f),"nodeId":"alpha","action":"revoke",
+        "text":"不应撤销","evidence":[],"agent":null,"citations":choices}),
+        T + 300
+    )
+    .is_err());
+    assert_eq!(read(&st, &f)?, f);
+    let next = confirm_pair(&st, &f, choices.clone())?;
+    assert!(confirm_pair(&st, &f, choices.clone()).is_err());
+    assert_eq!(read(&st, &next)?, next);
+    assert_eq!(next["nodes"][2]["citations"], choices);
+    assert_eq!(next["nodes"][2]["result"], "对照两份独立记录。");
+    assert!(next["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["citations"] == choices));
+    let (_, prompt) = Flow::load(&st.0, 1, 1)?.message(&st, 3)?;
+    assert!(prompt.contains("worktree:pair") && prompt.contains("对照两份独立记录。"));
+    assert!(!prompt.contains("附录") && !prompt.contains(REQUEST) && !prompt.contains(OTHER));
+    let body: Value = serde_json::from_str(&prompt[prompt.find('{').unwrap()..])?;
+    assert_eq!(body["前置任务"][0]["人工选定引文"], choices);
+    let revoked = act(&st, &next, "alpha", "revoke", "取消后续")?;
+    assert_eq!(read(&st, &revoked)?["state"], "stopped");
+    assert!(Flow::load(&st.0, 1, 1)?.message(&st, 3).is_err());
+    Ok(())
+}
+
+#[test]
+fn human_citations_clear_on_rework_and_remain_in_prior_events() -> Result<()> {
+    let (st, f) = accepted_pair()?;
+    let choices = json!([quote("beta", "另算 41")]);
+    let f = confirm_pair(&st, &f, choices.clone())?;
+    let f = act(&st, &f, "judge", "reject", "重新核实来源")?;
+    let f = act(&st, &f, "judge", "rework", "check")?;
+    assert_eq!(f["state"], "paused");
+    assert!(f["nodes"][2].get("citations").is_none());
+    assert_eq!(f["usedAgentTurns"], 2);
+    let f = control(&st, &f, "resume")?;
+    let f = act(&st, &f, "check", "complete", "只提交人工复验记录。")?;
+    assert_eq!(f["nodes"][2]["attempt"], 2);
+    assert!(f["nodes"][2].get("citations").is_none());
+    assert!(f["events"].as_array().unwrap().iter().any(|e| e["citations"] == choices));
+    let (_, msg) = Flow::load(&st.0, 1, 1)?.message(&st, 3)?;
+    assert!(msg.contains("人工复验记录"));
+    assert!(!msg.contains("人工选定引文") && !msg.contains("另算 41"));
+    Ok(())
+}
+
+#[test]
+fn human_citations_cannot_be_replaced_with_another_true_quote_after_approval() -> Result<()> {
+    let (st, f) = accepted_pair()?;
+    let f = confirm_pair(&st, &f, json!([quote("alpha", "核对 41")]))?;
+    st.0.execute_batch(
+        "UPDATE workflows SET snapshot=json_set(snapshot,'$.nodes[2].citations[0].excerpt','甲非公开附录');
+         UPDATE workflow_events SET event=json_set(event,'$.citations[0].excerpt','甲非公开附录')
+         WHERE json_type(event,'$.citations')='array';",
+    )?;
+    assert!(Flow::current(&st.0, 1, serde_json::from_value(key(&f))?, T + 300).is_err());
+    let stopped = read(&st, &f)?;
+    assert_eq!(stopped["state"], "stopped");
+    assert_eq!(stopped["usedAgentTurns"], 2);
+    assert_eq!(read(&st, &stopped)?, stopped);
+    assert!(stopped["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|e| e["state"] == "done" || e.get("citations").is_none()));
+    assert!(Flow::load(&st.0, 1, 1)?.message(&st, 3).is_err());
+    Ok(())
+}
+
 #[test]
 fn reviewed_handoff_selects_original_text_and_preserves_provenance() -> Result<()> {
     let st = fixture()?;
