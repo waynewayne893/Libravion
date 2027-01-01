@@ -279,6 +279,13 @@ impl<'a> Lab<'a> {
         // reached the local peer. A transport ACK alone cannot pass this step.
         let review = example(&self.core.data_root, "review", domain, Some(json!(prompt)))?;
         assert_eq!(review["promptDigest"], digest(prompt));
+        let proof: String = self.core.db()?.0.query_row(
+            "SELECT proof FROM workflow_attempts WHERE flow=1 AND project=1
+                AND node='review' AND attempt=1 AND request=? AND outcome='done' AND settled IS NOT NULL",
+            [run["requestId"].as_str().ok_or("review request")?],
+            |row| row.get(0),
+        )?;
+        assert_eq!(proof, dispatch::hash(prompt)?);
         let reviewed = self.act(&submitted, node_id, "accept", "Agy OK")?;
         Ok((reviewed, review))
     }
@@ -665,13 +672,24 @@ fn scenario(domain: &str) -> Result<()> {
         )?;
         // Only whitelisted local example outputs and stripped test receipts
         // leave the disposable workspace. No sessions, prompts or database.
-        let trace:Vec<_>=events.iter().map(|e| json!({
-            "seq":e["seq"],"node":e["nodeId"],"attempt":e["attempt"],"state":e["state"],"label":e["label"]
-        })).collect();
+        let trace: Vec<_> = events
+            .iter()
+            .map(|e| {
+                json!({
+                    "seq":e["seq"], "node":e["nodeId"], "attempt":e["attempt"],
+                    "state":e["state"], "label":e["label"],
+                    "requestDigest":e["requestId"].as_str().map(digest),
+                    "accepted":e["accepted"], "rejectionReason":e["rejectionReason"],
+                })
+            })
+            .collect();
+        let review: Value = serde_json::from_str(files["review.json"].as_str().ok_or("review")?)?;
+        let reviewer = attempts.iter().find(|a| a["node"] == "review").ok_or("review attempt")?;
         assert!(!serde_json::to_string(&trace)?.contains("_LOCAL"));
         let receipt = json!({"synthetic":true,
           "boundaries":{"codex":"synthetic turn rows","acp":"local DSH and Antigravity fixture acknowledgements",
             "review":"separate offline computation","human":"simulated","liveProviderRequests":0},
+          "review":{"requestDigest":reviewer["requestDigest"],"promptDigest":review["promptDigest"]},
           "projection":projected, "trace":trace, "recovery":{"state":held["state"],"unknown":held["projectBudget"]["unknown"],
             "allowed":held["nodes"][3]["allowed"],"requestDigest":digest(held["nodes"][3]["requestId"].as_str().unwrap()),
             "resumed":ready["state"],"reassigned":ready["definition"]["nodes"][3]["agent"]},"case":domain,"goal":entry["goal"],"plan":entry["plan"],

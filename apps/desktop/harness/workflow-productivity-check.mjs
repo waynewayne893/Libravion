@@ -9,7 +9,7 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cases, chosen, filesFor, pretty, sha256 } from './workflow-cases.mjs'
 import { independentReview } from './workflow-review.mjs'
-import { verify } from './workflow-verify.mjs'
+import { verify, verifyDelivery, verifyJourney } from './workflow-verify.mjs'
 
 const projects = Object.keys(cases)
 const native = fileURLToPath(new URL('../src-tauri/',import.meta.url))
@@ -29,6 +29,11 @@ function checkedText(dir,name) {
 
 function validate(id,{receipt:r,files}) {
   const input = chosen(id)
+  assert.deepEqual(Object.keys(r).sort(),[
+    'acceptance','attempts','boundaries','case','coldReopens','events','goal','handoff','outstanding',
+    'plan','projection','publicationCount','recovery','rejectionReason','reuse','review','revision',
+    'scope','state','synthetic','trace','usedAgentTurns',
+  ])
   assert.equal(r.case,id)
   assert.equal(r.synthetic,true)
   assert.deepEqual(r.boundaries, {codex:'synthetic turn rows',acp:'local DSH and Antigravity fixture acknowledgements',
@@ -50,22 +55,18 @@ function validate(id,{receipt:r,files}) {
   assert.ok(r.attempts.every(a => /^[a-f0-9]{64}$/.test(a.requestDigest)))
   assert.deepEqual(r.recovery,{state:'unknown',unknown:1,allowed:['reconcile'],
     requestDigest:r.attempts[1].requestDigest,resumed:'active',reassigned:'codex'})
-  assert.equal(r.events,r.trace.length)
-  assert.ok(r.trace.every((event,i) => event.seq === i+1))
-  assert.deepEqual(r.trace.filter(e => e.node && e.state === 'done').map(e => e.node),
-    ['scope','plan','brief','produce','share','review','verify','deliver','accept'])
-  const states = r.trace.filter(e => e.node === 'produce' && e.attempt === 1).map(e => e.state)
-  assert.ok(states.indexOf('unknown') >= 0 && states.indexOf('unknown') < states.indexOf('submitted') &&
-    states.indexOf('submitted') < states.indexOf('failed'))
-  assert.ok(r.rejectionReason.trim())
+  for (const attempt of r.attempts) {
+    assert.deepEqual(Object.keys(attempt).sort(),['agent','attempt','node','outcome','requestDigest'])
+  }
   assert.deepEqual(Object.keys(files).sort(),names(id).sort())
   assert.doesNotMatch(JSON.stringify({files,r}), /_LOCAL|private-session|private-runtime/)
   const selected = Object.fromEntries(filesFor(id).map(name => [name,files[name]]))
   const attached = filesFor(id).map(name => ({ name,bytes:Buffer.byteLength(files[name]),sha256:sha256(files[name]) }))
   assert.deepEqual(r.handoff,attached)
-  const audit = JSON.parse(files['review.json'])
+  const audit = readJson(files['review.json'])
   const {promptDigest,...report} = audit
   assert.match(promptDigest,/^[a-f0-9]{64}$/)
+  verifyJourney(r,promptDigest)
   assert.deepEqual(report,independentReview(id,{sourceId:'produce',sourceAttempt:2,material:{
     files:attached.map(f => ({...f,excerpt:files[f.name]})), acceptance:r.acceptance, diff:files['change.diff']?.trimEnd(),
   }}))
@@ -73,8 +74,8 @@ function validate(id,{receipt:r,files}) {
   const scratch = mkdtempSync(join(parent,'libravion-recheck-'))
   try {
     const result = verify(id,selected,audit,scratch)
-    assert.deepEqual(JSON.parse(files['verification.json']),result)
-    assert.ok(files['delivery.md'].includes(result.handover))
+    assert.deepEqual(readJson(files['verification.json']),result)
+    verifyDelivery(id,result,files['delivery.md'])
     console.log(id, result.summary, '·', r.events, 'events ·', r.projection.validated, 'checked responses')
   } finally {
     assert.equal(dirname(realpathSync(scratch)),parent)
@@ -83,13 +84,35 @@ function validate(id,{receipt:r,files}) {
   }
 }
 
-function checksums(root) {
+const readme = [
+  '# Libravion · 三类生产力任务（合成数据验证）','',
+  '　　[软件补丁](software/change.diff) · [金融样本及结果](empirical/result.json) · [研究论证](research/argument.md)','',
+  '　　每个目录中的 delivery.md 是交付说明，review.json 是独立程序的复核，verification.json 是产物实跑结果，receipt.json 是工作流回执。五轮中包括一次被驳回的首轮执行。请求结束与人工验收分别记录。','',
+  '　　projection 按时间重放每条已接受的合成命令与响应，核对前端命令、工作流、Universe 投影和关键组件。画布驳回检查使用两次实际读取的响应，核对原请求、原因和持久化决定。它不证明安装版已经接入。','',
+  '　　仅使用合成样本、模拟人工操作、Codex 测试账本和本地 ACP 程序。回执里的 Agent 名称只标识被测试的接口。复算由单独脚本完成。未发起真实厂商请求，未验证真实订阅计费。','',
+  '　　如有另行留存的 SHA256SUMS 摘要，可在复验命令末尾加 --digest 和 64 位摘要值。仅有同目录校验和时可以查错，无法证明来源身份或防止整套替换。','',
+  '　　在 source.json 对应的源码根目录，用 node apps/desktop/harness/workflow-productivity-check.mjs --verify 后接本目录路径，复验校验和、每次请求的事件顺序、人工决定、文件及结果。去掉 --verify 和路径可从头重跑三套任务。需要 Node、Git 与项目已缓存的 Rust 依赖。','',
+].join('\n')
+
+function contents(root) {
   const paths = ['README.md','source.json',...projects.flatMap(id =>
     [...names(id),'receipt.json'].map(name => id + '/' + name))]
-  return paths.sort().map(name => sha256(checkedText(root,name)) + '  ' + name + '\n').join('')
+  // Inspect exactly the bytes checked against the list, even if the
+  // directory changes during verification.
+  return Object.fromEntries(paths.sort().map(name => [name,checkedText(root,name)]))
 }
 
-function replay(path) {
+function checksums(files) {
+  return Object.entries(files).map(([name,text]) => sha256(text) + '  ' + name + '\n').join('')
+}
+
+function readJson(text) {
+  const value = JSON.parse(text)
+  assert.equal(pretty(value),text,'expected a single, canonical JSON document')
+  return value
+}
+
+function replay(path, expectedDigest) {
   const root = realpathSync(path)
   assert.deepEqual(readdirSync(root).sort(),['README.md','source.json',manifest,...projects].sort())
   for (const id of projects) {
@@ -98,15 +121,22 @@ function replay(path) {
     assert.deepEqual(readdirSync(dir).sort(),[...names(id),'receipt.json'].sort())
   }
   const list = checkedText(root,manifest)
-  assert.equal(list,checksums(root),'file integrity mismatch')
-  const source = JSON.parse(checkedText(root,'source.json'))
+  if (expectedDigest !== undefined) {
+    assert.match(expectedDigest,/^[a-f0-9]{64}$/)
+    assert.equal(sha256(list),expectedDigest,'the supplied manifest digest does not match')
+  }
+  const snapshot = contents(root)
+  assert.equal(list,checksums(snapshot),'file integrity mismatch')
+  assert.equal(snapshot['README.md'],readme,'unexpected evidence notice')
+  const source = readJson(snapshot['source.json'])
+  assert.deepEqual(Object.keys(source).sort(),['dirty','generatedUtc','revision','synthetic'])
+  assert.equal(new Date(source.generatedUtc).toISOString(),source.generatedUtc)
   assert.match(source.revision,/^[0-9a-f]{40}$/)
   assert.equal(source.synthetic,true)
   assert.equal(typeof source.dirty,'boolean')
   for (const id of projects) {
-    const dir = join(root,id)
-    const files = Object.fromEntries(names(id).map(n => [n,checkedText(dir,n)]))
-    validate(id,{files,receipt:JSON.parse(checkedText(dir,'receipt.json'))})
+    const files = Object.fromEntries(names(id).map(n => [n,snapshot[id + '/' + n]]))
+    validate(id,{files,receipt:readJson(snapshot[id + '/receipt.json'])})
   }
   console.log('Validated synthetic files',root)
   console.log('SHA256SUMS digest',sha256(list))
@@ -138,15 +168,8 @@ function generate(parent) {
     for (const name of names(id)) write(dir,name,files[name])
     write(dir,'receipt.json',pretty(receipt))
   }
-  write(root,'README.md',[
-    '# Libravion · 三类生产力任务（合成数据验证）','',
-    '　　[软件补丁](software/change.diff) · [金融样本及结果](empirical/result.json) · [研究论证](research/argument.md)','',
-    '　　每个目录中的 delivery.md 是交付说明，review.json 是独立程序的复核，verification.json 是产物实跑结果，receipt.json 是工作流回执。五轮中包括一次被驳回的首轮执行。请求结束与人工验收分别记录。','',
-    '　　projection 按时间重放每条已接受的合成命令与响应，核对前端命令、工作流、Universe 投影和关键组件。画布驳回检查使用两次实际读取的响应，核对原请求、原因和持久化决定。它不证明安装版已经接入。','',
-    '　　仅使用合成样本、模拟人工操作、Codex 测试账本和本地 ACP 程序。回执里的 Agent 名称只标识被测试的接口。复算由单独脚本完成。未发起真实厂商请求，未验证真实订阅计费。','',
-    '　　在 source.json 对应的源码根目录，用 node apps/desktop/harness/workflow-productivity-check.mjs --verify 后接本目录路径，复验校验和、事件顺序、文件及结果。去掉 --verify 和路径可从头重跑三套任务。需要 Node、Git 与项目已缓存的 Rust 依赖。','',
-  ].join('\n'))
-  write(root,manifest,checksums(root))
+  write(root,'README.md',readme)
+  write(root,manifest,checksums(contents(root)))
   replay(root)
 }
 
@@ -154,4 +177,5 @@ const args = process.argv.slice(2)
 if (args.length === 0) generate(tmpdir())
 else if (args.length === 2 && args[0] === '--out-parent') generate(args[1])
 else if (args.length === 2 && args[0] === '--verify') replay(args[1])
-else throw new Error('Use --out-parent <existing directory> or --verify <evidence directory>')
+else if (args.length === 4 && args[0] === '--verify' && args[2] === '--digest') replay(args[1],args[3])
+else throw new Error('Use --out-parent <existing directory> or --verify <evidence directory> [--digest <sha256>]')

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { chosen, pretty, sha256 } from '../harness/workflow-cases.mjs'
 import { independentReview } from '../harness/workflow-review.mjs'
-import { verify } from '../harness/workflow-verify.mjs'
+import { verify, verifyDelivery } from '../harness/workflow-verify.mjs'
 
 function material(id, files) {
   const items = Object.entries(files).map(([name,excerpt]) => ({
@@ -31,6 +31,12 @@ for (const id of ['software','empirical','research']) {
     const checked = independentReview(id,selected)
     const run = verify(id,files,checked,cwd)
     assert.match(run.handover,/产物已复验/)
+    const summary = '# ' + chosen(id).goal + '\n\n　　' + run.handover + '\n'
+    const delivery = summary + '\n　　范围限于本地固定样本和合成会话，真实厂商与本人验收待核。\n'
+    verifyDelivery(id,run,delivery)
+    assert.throws(() => verifyDelivery(id,run,summary))
+    assert.throws(() => verifyDelivery(id,run,delivery + '额外结论。'))
+    assert.throws(() => verifyDelivery(id,run,delivery.replace(chosen(id).goal,'其他任务')))
     assert.ok(selected.material.files.every(f => [...f.excerpt].length <= 1000))
     assert.throws(() => independentReview(id,{...selected,sourceAttempt:1}))
     const changed = structuredClone(selected)

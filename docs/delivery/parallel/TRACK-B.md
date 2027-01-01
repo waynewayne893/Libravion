@@ -38,6 +38,9 @@
 | [√] 成果可见性 | 接续 `d130b2fe`。`project_context/publications.rs` 仅读取本次尝试在当前项目的原始版本和最新状态，`workflow/{contract,host}.ts` 仅补充可选的 `publicationSummary` 与复核。区分修订、删除和源流程撤销，不改变使用或删除权限。无迁移与依赖变化 |
 | [√] 画布驳回 | 在 `a404a25c` 上增补 `workflowScope.prepareCanvasRejection`。本人明确确认前只读。二次读取时可以取消，发出后只核对同一请求的持久化决定，不自动重发。`test/workflow-universe.test.mjs` 使用现有组件验证原因和确认，详见[宿主契约](../MULTI-AGENT-FRONTEND-CONTRACT.md)。请 C 在原地确认控件绑定。 |
 | [√] 方法复用与历史 | 在 [Draft #100](https://github.com/waynewayne893/Libravion/pull/100) 的 `079e88d2` 上扩展 `methods.apply` 和 B 的 `workflow/{contract,host}.ts`。用户切换节点时保留每步输入及验收条件，历史仅按当前项目和完整版本来源查找。独立测试库中重新分配会话并批准一轮合成执行，验证重开与最终决定。D `f9a974ec` 的 Windows 和连接变更静态核对无新增文件冲突，仍以 D 的实际连接状态为准 |
+| [√] 合成交付复验 | 接续 `e76339ae`。复核输入和已结请求在原生库中逐条比对。导出仅保留合成请求摘要、已核对的决定与白名单材料。三类任务均核对全部 47 个事件及 45 份命令响应，22 个文件通过。支持对照另行保留的清单摘要，未使用签发密钥 |
+| [ ] D 回归核对 | [#98 `f9a974ec` 的 CI](https://github.com/waynewayne893/Libravion/actions/runs/53090675950) 在 Windows 的 `provider_driver/session_checks.rs` 两处观测到 `jobActive=2`，预期 1。macOS 的 `native_preview/session_lifecycle_tests.rs` 在创建退出标记时已报告 DeepSeek 上次退出未确认。请 D 分别核对进程计数与测试标记隔离，保留未确认时的派发互锁。B 不改变计数、不清理标记、不改动入口 |
+| [ ] C 小窗口复测 | B `079e88d2`、D `6ace4c56` 和 C `4bfbf261` 的隔离回放在 800×560 下两次测到第二张卡片右边界 801。C 在途 `universe.css` 副本（SHA-256 `f1484eb38c678e8a6da432040b1b3fe91f922c1e2b7a50f0609b8fc22920e52d`）恢复至 800。一次返回后抽屉已收起，等待停止按钮超时。临时测试改为先等待工具栏、必要时打开详情，170 次调用通过。请 C 复查小窗口与抽屉时序，保持 `harness/universe-native-check.mjs` 的可见性和零额外发送断言。B 未写入在途文件 |
 | [ ] 验收 | 两家真实订阅的交接、独立复核与人工验收由 Human 暂停。离线的两次传输确认与程序复核不等同于真实模型复核或计费验证 |
 
 ## #91 历史工作树与基线

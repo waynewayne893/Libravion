@@ -73,6 +73,77 @@ function checkArgument(review) {
     summary:'16 个真值组合均已核对，三条规则下无反例。去除 R3 后恰有 1 个反例。结论限于给定命题。' }
 }
 
+// This fixture always takes the same recovery path. Check the order across
+// nodes as well as the five distinct requests. A provider completion for
+// produce #1 must remain visible alongside the human's negative decision.
+export function verifyJourney(r, promptDigest) {
+  const reason = '只有摘要，未交付约定的可复验产物。'
+  assert.equal(r.rejectionReason, reason)
+  assert.equal(r.events, r.trace.length)
+  assert.ok(Number.isSafeInteger(r.revision) && r.revision > 0 && r.revision <= r.events)
+  const [plan, initial, retry, review, deliver] = r.attempts
+  assert.deepEqual(r.review, { requestDigest:review.requestDigest, promptDigest })
+  let index = 0
+  function expect(state, node = null, attempt = 0, request = null, rejected = false) {
+    const event = r.trace[index++]
+    assert.ok(event && typeof event.label === 'string' && event.label.trim(), 'missing event ' + index)
+    assert.deepEqual(event, {
+      seq:index, state, node, attempt, label:event.label,
+      requestDigest:request?.requestDigest ?? null,
+      accepted:request && state === 'done' ? true : null,
+      rejectionReason:rejected ? reason : null,
+    }, 'inconsistent state or decision at event ' + index)
+  }
+  const human = node => {
+    expect('waiting', node)
+    expect('done', node, 1)
+  }
+  const agent = request => {
+    for (const state of ['running','submitted','done']) expect(state, request.node, request.attempt, request)
+  }
+  const resume = () => {
+    expect('paused')
+    expect('active')
+  }
+  expect('draft')
+  expect('active')
+  human('scope')
+  expect('waiting','plan')
+  agent(plan)
+  human('brief')
+  expect('waiting','produce')
+  expect('running','produce',1,initial)
+  expect('unknown','produce',1,initial)
+  expect('unknown')
+  expect('submitted','produce',1,initial)
+  resume()
+  expect('failed','produce',1,initial,true)
+  expect('failed')
+  expect('failed','produce',1,initial) // adjust context
+  expect('failed','produce',1) // release previous assignment
+  expect('failed','produce',1) // pick a different agent
+  expect('pending','produce',1)
+  resume()
+  expect('waiting','produce',1)
+  agent(retry)
+  human('share')
+  expect('waiting','review')
+  resume()
+  agent(review)
+  human('verify')
+  expect('waiting','deliver')
+  agent(deliver)
+  human('accept')
+  expect('done')
+  expect('done') // publish a selected excerpt
+  assert.equal(index, r.trace.length)
+}
+
+export function verifyDelivery(id, result, text) {
+  assert.equal(text, '# ' + chosen(id).goal + '\n\n　　' + result.handover +
+    '\n\n　　范围限于本地固定样本和合成会话，真实厂商与本人验收待核。\n')
+}
+
 export function verify(id, files, review, cwd) {
   const entry = chosen(id)
   assert.equal(review.case,id)
