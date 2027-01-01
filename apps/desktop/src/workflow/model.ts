@@ -50,6 +50,23 @@ function upstreamIds(nodes: NodeSpec[], node: NodeSpec) {
   return ids
 }
 
+// Only the Human doing a local check can look back at a handoff. Never
+// supply a transitive file or excerpt to an Agent or include it in the DAG.
+export function earlierSelections(flow: Flow, node: NodeSpec) {
+  if (node.kind !== 'approval' && node.kind !== 'human') return []
+  const ids = upstreamIds(flow.definition.nodes, node)
+  const selected = new Map(flow.nodes.map(n => [n.id, n]))
+  return flow.definition.nodes.flatMap(gate => {
+    if (gate.kind !== 'human' || !ids.has(gate.id) || node.dependsOn.includes(gate.id)) return []
+    const run = selected.get(gate.id)
+    const item = run?.handoff
+    if (!item || run.state !== 'done' || gate.dependsOn.length !== 1 || gate.dependsOn[0] !== item.sourceId) return []
+    const source = selected.get(item.sourceId)
+    if (source?.state !== 'done' || source.attempt !== item.sourceAttempt) return []
+    return [{ id: gate.id, title: gate.title, selection: item }]
+  })
+}
+
 // This projection describes what the host omits from the handoff. Never
 // turn a transitive dependency into permission to share its content.
 export function indirectInputs(nodes: NodeSpec[], node: NodeSpec) {

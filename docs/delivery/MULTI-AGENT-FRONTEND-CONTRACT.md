@@ -8,6 +8,8 @@
 
 　　`nodes[id]` 带 `publicationCount`、`followUp`、`decision`、`rejectionReason`、`lock`、`delivery` 文件标识和 `energy`。未发布时不补数字，补查选项不带尚未填写的问题。未知请求的登记时间只取原生记录。候选沿用 `recommend`，先排除过期观测，再投影仅含当前 Agent 的额度窗口，不携带登录或会话资料。`details[id].allowed` 中的 `publish` 只导航到选取原文表单，真正保存仍经 `op: publish` 验证。
 
+　　布局只绘制已指派的 Agent。`gates[]` 独立列出本流程的人工、审批和检查点，带当前状态、尝试、依赖、决定、`followUp` 与 `delivery`。按 `nodes[id].gateIds` 找到直接相邻的输入或输出，不得把补查选项当作对来源 Agent 的操作。文件只投影名称、字节数和 SHA-256。工作流人工验证与最终验收页可复查上游已选附件，间接依赖仍不进入发送内容。
+
 　　共享接线需保留 C 的视觉与宿主增量。在 `hostWorkflow.view` 调用本投影，传入经项目校验的面板观察值。在 `workflowScope.inspect` 复读时核对同一动作集。在 `DesktopUniverse` 把核验后的 `page.action`、`page.reason` 经 `requestedAction`、`requestedReason` 传给 `Run`。只有驳回或撤销原因可编辑预填，项目、版本、节点、尝试、请求、会话及实例变化时弃用。不会自动审批。
 
 ### 已验收星座与方法库

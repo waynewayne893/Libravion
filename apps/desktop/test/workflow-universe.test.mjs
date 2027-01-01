@@ -123,6 +123,34 @@ test('a held attempt, a previous decision and a pending follow-up remain distinc
   assert.equal(projectProductivity(flow,space,panel,now).nodes.p.rejectionReason, '复核证据不完整')
 })
 
+test('unmapped handoff and approval nodes keep their own evidence without creating a planet, action or message', () => {
+  const {flow,space,panel,task} = sample()
+  Object.assign(task,{state:'done', requestId:'r', sessionId:'7', attempt:2, allowed:[], result:'41'})
+  const file = {name:'answer.txt',bytes:2,sha256:'a'.repeat(64)}
+  const handoff = {sourceId:'t',sourceAttempt:2,material:{
+    acceptance:'private-check',files:[{...file,excerpt:'42'}],diff:'private-diff',
+  }}
+  flow.definition.nodes.push(
+    {id:'share',title:'交接',kind:'human',agent:null,dependsOn:['t']},
+    {id:'final',title:'验收',kind:'approval',agent:null,dependsOn:['t','share']})
+  const followUp = {sourceId:'t',auditors:[]}
+  flow.nodes.push(
+    {id:'share',state:'done',attempt:1,result:'private-quote',handoff,allowed:[]},
+    {id:'final',state:'waiting',attempt:0,allowed:['approve'],decision:{kind:'pending'},followUp})
+  const view = projectProductivity(flow,space,panel,now)
+  assert.deepEqual(Object.keys(view.nodes),['p'])
+  assert.deepEqual(view.gates.map(g => [g.id,g.state]),[['share','done'],['final','waiting']])
+  assert.deepEqual(view.gates[0].delivery,{sourceId:'t',sourceAttempt:2,files:[file]})
+  assert.deepEqual(view.gates[1].followUp,followUp)
+  assert.deepEqual(view.gates[1].decision,{kind:'pending'})
+  assert.deepEqual(view.nodes.p.gateIds,['share','final'])
+  assert.equal(view.nodes.p.followUp,undefined)
+  assert.deepEqual(view.details.p.allowed,[])
+  assert.doesNotMatch(JSON.stringify(view.gates),/private-|allowed|"excerpt"/)
+  assert.deepEqual(projectProductivity(flow,{...space,archived:true}).gates,[])
+  assert.deepEqual(projectProductivity(flow,space,{...panel,projectId:10}).gates,[])
+})
+
 test('a proposed decision cannot follow another revision, identity, action or node', () => {
   const {flow,task} = sample()
   Object.assign(task,{state:'submitted',allowed:['reject','accept'],attempt:1,requestId:'r',sessionId:'7',execution:{ instanceId:'i' }})

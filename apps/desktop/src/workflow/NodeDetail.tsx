@@ -13,7 +13,7 @@ import { validMaterial } from './material'
 import type { Mutation } from './host'
 import type { ReviewIntent } from './reviewIntent'
 import { canPublish, requestLock } from './observation'
-import { sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
+import { earlierSelections, sharedAgentInput, agentName, executor, lengthOf, limits, lines, linkHint, linkProblem, reference } from './model'
 import { AgentSelect, InputScope, Stamp, Status, TextField } from './Parts'
 
 type Args = Pick<WorkflowPanelProps, 'onOpenSession' | 'sessions' | 'energy'> & {
@@ -237,6 +237,7 @@ export function NodeDetail(props: Args) {
   const { flow, node, run, sessions, onOpenSession, choose } = props
   const linked = linkedSession(sessions, node.agent, run.sessionId)
   const lock = requestLock(run)
+  const selections = earlierSelections(flow, node)
   return <section className="lr-detail wf-stack" aria-label="节点详情">
     <div className="wf-line">
       <strong>{node.title}</strong>
@@ -287,6 +288,14 @@ export function NodeDetail(props: Args) {
           {status.evidence.length > 0 && <Evidence items={status.evidence} />}
         </div>
       })}
+    </section>}
+    {selections.length > 0 && <section className="wf-stack" aria-label="上游交接文件">
+      <strong>复查上游交接材料</strong>
+      <small>仅供本机核对。此处显示的文件和摘录不会自动加入后续任务。</small>
+      {selections.map(item => <div key={JSON.stringify([flow.projectId, flow.id, flow.revision, node.id, item.id])}>
+        <small>{item.title}</small>
+        <MaterialDetails selection={item.selection} />
+      </div>)}
     </section>}
     {((run.result && !(run.decision && 'reason' in run.decision)) || run.evidence.length > 0) && <div>
       <strong>结果与证据</strong>

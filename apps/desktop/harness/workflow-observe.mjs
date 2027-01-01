@@ -109,6 +109,7 @@ function observe(flow) {
       submitted++
     }
   }
+  assert.equal(view.gates.length,5)
   const producer = linked('produce')
   if (flow.state === 'unknown') {
     assert.equal(producer.lock.requestId,producer.requestId)
@@ -129,9 +130,24 @@ function observe(flow) {
   }
   if (flow.nodes[4].handoff && !seen.has('shared')) {
     const html = detail(flow,'review')
-    for (const f of flow.nodes[4].handoff.material.files) assert.ok(html.includes(f.sha256))
+    const selected = view.gates.find(g => g.id === 'share').delivery
+    assert.equal(selected.sourceAttempt,2)
+    assert.ok(producer.gateIds.includes('share') && linked('review').gateIds.includes('share'))
+    assert.doesNotMatch(JSON.stringify(selected),/excerpt|_LOCAL/)
+    for (const f of flow.nodes[4].handoff.material.files) {
+      assert.ok(html.includes(f.sha256))
+      assert.ok(selected.files.some(x => x.name === f.name && x.sha256 === f.sha256))
+    }
     assert.ok(html.includes(input.acceptance))
     seen.add('shared')
+  }
+  const gate = view.gates.find(g => g.id === 'accept')
+  if (gate.state === 'waiting') {
+    assert.equal(gate.followUp.sourceId,'deliver')
+    assert.equal(gate.decision.kind,'pending')
+    const markup = detail(flow,'accept')
+    for (const f of flow.nodes[4].handoff.material.files) assert.ok(markup.includes(f.sha256))
+    seen.add('approval')
   }
   if (producer.publicationCount) {
     assert.equal(view.progress.completed,9)
@@ -155,7 +171,7 @@ try {
       throw err
     }
   }
-  assert.deepEqual([...seen].sort(),['locked','published','reassigned','rejected','reused','shared'])
+  assert.deepEqual([...seen].sort(),['approval','locked','published','reassigned','rejected','reused','shared'])
   assert.equal(previews,5)
   assert.ok(submitted >= 5)
   console.log(JSON.stringify({validated:checkpoints.length, mapped, previews, verified:[...seen].sort()}))

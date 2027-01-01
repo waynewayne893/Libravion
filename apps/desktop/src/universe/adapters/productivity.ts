@@ -6,8 +6,23 @@ import type { Space } from '../model.ts'
 import { projectFlow, type WorkflowNodeProjection } from './workflowProjection.ts'
 
 type Task = NonNullable<ReturnType<typeof observeTask>>
-export type ObservedNode = WorkflowNodeProjection & Task['fields']
+export type ObservedNode = WorkflowNodeProjection & Task['fields'] & { gateIds: string[] }
 export type PanelObservation = Pick<WorkflowPanelProps, 'projectId' | 'sessions' | 'energy'>
+
+// A normal workflow layout has no planet for a Human step. Preserve the
+// gate's own identity: an option to ask for more work is never an action
+// on the author of the material. Private inputs stay in the task panel.
+function gateObservations(flow: Flow) {
+  return flow.definition.nodes.flatMap(spec => {
+    if (spec.kind === 'agent') return []
+    const run = flow.nodes.find(n => n.id === spec.id)
+    const task = observeTask(flow, spec.id)
+    if (!run || !task) return []
+    const { decision, rejectionReason, followUp, delivery, dependsOn } = task.fields
+    return [{ id: spec.id, kind: spec.kind, title: spec.title, state: run.state, attempt: run.attempt,
+      dependsOn, decision, rejectionReason, followUp, delivery }]
+  })
+}
 
 // Call after a checked read, and again with the current in-memory frame
 // when account or quota observations change. Never store the result in Space.
@@ -19,6 +34,7 @@ export function projectProductivity(flow: Flow | null, space: Space, panel?: Pan
 
   const base = projectFlow(flow, space)
   const nodes: Record<string, ObservedNode> = {}
+  const gates = flow ? gateObservations(flow) : []
   const details: typeof base.details = {}
   const issues: string[] = []
   if (flow) {
@@ -31,12 +47,13 @@ export function projectProductivity(flow: Flow | null, space: Space, panel?: Pan
       const task = observeTask(flow, node.id, panel, now)
       const detail = base.details[planet]
       if (!task || !detail) continue
-      nodes[planet] = { ...node, ...task.fields }
+      const gateIds = gates.filter(g => g.dependsOn.includes(node.id) || task.fields.dependsOn.includes(g.id)).map(g => g.id)
+      nodes[planet] = { ...node, ...task.fields, gateIds }
       details[planet] = { ...detail, allowed: task.allowed }
     }
   }
   return {
-    ...base, nodes, details, issues,
+    ...base, nodes, details, issues, gates,
     choices: flow?.definition.nodes.map(nodeChoice) ?? [],
     projectBudget: flow?.budgetUnavailable ? undefined : flow?.projectBudget,
     progress: flow && projectState(flow),

@@ -1397,6 +1397,38 @@ test('the delivery form keeps a release tag intact and labels a manual run as un
   assert.match(ui.text(), /Actions 运行.*Release.*v1\.0\.1-RC/s)
 })
 
+test('a final approval can recheck only its own upstream selections without sharing extra input', async t => {
+  const plan = single().definition
+  const source = plan.nodes[0]
+  const step = (id,parents,kind='human') => ({
+    ...source, id, title:id, dependsOn:parents, kind, agent:null,
+  })
+  const nodes = [source,step('chosen',[source.id]),step('other',[source.id]),
+    step('checked',['chosen']),step('final',['checked'],'approval')]
+  const flow = fixture({...plan,nodes},{state:'active',controls:['pause','stop']})
+  const original = new File(['41'],'selected.txt')
+  const {inspectFile} = await import('../src/workflow/material.ts')
+  const {reference:file} = await inspectFile(original)
+  Object.assign(flow.nodes[0],{state:'done',attempt:1,requestId:'r',sessionId:'1',result:'41\n不应复制的全文'})
+  for (const i of [1,2]) Object.assign(flow.nodes[i],{state:'done',attempt:1,result:'41',
+    handoff:{sourceId:source.id,sourceAttempt:1,material:{acceptance:'核验选中结果',
+      files:[{...file,name:i===1 ? file.name : 'unrelated.txt',excerpt:'41'}]}}})
+  Object.assign(flow.nodes[3],{state:'done',attempt:1,result:'已人工检查'})
+  Object.assign(flow.nodes[4],{state:'waiting',allowed:['approve','reject'],decision:{kind:'pending'}})
+  const ui = await mount(t,req => req.op === 'list' ? [flow] : flow)
+  await ui.open()
+  assert.match(ui.text(),/selected.txt/)
+  assert.doesNotMatch(ui.text(),/unrelated.txt|不应复制的全文/)
+  const pickers = ui.all('input').filter(n => n.props.type === 'file')
+  assert.equal(pickers.length,1)
+  const check = f => act(async () => { await pickers[0].props.onChange({currentTarget:{files:[f],value:''}}) })
+  await check(new File(['40'],original.name))
+  assert.match(ui.text(),/不一致，请检查原始文件/)
+  await check(original)
+  assert.match(ui.text(),/本次选择与文件标识及所附摘录一致/)
+  assert.equal(ui.calls.length,2)
+})
+
 test('an edit after confirming a handoff invalidates the acknowledgment and cannot mark completion by default', async t => {
   const {list,pending}=pendingReceipt()
   const ui = await mount(t, req => {
