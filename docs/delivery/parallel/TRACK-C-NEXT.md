@@ -19,7 +19,7 @@
 
 ## Step 1 的契约接线：真实来源、缺失表现、可用状态、写入权限
 
-| # | 前端读取的位置 | 真实来源（核心线已提交的类型） | 缺失时���表现 | 可用状态 | 写入权限 |
+| # | 前端读取的位置 | 真实来源（核心线已提交的类型） | 缺失时的表现 | 可用状态 | 写入权限 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `node.publicationCount` | `NodeRun.publicationCount?: number` | 节点投影里没有这一位，摘录区不写「已发布 N 份」 | **已接线**：`WorkflowNodeProjection` 透传该字段 | 只读；发布与撤销仍走 `onRequestAction` |
 | 2 | `node.followUp` | `NodeRun.followUp?: { sourceId: string; auditors: Agent[] }` | 没有这一位时不写「补查待办」 | **已接线**：投影透传，驾驶舱按契约写补查待办 | 只读；补查由宿主在任务面板里发起 |
@@ -42,7 +42,7 @@
 
 ## 验收
 
-- `npm run typecheck`、`npm run build`、`npm test`：**1161 项，0 失败**（新增 `test/universe-productivity-pack1.test.mjs` 8 项：真实投影透传、宿主没报就不写、预算透传、两个 unavailable 的诚实降级、当前运行与历史运行分开、`publish` 中文化、项目帧的额度窗口、没有帧时的降级）。
+- `npm run typecheck`、`npm run build`、`npm test`：**1162 项，0 失败**（新增 `test/universe-productivity-pack1.test.mjs` 8 项：真实投影透传、宿主没报就不写、预算透传、两个 unavailable 的诚实降级、当前运行与历史运行分开、`publish` 中文化、项目帧的额度窗口、没有帧时的降级）。
 - 既有门禁 `wave1`–`wave4`、`stage1`、`studio`、**`universe-native-check.mjs`（原生宿主）** 全过；新增门禁 `harness/universe-productivity-pack1-check.mjs`（4 张截图）。原生门禁第一次是在这一轮补跑的：它断言画布上的每个实例都在窗口内，而这一轮给画布加的左边距会把右侧的实例推出窗口 1px——已改回不再平移画布原点，只给抽屉侧留白。
 - 证据：`docs/delivery/evidence/universe/productivity-pack1/`。
 
@@ -62,3 +62,42 @@
 - `src/universe/podView.ts`、`model.ts`、`SpaceCanvas.tsx`、`src/workflow/` 不在本任务包的可改清单内：`podView.ts` 的纯规则与 `SpaceCanvas.tsx` 的取景逻辑本轮未动。
 - 工作流绑定下拉的分组只做了「当前运行 / 历史运行」两类；核心线若给出更细的运行状态，再按它分。
 - 等 Gemini 验收后再进 Task Pack 2（星座体验与 Mac WKWebView 原生验证）。
+---
+
+# Track C · Task Pack 2 登记（星座执行闭环、驾驶舱高阶交互、Mac WKWebView 原生终验）
+
+## 工作树、分支与基线
+
+| 项 | 值 |
+| --- | --- |
+| 工作树 | `/Users/brantwayne/Desktop/Libravion/universe-productivity-ux-030` |
+| 分支 | `feat/universe-productivity-ux-030` |
+| 起点 | `dfd55d8`（Task Pack 1 已通过验收） |
+| 固定预集成基线 | `0539ea59c7ca3730ca04a761eec207b1a8d830d6`（PR #97） |
+| 门禁端口 | 5201–5206（5206 是本任务包的新门禁） |
+
+## 允许与禁止的边界
+
+　　**允许改**：`src/universe/{Constellation,ConstellationMiniMap,GhostPreview,CollaborationCards,Universe,DesktopUniverse,SpaceCanvas,Inspector,Planet,Route,EnergyCard,SharedContext}.tsx`、`src/universe/{templates,spatial,podView}.ts`、`src/universe/universe.css`、`src/universe/ReplayScrubber.tsx`（新增）、`apps/desktop/test/universe-*.test.mjs`、`apps/desktop/harness/universe-*`、`docs/delivery/evidence/universe/productivity-pack2/`、`docs/delivery/evidence/universe/wkwebview/`、本文件。
+
+　　**没碰**：`src-tauri/`、`src/workflow/contract.ts` 与 `src/workflow/` 的共享宿主类型、`Alpha2App.tsx`、`Desktop.tsx`、`main.rs`、其他节点的性能模块；零新增 npm 依赖。
+
+## 四步进度
+
+- [x] **T2-1（Step 3）** 星座可执行计划预览、角色/依赖微调与宿主移交闭环
+- [ ] **T2-2（Step 4 + Pack 1 遗留）** 时间轴回放、自动跟焦、画布取景与窄窗零遮挡
+- [ ] **T2-3（Step 4）** 算力透视层 Energy X-Ray 与跨 Agent 成果引用收口
+- [ ] **T2-4（Step 5）** 全矩阵视觉回归、Mac WKWebView 原生终验与边界审计
+
+## 向 Track B 提的第三项接口需求
+
+3. **布局提案交给宿主的入口**：核心线的 `host.proposeTemplate(projectId, template: CollaborationTemplate, goal)` 收的是**协作结构**——`{format, version, collaboration:{steps, policy}}`，每个 `Step` 是 `Task` + `dependsOn`——不是布局的 `planets/routes`。所以星座面板里「Agent 提出的方案」在确认之后**只能存成本机模板**，没有办法直接交给宿主执行。缺的是一条接受布局的入口（例如 `proposeLayout(projectId, {planets, routes, goal}, review)`），或者一条把布局映射成 `Step` 的规则：`Step.task` 有 `needs`（`plainText`/`freshText`）与 `purpose` 等语义，布局里的目标与验收标准并不一一对应，视图不能自行编造。**在核心线给出这条入口之前，视图不会把布局提案硬塞进 `proposeTemplate`，也不会伪造 `Step` 的语义。**
+
+### T2-1 · 星座可执行计划预览、角色/依赖微调与宿主移交闭环
+
+- **可执行预览**：读入的 Agent 方案先在画布上画成虚影（`GhostPreview`）。每个虚影卡写明实例名、角色与目标摘要，并把宿主对**验收标准、回退 Agent、能量声明**的原话写出来。宿主没声明的写「宿主未声明」，不补默认值：`acceptance` 缺失即未声明；`fallback: null` 是宿主明确说「无回退」，与「未声明」分开显示；`energy` 按 `Requirement` 逐字段校验，畸形记录读成「未声明」。
+- **角色/依赖微调**：方案编辑器里可改实例的 Agent、名称、角色、模型与目标，也可**新增/移除依赖边**（依赖起点 → 依赖终点）。改动只作用在画布上的虚影，确认之前空间一个字节都不写。
+- **人工门禁**：`kind === 'gate'` 的连线在虚影卡上标出「人工门禁」，并计入约束摘要。
+- **约束摘要**：`ProposalConstraints` 折叠区写明实例数、人工门禁数，以及模型/验收/能量/回退四项声明各有多少。
+- **宿主移交**：确认按钮是「确认并保存为模板」（本机模板）。「保存为可复用方法」走宿主的 `captureTemplate`，只在宿主在场（运行完成）时可用，否则按钮禁用并写明原因。
+- **验收**：`npm run typecheck` 通过；`npm test` **1169 项，0 失败**（新增 `test/universe-constellation-execution.test.mjs` 7 项）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs`（PASS 85 calls）全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/01-pack2-ghost-preview-dark-1280x720.png`。

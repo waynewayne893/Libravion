@@ -782,7 +782,8 @@ export function UniverseView({
         (mode === 'fixture' ? ' is-demo' : '') +
         (narrow ? ' is-narrow' : '') +
         (viewMode === 'run' ? ' is-run' : '') +
-        (drawerOpen ? ' is-drawer-open' : '')
+        (drawerOpen ? ' is-drawer-open' : '') +
+        (ghost ? ' has-ghost' : '')
       }
     >
       <header className="universe-bar">

@@ -2474,6 +2474,24 @@
   gap: var(--lr-space-3);
 }
 
+/* While a proposal is drawn over the canvas, the canvas steps back: the
+   ghost is the thing the reader looks at. */
+.universe.has-ghost .uni-canvas {
+  opacity: 0.38;
+}
+
+/* The goal of an instance and the human gate that waits at it, inside the
+   ghost card. */
+.uni-ghost-goal {
+  fill: var(--lr-text-muted);
+  font-size: 10px;
+}
+
+.uni-ghost-gate {
+  fill: var(--lr-status-warning-fg);
+  font-size: 10px;
+}
+
 /* The suggestion to hand the work over. It is a note, never an action. */
 .uni-energy-suggest {
   padding: var(--lr-space-2);

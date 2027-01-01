@@ -123,6 +123,7 @@ export type GhostProposal = {
     agent: string
     name: string
     role: string | null
+    goal: string
     x: number
     y: number
   }[]
@@ -134,6 +135,10 @@ export type GhostPod = {
   agent: string
   name: string
   role: string | null
+  // The goal of the instance, as the proposal states it.
+  goal: string
+  // Whether a human gate waits at this instance.
+  gate: boolean
   // The place of the pod in the drawing, between 0 and 1.
   x: number
   y: number
@@ -163,6 +168,10 @@ export function ghostDrawing(proposal: GhostProposal): GhostDrawing {
   const places = new Map(layout.points.map((point) => [point.key, point]))
   const spanX = layout.width || 1
   const spanY = layout.height || 1
+  // A human gate waits at the instance a gate line points at.
+  const gates = new Set(
+    proposal.routes.filter((route) => route.kind === 'gate').map((route) => route.targetKey),
+  )
   return {
     pods: proposal.planets.map((planet) => {
       const place = places.get(planet.key)
@@ -171,6 +180,8 @@ export function ghostDrawing(proposal: GhostProposal): GhostDrawing {
         agent: planet.agent,
         name: planet.name,
         role: planet.role,
+        goal: planet.goal ?? '',
+        gate: gates.has(planet.key),
         x: place ? place.x / spanX : 0,
         y: place ? place.y / spanY : 0,
       }
@@ -192,6 +203,10 @@ export type GhostStagePod = {
   agent: string
   name: string
   role: string | null
+  // The goal of the instance, as the proposal states it.
+  goal: string
+  // Whether a human gate waits at this instance.
+  gate: boolean
   // The centre of the card on the stage.
   x: number
   y: number
@@ -248,6 +263,8 @@ export function ghostStage(
         agent: pod.agent,
         name: pod.name,
         role: pod.role,
+        goal: pod.goal ?? '',
+        gate: Boolean(pod.gate),
         x: place ? place.x : padX,
         y: place ? place.y : padY,
         width: podWidth,
