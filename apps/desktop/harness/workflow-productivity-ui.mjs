@@ -37,7 +37,8 @@ export async function planJobs({click,fill,visibleText,until,capture,evidence,js
   }
   const split = 'input[aria-label="按清单逐项交付"]'
   const parallel = 'input[aria-label="确认清单各项互不依赖"]'
-  await fill(goal,'学术研究，分别并行\n1. 整理材料甲的前提\n2. 核对材料乙的假设')
+  const criteria = '逐项标明假设和可复验的依据。'
+  await fill(goal,'学术研究，分别并行\n1. 整理材料甲的前提\n2. 核对材料乙的假设\n验收标准：'+criteria)
   await click('',split)
   await click('生成分工与复核计划')
   await visibleText('逐项拆为 2 项')
@@ -60,11 +61,19 @@ export async function planJobs({click,fill,visibleText,until,capture,evidence,js
   for (const i of [2,4,6,8,10]) assert.ok(['Codex','Antigravity'].includes(assigned[i][0]))
   for (const i of [2,4,6]) assert.notEqual(assigned[i][0],assigned[8][0])
   assert.deepEqual([4,6,5,7,8,9,10,11].map(i => assigned[i][1]),['3','3','4','6','5、7','4、6、8','9','4、6、8、9、10'])
+  for (const index of [4,6,8,9,10,11]) {
+    const label = await js(`[...document.querySelectorAll('nav[aria-label="节点与依赖"] button strong')]
+      .find(el => parseInt(el.innerText,10) === ${index}).innerText`)
+    await click(label,'nav[aria-label="节点与依赖"] button strong')
+    const acceptance = await js(`document.querySelector('textarea[aria-label="验收标准"]').value`)
+    assert.ok(acceptance.endsWith(criteria),'missing common criterion on node ' + index)
+  }
+  await capture('00-itemized-final')
   await click('取消编辑')
   await click('放弃修改')
   await until(goal)
   await click('',split)
-  evidence.itemized = { nodes:11, turns:5, serialLayers:11, parallelLayers:9, reviewSeparate:true }
+  evidence.itemized = { nodes:11, turns:5, serialLayers:11, parallelLayers:9, criteriaVerified:6, reviewSeparate:true }
   const reads = evidence.requests.slice(start)
   for (const op of ['proposeProductivity','advise']) assert.equal(reads.filter(r => r.op === op && !r.failed).length,4)
   assert.ok(reads.every(r => ['list','projectBudget','advise','proposeProductivity'].includes(r.op)))

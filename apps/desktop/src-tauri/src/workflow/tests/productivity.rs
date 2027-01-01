@@ -51,6 +51,72 @@ fn local_plans_have_selective_inputs_products_and_a_human_gate() -> Result<()> {
 }
 
 #[test]
+fn local_scene_selection_uses_domain_phrases_and_preserves_explicit_criteria() -> Result<()> {
+    let st = fixture()?;
+    for goal in [
+        "Dispatch a parcel",
+        "What value does this function return?",
+        "The filter returns all rows",
+        "Collect product returns",
+        "Locate a patchwork blanket",
+        "Review grandfathered codewords",
+        "Sort financials and an academician",
+    ] {
+        assert!(propose(&st, goal).is_err(), "{goal}");
+    }
+    for (goal, scene) in [
+        ("Fix a bug where dispatch returns no rows", "software"),
+        ("The software returns a summary table", "software"),
+        ("Compare monthly returns with the benchmark", "empirical"),
+        ("核对 backtesting 的样本范围", "empirical"),
+        ("Review two research papers", "research"),
+        ("Check theorems and logical proofs", "research"),
+        ("给解析器补充 unit tests", "software"),
+    ] {
+        assert_eq!(propose(&st, goal)?["domain"], scene, "{goal}");
+    }
+    assert!(propose(&st, "Review financial software and academic literature").is_err());
+    let goal = "修复代码的空输入问题\n验收标准：空数组返回缺失值，零值仍参与计算。";
+    let p = propose(&st, goal)?;
+    let d = &p["definition"];
+    assert_eq!(d["goal"], goal);
+    let criteria = "空数组返回缺失值，零值仍参与计算。";
+    for i in [3, 5, 6, 7, 8] {
+        let text = d["nodes"][i]["acceptance"].as_str().unwrap();
+        assert!(text.contains(criteria), "{i}");
+        assert_ne!(text, criteria);
+    }
+    assert!(d["nodes"][3]["acceptance"]
+        .as_str()
+        .unwrap()
+        .contains("Diff"));
+    assert_eq!(d["policy"]["maxAgentTurns"], 4);
+    assert_eq!(d["policy"]["delegation"], false);
+    let split = "Academic research\n1. Review source A\n2. Check assumption B\nAcceptance criteria: State each premise.";
+    let p = send(
+        &st,
+        json!({"op":"proposeProductivity","goal":split,"splitItems":true}),
+        T,
+    )?;
+    assert_eq!(p["definition"]["nodes"].as_array().unwrap().len(), 11);
+    for i in [3, 5, 7, 8, 9, 10] {
+        assert!(p["definition"]["nodes"][i]["acceptance"]
+            .as_str()
+            .unwrap()
+            .contains("State each premise."));
+    }
+    for invalid in [
+        "软件\n验收标准：",
+        "金融实证\n验收条件：甲\n验收要求：乙",
+        &format!("学术论文\n验收标准：{}", "字".repeat(1000)),
+    ] {
+        assert!(propose(&st, invalid).is_err(), "{invalid}");
+    }
+    assert_eq!(send(&st, json!({"op":"list"}), T)?, json!([]));
+    Ok(())
+}
+
+#[test]
 fn itemized_productivity_keeps_serial_selections_and_a_single_independent_review() -> Result<()> {
     let st = fixture()?;
     let split = |goal: &str| {

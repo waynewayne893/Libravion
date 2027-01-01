@@ -69,25 +69,107 @@ pub(crate) enum Domain {
     Research,
 }
 
+// English identifiers and partial words are weak signals. In particular,
+// "dispatch" is not a patch and "returns" is also an ordinary verb.
+fn subject_term(goal: &str, term: &str) -> bool {
+    if !term.is_ascii() {
+        return goal.contains(term);
+    }
+    let word = |ch: char| ch.is_ascii_alphanumeric() || ch == '_';
+    goal.match_indices(term)
+        .any(|(i, _)| !goal[..i].ends_with(word) && !goal[i + term.len()..].starts_with(word))
+}
+
 impl Domain {
     // Match explicit subject terms, not generic words like "test" or
     // "result". A mixed brief needs a choice, not a guessed discipline.
     fn recognize(goal: &str) -> Result<Self> {
         let groups: [(Self, &[&str]); 3] = [
-            (Self::Software, &["软件", "代码", "缺陷", "修复", "重构", "回归测试", "补丁",
-                "software", "bug fix", "refactor", "patch", "pull request", "unit test"]),
-            (Self::Empirical, &["实证", "金融", "收益率", "回测", "面板数据", "样本数据",
-                "empirical", "financial", "returns", "backtest", "panel data"]),
-            (Self::Research, &["学术", "文献", "论文", "命题", "逻辑推导", "数学推导",
-                "literature", "theorem", "research question", "academic", "logical proof"]),
+            (
+                Self::Software,
+                &[
+                    "软件",
+                    "代码",
+                    "缺陷",
+                    "修复",
+                    "重构",
+                    "回归测试",
+                    "补丁",
+                    "software",
+                    "bug fix",
+                    "fix a bug",
+                    "fix bug",
+                    "refactor",
+                    "refactoring",
+                    "patch",
+                    "patches",
+                    "pull request",
+                    "pull requests",
+                    "unit test",
+                    "unit tests",
+                ],
+            ),
+            (
+                Self::Empirical,
+                &[
+                    "实证",
+                    "金融",
+                    "收益率",
+                    "回测",
+                    "面板数据",
+                    "样本数据",
+                    "empirical",
+                    "financial",
+                    "backtest",
+                    "backtesting",
+                    "panel data",
+                    "stock returns",
+                    "portfolio returns",
+                    "excess returns",
+                    "monthly returns",
+                    "daily returns",
+                    "asset returns",
+                ],
+            ),
+            (
+                Self::Research,
+                &[
+                    "学术",
+                    "文献",
+                    "论文",
+                    "命题",
+                    "逻辑推导",
+                    "数学推导",
+                    "literature",
+                    "theorem",
+                    "theorems",
+                    "research question",
+                    "research paper",
+                    "research papers",
+                    "academic",
+                    "logical proof",
+                    "logical proofs",
+                ],
+            ),
         ];
-        let mut matches = groups.into_iter()
-            .filter(|(_, keys)| keys.iter().any(|key| goal.contains(key)));
+        let mut matches = groups
+            .into_iter()
+            .filter(|(_, keys)| keys.iter().any(|key| subject_term(goal, key)));
         match (matches.next(), matches.next()) {
             (Some((only, _)), None) => Ok(only),
             _ => Err("无法唯一判断场景。请选择软件研发、金融实证或学术研究，也可手动新建。".into()),
         }
     }
+}
+
+// Only a standalone, deliberately labelled line is a shared criterion.
+// It remains part of the original goal, not permission or a run result.
+fn criterion_line(line: &str) -> Option<&str> {
+    let (label, value) = line.split_once([':', '：'])?;
+    let name = label.trim();
+    (matches!(name, "验收标准" | "验收条件" | "验收要求")
+        || name.eq_ignore_ascii_case("acceptance criteria"))
+    .then_some(value.trim())
 }
 
 /// A local draft for an artifact-producing task. All provider-to-provider
@@ -168,6 +250,30 @@ pub(super) fn productivity(goal: String, domain: Option<Domain>, split_items: bo
         "每个 Agent 都会收到总目标。其他成果先由你核对摘录。复核者须使用不同于上游的新会话与服务。"
             .to_string(),
     ];
+    let mut criteria = goal.lines().filter_map(criterion_line);
+    if let Some(requirement) = criteria.next() {
+        if requirement.is_empty() || criteria.next().is_some() {
+            return Err(
+                "请把共同验收标准写成一条非空的独立行。每项特有的要求可在草稿中调整。".into(),
+            );
+        }
+        for node in [
+            &mut produce,
+            &mut audit,
+            &mut check,
+            &mut summarize,
+            &mut gate,
+        ] {
+            node.acceptance
+                .push_str(&format!("\n共同验收要求　{requirement}"));
+            if node.acceptance.chars().count() > 1000 {
+                return Err(
+                    "共同验收要求与节点标准合计超过 1000 字，请精简后重试，或手动建稿。".into(),
+                );
+            }
+        }
+        reasons.push("已把共同验收要求写入执行、独立复核、产物验证、汇总与最终审批。可逐项修改，原目标仍会发送给所有 Agent。".into());
+    }
     let mut parallel_items = None;
     let turns = if split_items {
         let items = delivery_items(&goal)?;
@@ -278,6 +384,9 @@ fn delivery_items(goal: &str) -> Result<Vec<&str>> {
     let mut items = Vec::new();
     let mut style = None;
     for line in goal.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        if criterion_line(line).is_some() {
+            continue;
+        }
         let digits = line.bytes().take_while(u8::is_ascii_digit).count();
         let marker = line[digits..].starts_with(['.', ')', '、']) && digits > 0;
         let bullet = line.starts_with(['-', '*']);
