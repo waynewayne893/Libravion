@@ -1,3 +1,4 @@
+import type { PreviewCatalog } from '../nativePreviewModel'
 import { githubKind } from './evidence.ts'
 import { conversationText } from '../conversationText.ts'
 import { productForDisplay } from '../productAgents.ts'
@@ -9,6 +10,14 @@ export const routable = (agent: Agent): agent is Exclude<Agent, 'grok-build'> =>
   ['codex', 'deepseek-harness', 'antigravity', 'minimax-code'].includes(agent)
 
 export const flashModel = '["deepseek-account","deepseek-flash"]'
+
+// Match the native filter_minimax_subscription_catalog. An ambiguous
+// selection cannot be validated by a matching display name.
+export function minimaxSubscriptionModel(catalog: PreviewCatalog | null | undefined, model: string) {
+  const entries = catalog?.models?.filter(m => m.value === model)
+  return model.startsWith('minimax/') && entries?.length === 1 &&
+    (entries[0]!.group === 'minimax' || entries[0]!.group === '')
+}
 
 function destinationText(value: unknown, limit: number): value is string {
   return typeof value === 'string' && value.length <= limit * 2 && !!value.trim() &&
@@ -22,7 +31,8 @@ export function validDestination(agent: Agent, target?: Destination | null): tar
       !destinationText(target.model, 512) || (target.effort !== null && !destinationText(target.effort, 128))) return false
   if (agent === 'codex') return target.catalogEpoch !== null && Number.isSafeInteger(target.catalogEpoch) &&
     target.catalogEpoch >= 0 && (target.effort === null || target.effort.trim() === target.effort)
-  return target.catalogEpoch === null && (agent !== 'deepseek-harness' || target.model === flashModel)
+  return target.catalogEpoch === null && (agent !== 'deepseek-harness' || target.model === flashModel) &&
+    (agent !== 'minimax-code' || target.model.startsWith('minimax/'))
 }
 
 export function sameDestination(a: Destination, b: Destination) {

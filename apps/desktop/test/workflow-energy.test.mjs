@@ -9,7 +9,7 @@ import { energyFrame, matching, recommend, status, suggestDraft } from '../src/w
 const at = 1_850_000_000, now = at * 1000
 const flash = '["deepseek-account","deepseek-flash"]'
 const models = { codex: ['cx-planner'], antigravity: ['gemini-fast','claude-pro'], 'deepseek-harness': [flash,'premium'],
-  'minimax-code':['mm-local'], 'grok-build':['compat'] }
+  'minimax-code':['minimax/local-test'], 'grok-build':['compat'] }
 const acp = runtime => ({ runtime, jobActive: 1, transport: runtime + '-pipe', connected: true, connecting: false, blocked: false, safeToStart: true, authState: 'verified',
   hello: { protocolVersion: 1, sessionList: true, loadSession: true }, install: { isolation: { quotaAllowed: true } } })
 const sample = () => parseCodexSnapshot({ schema: 1, readAt: at, catalogEpoch: 3, accountRevision: 5, connection: 'connected',
@@ -24,7 +24,7 @@ const host = () => ({
   codexRuntime: { connected:true, epoch:3, blocked:false, hasModels:true },
   manifests: agents.map(agentId => ({ agentId, executionScope:'local', availability:'ready',
     capabilities:{plainTextChat:true}, models:models[agentId].map(id => ({id})) })),
-  previewSnapshot: { agents: { dsh:acp('dsh-1'), 'cursor-agent':acp('cursor-1'), 'minimax-code':acp('mm-1'),
+  previewSnapshot: { agents: { dsh:acp('dsh-1'), 'cursor-agent':acp('cursor-1'), 'minimax-code':{...acp('mm-1'),catalog:{models:[{value:'minimax/local-test',group:'minimax'}]}},
     antigravity: { ...acp('agy-1'), quota: { runtimeId:'agy-1', status:'ok', sampledAt:at, detail:'private-detail', buckets:[
       {group:'Gemini Models',bucketId:'g',window:'5h',disabled:false,remainingPercent:12,usedPercent:88,resetTime:new Date(now+32000).toISOString()},
       {group:'Claude and GPT models',bucketId:'c',window:'weekly',disabled:false,remainingPercent:0,usedPercent:100},
@@ -32,12 +32,16 @@ const host = () => ({
 })
 const rows = [{projectId:4,agentId:'codex',stopToken:'private-token'}, {projectId:5,agentId:'codex',stopToken:'other'},
   {projectId:4,agentId:'codex',stopToken:'prior',lifecycle:{archived:true}}]
-const view = (h=host(), s=sample(), auth=null) => energyFrame(h,auth,s,'cx-1',rows,now)
+const subscribed = (patch={},state='idle') => ({schema:1,noProviderMode:false,agents:{
+  'minimax-code':{flow:{state},auth:{status:'signedIn',billingSource:'subscription',checkedAt:at,
+    reason:null,accountLabel:'private-label',...patch}},
+}})
+const view = (h=host(), s=sample(), auth=subscribed()) => energyFrame(h,auth,s,'cx-1',rows,now)
 const slot = (f, agent) => f.slots.find(s => s.agent === agent)
 const choice = (agent, model, runtimeId, catalogEpoch=null) => ({ agent, id:'id-' + model, empty:true, available:true,
   target:{model,runtimeId,catalogEpoch,effort:null} })
 const cx = choice('codex','cx-planner','cx-1',3), agy = choice('antigravity','gemini-fast','agy-1')
-const alt = choice('antigravity','claude-pro','agy-1'), mm = choice('minimax-code','mm-local','mm-1')
+const alt = choice('antigravity','claude-pro','agy-1'), mm = choice('minimax-code','minimax/local-test','mm-1')
 const route = agent => ({ agent, blocked:null, active:0, unknown:0 })
 test('the workflow drops AGY evidence on a revoked grant, lost process or incompatible handshake', () => {
   for (const delta of [{ reason:'无法确认 ACP 进程已退出，请核对原连接' }, { safeToStart: false }, { loginAtConnect: false }, { macLifecycle: { phase:'connected', authorized:false } },
@@ -58,6 +62,34 @@ function setup() {
     definition:{nodes:[node],policy:{parallel:1,maxAgentTurns:2}}}
   return {node,run,flow,suggest:(f=view(),sessions=[cx, agy, alt, mm],t=now) => recommend(flow,node,run,sessions,f,t).suggestion}
 }
+
+test('MiniMax readiness requires a current subscription and catalog, never a past login or a live pipe alone', () => {
+  const {flow,node,run,suggest} = setup()
+  const h = host()
+  const candidate = auth => view(h,sample(),auth)
+  const fresh = candidate(subscribed())
+  assert.equal(suggest(fresh,[mm]).checked,false)
+  assert.equal(suggest(fresh,[mm],now + 900000).agent,'minimax-code')
+  assert.equal(suggest(fresh,[mm],now + 900001),undefined)
+  assert.equal(suggest(fresh,[mm],now - 1),undefined)
+  assert.doesNotMatch(JSON.stringify(fresh),/private-label|accountLabel|emailMasked/)
+  assert.equal(recommend(flow,node,run,[mm],undefined,now).suggestion,undefined)
+  for (const auth of [null, {agents:{}}, subscribed({status:'unconfirmed'}),subscribed({status:'signedOut'}),
+    subscribed({reason:'notChecked'}),subscribed({status:'blocked',reason:'programUnconfirmed'}),
+    subscribed({billingSource:'payg_api'}),subscribed({billingSource:'unknown'}),
+    subscribed({checkedAt:at-901}),subscribed({checkedAt:at+1}),subscribed({checkedAt:null}),
+    subscribed({},'waiting'),subscribed({},'cancelling')]) {
+    const f = candidate(auth)
+    assert.equal(slot(f,'minimax-code').ready,false)
+    assert.deepEqual(slot(f,'minimax-code').models,[])
+    assert.equal(suggest(f,[mm]),undefined)
+    assert.equal(suggest(f,[cx]).agent,'codex')
+  }
+  h.previewSnapshot.agents['minimax-code'].catalog.models[0].group = 'custom_provider:other'
+  assert.equal(suggest(candidate(subscribed()),[mm]),undefined)
+  h.previewSnapshot.agents['minimax-code'].catalog.models = []
+  assert.equal(suggest(candidate(subscribed()),[mm]),undefined)
+})
 
 test('draft advice preserves manual choices, reserves a fresh reviewer and honors both budgets', () => {
   const definition = {

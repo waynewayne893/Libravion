@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { formatPercent } from '../agentAccountModel'
 import { conversationText } from '../conversationText'
 import type { Advice, Agent, Definition, Flow, NodeRun, NodeSpec, Requirement, SessionChoice } from './contract'
-import { recommend, status, suggestDraft, type EnergyFrame, type EnergySlot } from './energy'
+import { currentSlot, recommend, status, suggestDraft, type EnergyFrame, type EnergySlot } from './energy'
 import { agentName } from './model'
 import { Stamp } from './Parts'
 import { advise, problem } from './host'
@@ -21,7 +21,8 @@ export function TaskEnergy({ node, excluded, energy, update }: Snapshot & {
   node: NodeSpec; excluded: Agent[]; update: (changes: Partial<NodeSpec>) => void
 }) {
   const value: Requirement = node.energy ?? { complexity: 'standard', preference: 'balanced' }
-  const options = energy?.slots.flatMap(s => s.ready && !excluded.includes(s.agent)
+  const now = useObservedTime(energy)
+  const options = energy?.slots.map(s => currentSlot(s,now)).flatMap(s => s.ready && !excluded.includes(s.agent)
     ? s.models.map(model => ({ agent: s.agent, model })) : []) ?? []
   const selected = options.findIndex(m => m.agent === value.candidate?.agent && m.model === value.candidate.model)
   return <details>
@@ -61,12 +62,20 @@ export function TaskEnergy({ node, excluded, energy, update }: Snapshot & {
 
 // Re-evaluate at the earliest local deadline, even when no turn is running.
 // This timer never refreshes a provider, modifies a selection or sends.
-function useObservedTime(frame?: EnergyFrame, deadline?: number | null) {
+export function useObservedTime(frame?: EnergyFrame, deadline?: number | null) {
   const [, refresh] = useState(0)
   const now = Date.now()
   let next = deadline && deadline > now ? deadline : Infinity
-  for (const slot of frame?.slots ?? []) for (const sample of slot.samples) {
-    if (sample.expires > now) next = Math.min(next, sample.expires)
+  for (const slot of frame?.slots ?? []) {
+    for (const sample of slot.samples) {
+      if (sample.expires > now) next = Math.min(next, sample.expires)
+    }
+    // Wake just past the account host's 15 minute display window.
+    // currentSlot still uses the host's isStale predicate at every read.
+    if (slot.subscriptionCheckedAt) {
+      const wake = slot.subscriptionCheckedAt * 1000 + 15 * 60_000 + 1
+      if (wake > now) next = Math.min(next, wake)
+    }
   }
   useEffect(() => {
     if (!Number.isFinite(next)) return
@@ -90,15 +99,17 @@ export function EnergyPanel({ energy, projectId }: Snapshot & { projectId: numbe
   const frame = energy?.projectId === projectId ? energy : undefined
   const now = useObservedTime(frame)
   if (!frame) return null
+  const slots = frame.slots.map(s => currentSlot(s,now))
   return <details>
-    <summary>算力与额度 · {frame.slots.filter(s => s.ready).length} 个工作流连接可选</summary>
+    <summary>算力与额度 · {slots.filter(s => s.ready).length} 个工作流连接可选</summary>
     <div className="wf-stack">
       <small>来自本机运行时、模型目录和已有额度读数。不同窗口独立列出，读数最多使用 60 秒。到点后需重新核对，不推断额度恢复。</small>
-      {frame.slots.map(s => <div className="lr-card wf-stack" key={s.agent}>
+      {slots.map(s => <div className="lr-card wf-stack" key={s.agent}>
         <strong>{agentName(s.agent)} · {s.agent === 'codex' ? 'App Server' : 'ACP'}</strong>
         {s.agent === 'grok-build' ? <small>Cursor 兼容入口 · 工作流仅支持查看旧记录，不能派发。</small> : <>
           <small>{s.ready ? '本地文本连接就绪' : '连接或模型待核对'} · {s.resume === 'thread' ? '支持原生线程核对'
             : s.resume === 'acp' ? '已报告会话恢复能力' : '会话恢复待核对'} · 有取消凭据的会话 {s.stoppable}</small>
+          {s.agent === 'minimax-code' && !s.ready && <small>请在「Agent 与账户」核对当前登录、订阅和可用模型。</small>}
           <small>{s.models.length ? '目录 · ' + s.models.join('、') : '暂无可用模型目录'}</small>
           <Quota slot={s} now={now} />
         </>}

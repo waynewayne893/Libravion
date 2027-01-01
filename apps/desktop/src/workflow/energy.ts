@@ -1,14 +1,15 @@
 // In-memory, project-scoped view. Never initiate a quota read or persist
 // account, runtime, session or grant information in a suggestion.
 import { observedPeer } from './destination.ts'
+import { currentPreviewCatalog } from '../nativePreviewModel.ts'
 import { previewHostFor } from '../agentCapability.ts'
 import { antigravityWindows } from '../antigravityQuota.ts'
 import { currentAccount, LIVE_MS, measured, type QuotaHost } from '../quotaModel.ts'
-import { codexBillingSource, codexOrdinaryQuota, codexSpendCapped, parseQuotaEvidence, windowLabel, type AgentAuthSnapshot,
+import { agentReadiness, isStale, codexBillingSource, codexOrdinaryQuota, codexSpendCapped, parseQuotaEvidence, windowLabel, type AgentAuthSnapshot,
   type CodexAccountSnapshot } from '../agentAccountModel.ts'
 import { conversationText } from '../conversationText.ts'
 import { agents, type Advice, type Definition, type Route, type Requirement, type Agent, type Destination, type Flow, type NodeRun, type NodeSpec, type SessionChoice } from './contract.ts'
-import { flashModel, incompatible, independentPeers, layers, routable, validDestination } from './model.ts'
+import { flashModel, incompatible, independentPeers, layers, minimaxSubscriptionModel, routable, validDestination } from './model.ts'
 import type { UnifiedSession } from '../unifiedSession'
 
 type Reading = { name: string; remaining: number | null; reset: number | null }
@@ -19,6 +20,7 @@ export type Sample = {
 export type EnergySlot = {
   agent: Agent; ready: boolean; models: string[]; stoppable: number; resume: 'thread' | 'acp' | null
   runtimeId: string | null; catalogEpoch: number | null; samples: Sample[]
+  subscriptionCheckedAt?: number
 }
 export type EnergyFrame = { projectId: number; slots: EnergySlot[] }
 
@@ -124,27 +126,41 @@ export function energyFrame(host: QuotaHost, auth: AgentAuthSnapshot | null, sna
     const entry = auth?.agents[agent]
     const samples = !online || !active || !runtimeId || entry?.auth.billingSource === 'payg_api' ? []
       : codex ? codexSamples(host, auth, snapshot, now) : agent === 'antigravity' ? agySamples(host, auth) : []
-    const conflict = entry?.auth.billingSource === 'payg_api' || entry?.auth.status === 'blocked' ||
+    // A live ACP process may outlast the login that established billing.
+    // Reuse the account host's decision. Never probe, refresh or infer quota.
+    const mini = agent === 'minimax-code'
+      ? agentReadiness(agent, undefined, null, auth, preview ?? null, now, projectId) : undefined
+    const conflict = (mini && mini.chat !== 'preflightPassed') || entry?.auth.billingSource === 'payg_api' || entry?.auth.status === 'blocked' ||
       entry?.flow.state === 'waiting' || entry?.flow.state === 'cancelling' ||
       (codex ? codexBlocked(host, auth, snapshot, now, samples) : state?.sendBlockedReason || entry?.auth.status === 'signedOut' ||
         (agent === 'antigravity' && state?.quota?.evidence !== undefined && !samples.length))
     const connected = !!(online && active && runtimeId && routable(agent) && manifest?.executionScope === 'local' &&
       manifest.availability === 'ready' && manifest.capabilities.plainTextChat && !conflict)
     const catalog = connected ? manifest!.models.map(m => m.id) : []
+    const subscription = mini && connected ? currentPreviewCatalog(preview ?? null, 'minimax-code', projectId) : null
     const counts = new Map<string, number>()
     for (const id of catalog) counts.set(id, (counts.get(id) ?? 0) + 1)
     const models = catalog.filter(m => counts.get(m) === 1 && m && m.trim() === m &&
       m.length <= 512 && !/[\r\n]/.test(m) && conversationText(m) === m &&
-      (agent !== 'deepseek-harness' || m === flashModel))
+      (agent !== 'deepseek-harness' || m === flashModel) &&
+      (!mini || minimaxSubscriptionModel(subscription, m)))
     const ready = connected && models.length > 0
     const hello = state?.hello
     const resume = !ready ? null : codex ? 'thread' : hello?.protocolVersion === 1 && hello.sessionList &&
       (hello.sessionResume || hello.loadSession) ? 'acp' : null
     // A restricted agent can still report why it is unavailable.
     return { agent, ready, models, resume, stoppable: stops.get(agent) ?? 0, samples,
+      ...(ready && mini?.evidenceAt ? { subscriptionCheckedAt:mini.evidenceAt } : {}),
       runtimeId: active && online ? runtimeId : null, catalogEpoch: codex && active && online ? c?.epoch ?? null : null }
   })
   return { projectId, slots }
+}
+
+// Recheck a cached frame at use time, including after clock changes.
+// Cancellation and history remain available independently of new work.
+export function currentSlot(slot: EnergySlot, now: number): EnergySlot {
+  if (slot.agent !== 'minimax-code' || !isStale(slot.subscriptionCheckedAt ?? null,now)) return slot
+  return { ...slot, ready:false, models:[], resume:null }
 }
 
 export function status(sample: Sample | undefined, now: number) {
@@ -186,13 +202,13 @@ function rank(routes: Route[], sessions: readonly SessionChoice[], frame: Energy
   }
   const options = routes.map(route => {
     const slots = frame?.slots.filter(s => s.agent === route.agent)
-    const slot = slots?.length === 1 ? slots[0] : undefined
+    const slot = slots?.length === 1 ? currentSlot(slots[0]!,now) : undefined
     const models = new Map<string, ReturnType<typeof status>>()
     const capacity = new Map<string,number>()
     for (const choice of sessions) {
       const t = choice.target
       if (!choice.available || choice.agent !== route.agent || !validDestination(choice.agent, t) || (fresh && choice.empty !== true) ||
-          (frame && (!slot?.ready || !slot.models.includes(t.model) || t.runtimeId !== slot.runtimeId || t.catalogEpoch !== slot.catalogEpoch)) ||
+          ((frame || choice.agent === 'minimax-code') && (!slot?.ready || !slot.models.includes(t.model) || t.runtimeId !== slot.runtimeId || t.catalogEpoch !== slot.catalogEpoch)) ||
           counts.get(choice.agent + ':' + choice.id) !== 1) continue
       models.set(t.model, status(matching(slot, t), now))
       if (fresh) capacity.set(t.model, (capacity.get(t.model) ?? 0) + 1)

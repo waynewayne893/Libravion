@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Agent, DispatchPreview, Flow, NodeSpec, SendSelection, SessionChoice } from './contract'
 import { preview, problem } from './host'
+import { currentSlot, type EnergyFrame, type EnergySlot } from './energy'
+import { useObservedTime } from './EnergyPanel'
 import { agentName, reference, routable, sharedAgentInput, validDestination } from './model'
 
 type Props = {
   flow: Flow
   node: NodeSpec
   sessions: readonly SessionChoice[]
+  energy?: EnergyFrame | undefined
   send: (selection: SendSelection) => void
   disabled: boolean
 }
 
-function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'send'> & { session: SessionChoice }) {
+function Review({ flow, node, session, send, subscription }: Pick<Props, 'flow' | 'node' | 'send'> & {
+  session: SessionChoice; subscription: EnergySlot | undefined
+}) {
+  const current = () => session.agent !== 'minimax-code' ||
+    !!(subscription && currentSlot(subscription,Date.now()).ready)
   const [result, setResult] = useState<DispatchPreview | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const [reviewed, setReviewed] = useState(false)
@@ -38,6 +45,7 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
 
   async function inspect() {
     if (lock.current) return
+    if (!current()) return expire()
     lock.current = true
     expires.current = Date.now() + 300_000
     setBusy(true)
@@ -45,6 +53,7 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
     try {
       setReviewed(false)
       const next = await preview(flow.projectId, reference(flow), node.id, session.id, session.agent, session.target)
+      if (!current()) return expire()
       if (next.projectBudget?.stamp !== flow.projectBudget?.stamp) throw new Error('Project budget changed')
       if (!!next.reviewInputs !== needsReview || !!next.sharedAgentInput !== sharedAgentInput(flow.definition.nodes, node)) throw new Error('Mismatched source review')
       setResult(next)
@@ -58,7 +67,7 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
 
   function confirm() {
     if (!result || !confirmed || (needsReview && !reviewed) || lock.current || !expires.current) return
-    if (Date.now() >= expires.current) return expire()
+    if (!current() || Date.now() >= expires.current) return expire()
     expires.current = 0
     setConfirmed(false)
     setResult(null)
@@ -95,13 +104,21 @@ function Review({ flow, node, session, send }: Pick<Props, 'flow' | 'node' | 'se
   </div>
 }
 
-export function Handoff({ flow, node, sessions, send, disabled }: Props) {
+export function Handoff({ flow, node, sessions, send, disabled, energy }: Props) {
   const [choice, setChoice] = useState('')
   const agent: Agent | null = node.agent
   const matches = agent && routable(agent) ? sessions.filter(session => session.agent === agent) : []
   const selected = matches.filter(session => session.id === choice)
   const target = selected.length === 1 ? selected[0] : undefined
-  const ready = target?.available && validDestination(target.agent, target.target)
+  const mini = agent === 'minimax-code'
+  const frame = mini && energy?.projectId === flow.projectId ? energy : undefined
+  const now = useObservedTime(frame)
+  const slots = frame?.slots.filter(s => s.agent === agent)
+  const subscription = slots?.length === 1 ? currentSlot(slots[0]!,now) : undefined
+  const billing = !mini || (subscription?.ready && target?.target &&
+    subscription.runtimeId === target.target.runtimeId && subscription.catalogEpoch === target.target.catalogEpoch &&
+    subscription.models.includes(target.target.model))
+  const ready = billing && target?.available && validDestination(target.agent, target.target)
   const exhausted = flow.usedAgentTurns >= flow.definition.policy.maxAgentTurns
   const hint = !agent ? '请先指派执行 Agent。'
     : !routable(agent) ? '旧版会话仅可查看历史记录，请选择可派发的执行者。'
@@ -110,6 +127,7 @@ export function Handoff({ flow, node, sessions, send, disabled }: Props) {
     : !choice ? '选择已有会话后可预览实际发送内容。'
     : !target ? '目标会话已变化，请重新选择。'
     : !target.available ? target.reason || '此会话暂时不可用，请检查连接与额度。'
+    : !billing ? '请先在「Agent 与账户」重新核对 MiniMax Code 的订阅、运行时和模型。'
     : !ready ? '请在该会话中重新核对运行时和模型。' : ''
 
   return <div className="wf-stack">
@@ -124,8 +142,8 @@ export function Handoff({ flow, node, sessions, send, disabled }: Props) {
     </label>
     {hint && <small>{hint}</small>}
     {ready && !disabled && !exhausted
-      ? <Review key={JSON.stringify([flow.revision, flow.projectBudget?.stamp, node.id, target.agent, target.id, target.title, target.target])}
-          flow={flow} node={node} session={target} send={send} />
+      ? <Review key={JSON.stringify([flow.revision, flow.projectBudget?.stamp, node.id, target.agent, target.id, target.title, target.target, subscription?.subscriptionCheckedAt])}
+          flow={flow} node={node} session={target} subscription={subscription} send={send} />
       : <button tabIndex={0} type="button" disabled>预览交接内容</button>}
   </div>
 }

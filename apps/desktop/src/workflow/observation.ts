@@ -2,7 +2,7 @@
 // supplies choices in memory. Nothing here selects a session or writes a plan.
 import type { Flow, NodeRun, NodeSpec, WorkflowPanelProps } from './contract.ts'
 import { publicationView, validPublication } from './publication.ts'
-import { recommend, status } from './energy.ts'
+import { currentSlot, recommend, status } from './energy.ts'
 import { conversationText } from '../conversationText.ts'
 
 type Panel = Pick<WorkflowPanelProps, 'projectId' | 'sessions' | 'energy'>
@@ -41,7 +41,7 @@ function taskEnergy(flow: Flow, spec: NodeSpec, run: NodeRun, panel: Panel | und
   const frame = panel?.energy
   if (!panel || !frame || !Number.isFinite(now) || frame.projectId !== flow.projectId ||
       panel.projectId !== flow.projectId || spec.kind !== 'agent') return
-  const matching = frame.slots.filter(s => s.agent === spec.agent)
+  const matching = frame.slots.filter(s => s.agent === spec.agent).map(s => currentSlot(s,now))
   // Expired readings veto the recommendation before they are removed from
   // display. The public slots carry neither runtime ids nor catalog epochs.
   const { ranked } = recommend(flow, spec, run, panel.sessions, frame, now)

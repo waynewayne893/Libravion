@@ -29,6 +29,31 @@ function fixture() {
   }
 }
 
+test('MiniMax destinations require exactly one native subscription entry for the reviewed model', () => {
+  const model = 'minimax/local-test', agent = 'minimax-code'
+  function destinationFor(value,options) {
+    const scope = fixture()
+    scope.host=()=>agent
+    scope.manifests[1].agentId=agent
+    scope.sessions[1].agentId=agent
+    scope.snapshot.agents[agent]=scope.snapshot.agents.dsh
+    const row=scope.snapshot.sessions[0]
+    Object.assign(row,{agent,model:value})
+    Object.assign(row.config,{currentModel:value,models:options})
+    return destinations(scope)[1]
+  }
+  const entry = { value:model, group:'minimax' }
+  assert.equal(destinationFor(model,[entry]).available,true)
+  assert.equal(destinationFor(model,[{...entry,group:''}]).available,true)
+  for (const list of [[],[entry,entry],[{...entry,group:'custom_provider:other'}],
+    [{...entry,value:'minimax/different'}]]) {
+    const rejected = destinationFor(model,list)
+    assert.equal(rejected.available,false)
+    assert.equal(rejected.target,undefined)
+  }
+  assert.equal(destinationFor('custom_provider:local',[{...entry,value:'custom_provider:local'}]).available,false)
+})
+
 test('only project-bound visible sessions with a fresh catalog may take the reviewed prompt', () => {
   const scope = fixture()
   const choices = destinations(scope)

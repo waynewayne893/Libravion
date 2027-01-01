@@ -55,6 +55,24 @@ test('a live pod shows scoped quota evidence and preserves the host candidate or
   assert.equal(projectProductivity(flow, space, {...panel,energy:{...panel.energy,projectId:8}}, now).nodes.p.energy, undefined)
 })
 
+test('a MiniMax slot cannot retain an expired subscription or expose the billing observation to a planet', () => {
+  const {flow,space,panel,spec,task}=sample()
+  const agent='minimax-code'
+  spec.agent=agent
+  space.planets[0].agent=agent
+  task.routes=[{agent,active:0,unknown:0,blocked:null}]
+  const model='minimax/local-test'
+  panel.sessions=[{...panel.sessions[1],agent,target:{...panel.sessions[1].target,model}}]
+  panel.energy.slots=[{...panel.energy.slots[1],agent,models:[model],subscriptionCheckedAt:now / 1000,stoppable:1}]
+  const view = time => projectProductivity(flow,space,panel,time).nodes.p.energy
+  assert.equal(view(now).suggestion.checked,false)
+  assert.equal(view(now).slots[0].ready,true)
+  assert.doesNotMatch(JSON.stringify(view(now)),/subscriptionCheckedAt|private-/)
+  const expired = view(now+900001)
+  assert.equal(expired.suggestion,undefined)
+  assert.deepEqual(expired.slots[0],{agent,ready:false,models:[],resume:null,stoppable:1,samples:[]})
+})
+
 test('unavailable, anonymous and unrelated spaces do not retain observations, reports or project budgets', () => {
   for (const mutate of [
     ({flow}) => { flow.projectId++ }, ({space}) => { space.projectId++ }, ({panel}) => { panel.projectId++ },

@@ -1,6 +1,6 @@
 import { antigravityRestriction } from '../antigravityQuota.ts'
 import { productForDisplay } from '../productAgents.ts'
-import { flashModel, routable, sameDestination, validDestination } from './model.ts'
+import { flashModel, minimaxSubscriptionModel, routable, sameDestination, validDestination } from './model.ts'
 import type { AgentCapabilityManifest } from '../agentCapability'
 import type { UnifiedSession } from '../unifiedSession'
 import { macConnectionWarning } from '../macRuntimeRecovery.ts'
@@ -80,6 +80,8 @@ export function destinations(scope: Scope): SessionChoice[] {
           !session.archived && !session.configRecheckNeeded && session.model &&
           session.config?.currentModel === session.model && session.config.currentEffort === session.effort) {
         if (agent === 'antigravity') unavailable = antigravityRestriction(active, session.model, Date.now())
+        if (agent === 'minimax-code' && !minimaxSubscriptionModel(session.config, session.model))
+          unavailable = '请先在该会话中核对 MiniMax Code 订阅模型。'
         if (agent === 'deepseek-harness') {
           const options = session.config.models?.filter(m => m.value === session.model)
           if (session.flashSelected !== true || session.config.modelConfigId !== 'model' ||

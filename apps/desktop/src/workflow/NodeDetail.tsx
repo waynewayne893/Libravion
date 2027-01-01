@@ -203,7 +203,7 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
     {node.kind === 'agent' && (allowed('dispatch') || run.state === 'waiting') &&
       <>
         {(changed || agent !== node.agent) && <small>请先保存改派或上下文修改，或恢复原值后再预览。</small>}
-        <Handoff flow={flow} node={node} sessions={sessions} send={send}
+        <Handoff flow={flow} node={node} sessions={sessions} energy={energy} send={send}
           disabled={disabled || pending || changed || agent !== node.agent || !allowed('dispatch')} />
       </>}
     {pending && <small role="status">正在等待会话回执，实际状态以事件记录为准。</small>}

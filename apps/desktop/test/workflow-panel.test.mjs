@@ -543,6 +543,45 @@ test('incomplete destinations stop before IPC and a preview keeps its exact outb
   assert.equal(calls.at(-1).target.model, 'sample')
 })
 
+test('MiniMax handoff loses its checked preview when the subscription expires or changes', async t => {
+  const now = 1850000000000
+  t.mock.timers.enable({ apis:['Date','setTimeout'], now })
+  const flow = single()
+  flow.definition.nodes[0].agent = 'minimax-code'
+  const target = { model:'minimax/local-test', runtimeId:'mm-run', catalogEpoch:null, effort:null }
+  const mini = { ...session, agent:'minimax-code', target }
+  const slot = { agent:mini.agent, ready:true, models:[target.model], runtimeId:target.runtimeId,
+    catalogEpoch:null, samples:[], resume:'acp', stoppable:0, subscriptionCheckedAt:now / 1000 - 899 }
+  const energy = (patch={}) => ({projectId:7, slots:[{ ...slot, ...patch }]})
+  const ui = await mount(t, req => {
+    if (req.op === 'list') return [flow]
+    if (req.op === 'read') return flow
+    if (req.op === 'preview') return { ...handoff, agent:mini.agent }
+    assert.fail(req.op)
+  }, { sessions:[mini] })
+  await ui.open()
+  await ui.input(sessionSelect(ui),mini.id)
+  for (const frame of [undefined,{...energy(),projectId:8}, energy({ready:false}), energy({models:[]}),
+    energy({runtimeId:'old'}),energy({subscriptionCheckedAt:null}),{projectId:7,slots:[slot,slot]}]) {
+    await ui.update({energy:frame})
+    assert.equal(ui.button('预览交接内容').props.disabled,true)
+    assert.match(ui.text(),/订阅/)
+  }
+  await ui.update({energy:energy()})
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui),true)
+  assert.equal(ui.button('确认发送一轮').props.disabled,false)
+  await act(async()=>t.mock.timers.tick(1001))
+  assert.equal(ui.button('预览交接内容').props.disabled,true)
+  assert.doesNotMatch(ui.text(),/确认发送一轮/)
+  await ui.update({energy:energy({subscriptionCheckedAt:now / 1000})})
+  await ui.click('预览交接内容')
+  await ui.input(confirmCheck(ui),true)
+  await ui.update({energy:energy({subscriptionCheckedAt:now / 1000 + 1})})
+  assert.doesNotMatch(ui.text(),/确认发送一轮/)
+  assert.equal(ui.calls.filter(c=>c.request.op==='preview').length,2)
+})
+
 test('incomplete destinations cannot request a preview or retain a previously checked handoff', async t => {
   const flow = single()
   const valid = { runtimeId: 'fixture', model: 'sample', effort: null, catalogEpoch: 7 }
