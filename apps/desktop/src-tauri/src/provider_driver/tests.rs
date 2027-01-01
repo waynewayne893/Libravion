@@ -250,3 +250,8 @@ mod status_perf;
 
 #[path = "session_checks.rs"]
 mod session_checks;
+
+// Exercise the header and drift checks on the Mac test host as well.
+#[cfg(not(windows))]
+#[path = "windows_image.rs"]
+mod windows_image;

@@ -11,6 +11,9 @@
 
 #![allow(dead_code)]
 
+#[path = "provider_driver/windows_image.rs"]
+mod windows_image;
+
 use crate::agent_adapter::dsh_acp::DshInstallProbe;
 use crate::native_preview::{
     agy_command_path_in, mcode_command_in, probe_cursor_install_in, CursorCliKind, Host,
@@ -103,7 +106,11 @@ fn display(path: &Path) -> String {
 // Match the launcher's source order, but never silently select a PATH
 // fallback when an update has left multiple versions at a higher priority.
 fn codex_choices(roots: &IsolatedRoots) -> Vec<PathBuf> {
-    let usable = |p: &Path| p.is_absolute() && p.file_name().is_some_and(|s| s == "codex.exe")
+    use std::path::{Component, Prefix};
+    let usable = |p: &Path| p.is_absolute()
+        && matches!(p.components().next(), Some(Component::Prefix(d)) if matches!(d.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+        && !p.components().any(|c| matches!(c, Component::ParentDir))
+        && p.file_name().is_some_and(|s| s == "codex.exe")
         && usable_file(p) && !p.ancestors().skip(1).any(is_reparse);
     if let Some(path) = &roots.explicit_codex {
         return usable(path).then(|| path.clone()).into_iter().collect();
@@ -134,9 +141,9 @@ pub(crate) fn discover_codex(roots: &IsolatedRoots) -> Option<PathBuf> {
 
 /// Called before discovery/explicit connect only. The Registry retains its
 /// epoch, in-flight work and the active account across inventory refreshes.
-pub(crate) fn refresh_idle(registry: &mut crate::native::Registry) -> Result<(), String> {
+pub(crate) fn refresh_idle(registry: &mut crate::native::Registry) -> Result<Option<fs::File>, String> {
     if registry.connection.is_some() || crate::provider_stats::no_provider_mode() {
-        return Ok(());
+        return Ok(None);
     }
     let roots = IsolatedRoots::from_env()?;
     let checked = discover_codex(&roots);
@@ -144,8 +151,31 @@ pub(crate) fn refresh_idle(registry: &mut crate::native::Registry) -> Result<(),
     if checked != launcher || (registry.codex.is_some() && registry.codex != checked) {
         return Err("Codex 安装位置已变化或存在多个候选版本。请核对安装并重新打开应用。".into());
     }
+    let image = checked.as_deref().map(check_image).transpose()?;
     registry.codex = checked;
-    Ok(())
+    Ok(image)
+}
+
+// Keep the read handle, with write/delete sharing disabled, through spawn.
+// Inventory is still display-only. No extra process is run to check a file.
+fn check_image(path: &Path) -> Result<fs::File, String> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+    static OBSERVED: OnceLock<windows_image::Observation> = OnceLock::new();
+    let mut image = fs::OpenOptions::new()
+        .read(true).share_mode(FILE_SHARE_READ).open(path)
+        .map_err(|_| "无法核对 Codex 程序。请等待安装或更新结束后再试。")?;
+    let arch = windows_image::machine(&mut image)
+        .ok_or("未识别到完整的 Windows 64 位 Codex 程序。请核对官方安装。")?;
+    if arch != std::env::consts::ARCH {
+        return Err("Codex 与当前 Windows 版本架构不匹配。请核对官方安装包。".into());
+    }
+    if !OBSERVED.get_or_init(Default::default).unchanged(path, &mut image)
+        .map_err(|_| "无法读取 Codex 程序，连接已暂停。")? {
+        return Err("Codex 程序已变化。请核对官方安装并重新打开 Libravion。".into());
+    }
+    Ok(image)
 }
 
 fn dsh_probe(roots: &IsolatedRoots) -> DshInstallProbe {
@@ -205,6 +235,12 @@ pub(crate) fn snapshot(roots: &IsolatedRoots) -> Value {
     };
     let mut codex = agent_view(codex_path.is_some(), codex_path, codex_reason);
     codex["ambiguous"] = json!(choices.len() > 1);
+    let arch = match choices.as_slice() {
+        [path] => fs::File::open(path).ok().and_then(|mut file| windows_image::machine(&mut file)),
+        _ => None,
+    };
+    codex["observedArchitecture"] = json!(arch);
+    codex["architectureMatchesHost"] = json!(arch.map(|name| name == std::env::consts::ARCH));
     let dsh = dsh_probe(roots);
     let dsh_ready = dsh.installed
         && dsh
@@ -303,14 +339,11 @@ mod tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/native-preview-peer.mjs")
     }
 
-    fn isolated_base(label: &str) -> PathBuf {
-        let base = std::env::temp_dir().join(format!(
-            "Libravion 隔离 数据 {label} {}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&base);
-        fs::create_dir_all(&base).unwrap();
-        base
+    fn isolated_base(label: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("Libravion 隔离 数据 {label} "))
+            .tempdir()
+            .unwrap()
     }
 
     fn seed_codex(roots: &IsolatedRoots) -> PathBuf {
@@ -387,9 +420,30 @@ mod tests {
     }
 
     #[test]
+    fn actual_windows_test_host_and_bare_user_inventory_are_distinct() {
+        let mut file = fs::File::open(std::env::current_exe().unwrap()).unwrap();
+        assert_eq!(windows_image::machine(&mut file), Some(std::env::consts::ARCH));
+        let base = isolated_base("初装");
+        let mut roots = IsolatedRoots::isolated(base.path());
+        roots.path_dirs.clear();
+        let empty = snapshot(&roots);
+        for key in ["codex", "antigravity", "minimaxCode", "grokBuild", "dsh"] {
+            assert_eq!(empty[key]["available"], false);
+            assert_eq!(empty[key]["startsProcess"], false);
+        }
+        // Discovery during a partial install cannot launch the new image.
+        let file = roots.local_app_data.join("OpenAI/Codex/bin/old/codex.exe");
+        write(&file, "");
+        assert_eq!(snapshot(&roots)["codex"]["available"], false);
+        write(&file, "partial");
+        assert!(check_image(&file).is_err());
+        assert_eq!(snapshot(&roots)["codex"]["startsProcess"], false);
+    }
+
+    #[test]
     fn discovery_accepts_spaced_chinese_roots_and_rejects_empty_or_ambiguous_codex() {
         let base = isolated_base("发现");
-        let mut roots = IsolatedRoots::isolated(&base);
+        let mut roots = IsolatedRoots::isolated(base.path());
         fs::create_dir_all(&roots.local_app_data).unwrap();
         fs::create_dir_all(&roots.data_root).unwrap();
         assert!(roots.data_root.to_string_lossy().contains(' '));
@@ -411,6 +465,9 @@ mod tests {
         let found = snapshot(&roots);
         assert_eq!(found["codex"]["available"], true);
         assert_eq!(found["codex"]["path"], display(&first));
+        assert!(found["codex"]["observedArchitecture"].is_null());
+        assert!(found["codex"]["architectureMatchesHost"].is_null());
+        assert!(check_image(&first).is_err(), "a name and non-empty file cannot prove a valid PE");
         assert_eq!(found["antigravity"]["available"], true);
         assert_eq!(found["minimaxCode"]["available"], true);
         assert_eq!(found["grokBuild"]["available"], true);
@@ -433,13 +490,12 @@ mod tests {
 
         write(&roots.local_app_data.join("agy/bin/agy.exe"), "");
         assert!(agy_command_path_in(&roots.local_app_data).is_none());
-        let _ = fs::remove_dir_all(base);
     }
 
     #[test]
     fn missing_runtime_connect_fails_and_status_refresh_does_not_start() {
         let base = isolated_base("连接失败");
-        let roots = IsolatedRoots::isolated(&base);
+        let roots = IsolatedRoots::isolated(base.path());
         fs::create_dir_all(roots.data_root.join("native-preview")).unwrap();
         let host = session_host(&roots).with_test_peer(node(), peer(), "fail-agy");
         let failed = call(&host, json!({"op":"connect","agent":"antigravity"}));
@@ -453,13 +509,12 @@ mod tests {
             status["agents"]["antigravity"]["startAttempts"]
         );
         assert_eq!(refreshed["agents"]["antigravity"]["connected"], false);
-        let _ = fs::remove_dir_all(base);
     }
 
     #[test]
     fn session_recovery_and_legacy_records_survive_reopen_on_spaced_chinese_root() {
         let base = isolated_base("会话恢复");
-        let roots = IsolatedRoots::isolated(&base);
+        let roots = IsolatedRoots::isolated(base.path());
         let preview = roots.data_root.join("native-preview");
         fs::create_dir_all(&preview).unwrap();
         write(
@@ -479,13 +534,12 @@ mod tests {
         let again = call(&restored, json!({"op":"status"})).unwrap();
         assert_eq!(again["sessions"][0]["title"], "旧记录 中文");
         assert_eq!(again["sessions"][0]["nativeSessionId"], "ns");
-        let _ = fs::remove_dir_all(base);
     }
 
     #[test]
     fn connected_session_can_be_listed_after_host_reopen() {
         let base = isolated_base("恢复连接");
-        let roots = IsolatedRoots::isolated(&base);
+        let roots = IsolatedRoots::isolated(base.path());
         fs::create_dir_all(roots.data_root.join("native-preview")).unwrap();
         let host = session_host(&roots).with_test_peer(node(), peer(), "normal");
         call(&host, json!({"op":"connect","agent":"dsh"})).unwrap();
@@ -500,7 +554,6 @@ mod tests {
             .unwrap()
             .iter()
             .any(|row| row["id"] == id));
-        let _ = fs::remove_dir_all(base);
     }
 
     #[test]
@@ -526,7 +579,7 @@ mod tests {
             return;
         }
         let base = isolated_base("离线");
-        let roots = IsolatedRoots::isolated(&base);
+        let roots = IsolatedRoots::isolated(base.path());
         fs::create_dir_all(&roots.data_root).unwrap();
         let snap = snapshot(&roots);
         assert_eq!(snap["offline"], true);
@@ -536,7 +589,6 @@ mod tests {
         assert!(call(&host, json!({"op":"connect","agent":"dsh"})).is_err());
         assert_eq!(status["providerStarts"]["dsh"], 0);
         assert_eq!(status["providerStarts"]["codex"], 0);
-        let _ = fs::remove_dir_all(base);
     }
 
     #[test]

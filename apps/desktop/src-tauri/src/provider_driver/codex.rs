@@ -78,7 +78,7 @@ impl ProviderDriver for AppServer {
                     let events = events.ok_or_else(|| json!(INVALID))?;
                     let mut host = registry()?;
                     #[cfg(windows)]
-                    crate::windows_runtime::refresh_idle(&mut host).map_err(Value::String)?;
+                    let _image = crate::windows_runtime::refresh_idle(&mut host).map_err(Value::String)?;
                     let runtime = core.db()?.runtime_id().map_err(|e| json!(e.to_string()))?;
                     host.connect(&core.cwd, Events::new(runtime, move |v| events.emit(v)))
                         .map(|catalog| json!(catalog))
