@@ -82,6 +82,20 @@ def reliability_panel(data):
     rows = "".join(f'<tr><td>{label}</td>{column("before",r)}{column("after",r)}</tr>'
                    for label, r in zip(("首测", "复测", "合看"), stability(data)))
     manual = data["overlap"]["stats"]
+    both = data["trials"] + data["replica"]["trials"]
+    def paired(field, title, unit, digits):
+        a, b = ([t[v][field] for t in both] for v in ("before", "after"))
+        return (f"<tr><td>{title}（{unit}）</td>"
+                f"<td>{median(a):.{digits}f}</td><td>{median(b):.{digits}f}</td>"
+                f"<td>{max(a):.{digits}f}</td><td>{max(b):.{digits}f}</td>"
+                f"<td>{sum(y < x for x, y in zip(a, b))}/{len(both)}</td></tr>")
+    priorities = "".join(paired(*args) for args in (
+        ("idleCpuPct", "空闲 CPU", "%", 3),
+        ("historyPeakMiB", "完整回看峰值", "MiB", 2),
+        ("burstPeakMiB", "密集输出峰值", "MiB", 2),
+        ("historyCheckedMs", "查找和完整核验", "ms", 1),
+        ("activeMs", "操作合计", "ms", 1),
+    ))
     return f"""<section class="card" id="reliability"><h2>每组同时达标情况</h2>
 <div class="scroll"><table><thead><tr><th>轮次</th>
 <th>P2 六项</th><th>P2 空闲</th><th>P2 系统负载</th>
@@ -89,7 +103,11 @@ def reliability_panel(data):
 </tr></thead><tbody>{rows}</tbody></table></div>
 <p>六项列统计同一次完整测试中全部达标的组数。空闲列单看 6.2 秒内 CPU 不超过 0.70% 的组数。
 系统负载取带历史进程启动前整机 1 分钟负载的中位数。两轮都保留所有有效样本。</p>
-<p>单独安排翻页与正常状态轮询重叠，每版各三次。需要手动重试的次数为 P2 的 {manual["before"]} 次和 P3 的 {manual["after"]} 次。这项补测不计入上表。</p></section>"""
+<p>单独安排翻页与正常状态轮询重叠，每版各三次。需要手动重试的次数为 P2 的 {manual["before"]} 次和 P3 的 {manual["after"]} 次。这项补测不计入上表。</p>
+<h2>两轮合计 16 对的波动</h2>
+<div class="scroll"><table><thead><tr><th>指标</th><th>P2 中位数</th><th>P3 中位数</th>
+<th>P2 最大值</th><th>P3 最大值</th><th>P3 更低</th></tr></thead><tbody>{priorities}</tbody></table></div>
+<p>最后一列只计同一对中 P3 严格降低的次数。400 MiB 是主场景的门槛，完整回看在主场景结束后单列。</p></section>"""
 
 
 def validate(folder, candidate):
@@ -110,6 +128,10 @@ def render(data):
     template = template[:template.index('<section class="card" id="lookup"')] + template[template.index('<details class="card" id="repeat"'):]
     template = template[:template.index("if(d.lookup){")] + template[template.index("if(d.repeat){"):]
     template = template.replace("P2", "P3").replace("P1", "P2")
+    # The P2 time and replication charts still need their original rows.
+    assert template.count("topRows.map(") == 1
+    template = template.replace("topRows.map(",
+        "[gates[3],['historyPeakMiB','完整回看峰值','MiB'],['burstPeakMiB','密集输出峰值','MiB']].map(")
     start = template.index('<div class="grid">')
     template = template[:start] + reliability_panel(data) + template[start:]
     return report.render(data, template=template)
