@@ -7,6 +7,7 @@ from statistics import median
 import subprocess
 import sys
 
+import attempts
 from p3pair import BASE, HERE, ID, P2, verify
 
 sys.path.insert(0, str(P2))  # P1 and P2 both have a report.py.
@@ -194,6 +195,7 @@ def validate(folder, candidate):
         for version in ("before", "after"):
             for pair in range(9):
                 check_workload(json.loads((folder/name/f"{version}-{pair}.json").read_text()))
+    data["interruptions"] = attempts.interrupted(folder, data["ids"])
     for name, group in zip(("primary", "confirmation", "combined"), stability(data)):
         print(name, group)
     return data
@@ -205,6 +207,8 @@ def render(data):
     template = template[:template.index('<section class="card" id="lookup"')] + template[template.index('<details class="card" id="repeat"'):]
     template = template[:template.index("if(d.lookup){")] + template[template.index("if(d.repeat){"):]
     template = template.replace("P2", "P3").replace("P1", "P2")
+    start = template.index('<nav>')
+    template = template[:start] + attempts.notice(data["interruptions"]) + template[start:]
     # The P2 time and replication charts still need their original rows.
     assert template.count("topRows.map(") == 1
     template = template.replace("topRows.map(",
