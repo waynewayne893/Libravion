@@ -3,6 +3,7 @@
 use super::*;
 use crate::native_preview::Host;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 fn host(root: &Path, scenario: &str) -> Host {
     let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
@@ -43,7 +44,9 @@ fn public_status_retains_only_account_flash_across_revisions_and_restart() {
     let raw = json!({"op":"poll","known":[],"recent":true});
     assert!(route(json!({"action":raw})).is_none());
     assert!(serde_json::from_value::<native_preview::Request>(raw).is_err());
-    assert!(route(json!({"action":{"op":"status","knownHistory":["bad"],"recent":true}})).is_none());
+    assert!(
+        route(json!({"action":{"op":"status","knownHistory":["bad"],"recent":true}})).is_none()
+    );
     call(&h, json!({"op":"connect"}));
     let opened = call(&h, json!({"op":"new"}));
     let models = &opened["sessions"][0]["config"]["models"];
@@ -83,4 +86,217 @@ fn public_status_retains_only_account_flash_across_revisions_and_restart() {
     assert_eq!(row["history"][0], history[0]);
     assert_eq!(row["history"][1]["state"], "completed");
     assert!(h.close());
+}
+
+fn prompt_count(root: &Path) -> Option<usize> {
+    std::fs::read_to_string(root.join("workspaces/dsh/peer-prompt-count.txt"))
+        .ok()?
+        .parse()
+        .ok()
+}
+
+fn cancel(open: &Value) -> Value {
+    json!({"op":"cancel","binding":{
+        "kind":"acp", "id":open["sessions"][0]["id"], "request":open["agents"]["dsh"]["next"]
+    }})
+}
+
+// Four real child processes, separate data roots, one host per window.
+// This does not change the single dispatch slot of any one workspace.
+fn exercise_lanes(idle: Duration) {
+    let roots: Vec<_> = (0..4)
+        .map(|i| {
+            tempfile::Builder::new()
+                .prefix(&format!("并行 {i} 工作区 "))
+                .tempdir()
+                .unwrap()
+        })
+        .collect();
+    let hosts: Vec<_> = roots.iter().map(|dir| host(dir.path(), "normal")).collect();
+    let opened: Vec<_> = hosts
+        .iter()
+        .map(|h| {
+            call(h, json!({"op":"connect"}));
+            call(h, json!({"op":"new"}))
+        })
+        .collect();
+    let requests: std::collections::BTreeSet<_> = opened
+        .iter()
+        .map(|s| s["agents"]["dsh"]["next"].as_str().unwrap())
+        .collect();
+    assert_eq!(requests.len(), hosts.len());
+    let start = Instant::now();
+    let mut samples = 0;
+    loop {
+        for (i, h) in hosts.iter().enumerate() {
+            let state = call(h, json!({"op":"status","recent":true}));
+            let row = &state["agents"]["dsh"];
+            assert_eq!(row["runtime"], opened[i]["agents"]["dsh"]["runtime"]);
+            assert_eq!(row["connected"], true);
+            assert_eq!(row["jobActive"], 1);
+            assert_eq!(row["startAttempts"], 1);
+            assert!(h.active_tasks().is_empty());
+            assert_eq!(prompt_count(roots[i].path()), None);
+        }
+        samples += 1;
+        if samples % 12 == 0 || start.elapsed() >= idle {
+            println!(
+                "lanes=4 idle_seconds={} samples={samples} prompts=0",
+                start.elapsed().as_secs()
+            );
+        }
+        if start.elapsed() >= idle {
+            break;
+        }
+        std::thread::sleep(
+            idle.saturating_sub(start.elapsed())
+                .min(Duration::from_secs(5)),
+        );
+    }
+
+    // Wait for evidence written by all four peers, not just local registration.
+    // Withhold completion until cancellation. Even a failed check must release
+    // the other lanes before joining, so a timeout does not strand a peer.
+    let cancelled = std::thread::scope(|scope| {
+        let workers: Vec<_> = hosts
+            .iter()
+            .zip(&opened)
+            .map(|(h, view)| {
+                scope.spawn(move || {
+                    let mut events = vec![];
+                    let result =
+                        h.handle_ipc(request(turn(view, "wait")), |event| events.push(event));
+                    (result, events)
+                })
+            })
+            .collect();
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let all_started = loop {
+            if roots.iter().all(|dir| prompt_count(dir.path()) == Some(1)) {
+                break true;
+            }
+            if Instant::now() >= deadline {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let held = hosts.iter().all(|h| !h.update_tasks().is_empty());
+        let rejected = hosts.iter().enumerate().all(|(i, h)| {
+            h.handle_ipc(request(cancel(&opened[(i + 1) % 4])), |_| {})
+                .is_err()
+        });
+        let receipts: Vec<_> = hosts
+            .iter()
+            .zip(&opened)
+            .map(|(h, view)| h.handle_ipc(request(cancel(view)), |_| {}))
+            .collect();
+        let results: Vec<_> = workers.into_iter().map(|w| w.join().unwrap()).collect();
+        assert!(all_started && held && rejected);
+        results
+            .into_iter()
+            .enumerate()
+            .map(|(i, (result, events))| {
+                let receipt = receipts[i].as_ref().unwrap();
+                assert_eq!(receipt["queued"], true);
+                assert_eq!(receipt["stopConfirmed"], false);
+                let before = &opened[i];
+                for (n, event) in events.iter().enumerate() {
+                    assert_eq!(event["sequence"], n + 1);
+                    assert_eq!(event["agent"], "dsh");
+                    assert_eq!(event["session"], before["sessions"][0]["id"]);
+                    assert_eq!(
+                        event["nativeSession"],
+                        before["sessions"][0]["nativeSessionId"]
+                    );
+                    assert_eq!(event["runtime"], before["agents"]["dsh"]["runtime"]);
+                    assert_eq!(event["request"], before["agents"]["dsh"]["next"]);
+                }
+                assert!(events.iter().any(|e| e["kind"] == "cancelRegistered"));
+                let state = result.unwrap();
+                let row = &state["sessions"][0]["history"][0];
+                assert_eq!(row["outcome"]["businessResult"], "cancelled");
+                assert_eq!(row["outcome"]["stopConfirmed"], false);
+                assert_eq!(row["cancelRegistered"], true);
+                assert!(hosts[i]
+                    .handle_ipc(request(cancel(before)), |_| {})
+                    .is_err());
+                state
+            })
+            .collect::<Vec<_>>()
+    });
+
+    let messages = ["first lane", "max", "slow", "crash"];
+    let outputs = ["Hello world", "trunc", "slow done"];
+    let responses = std::thread::scope(|scope| {
+        let workers: Vec<_> = hosts
+            .iter()
+            .enumerate()
+            .map(|(i, h)| {
+                let req = request(turn(&cancelled[i], messages[i]));
+                scope.spawn(move || h.handle_ipc(req, |_| {}))
+            })
+            .collect();
+        workers
+            .into_iter()
+            .map(|w| w.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    for (i, expected) in outputs.iter().enumerate() {
+        let row = &responses[i].as_ref().unwrap()["sessions"][0];
+        assert_eq!(row["history"][1]["outcome"]["text"], *expected);
+        assert_eq!(row["history"][1]["state"], "completed");
+        assert!(hosts[i]
+            .handle_ipc(request(cancel(&cancelled[i])), |_| {})
+            .is_err());
+    }
+    assert!(responses[3].is_err(), "a lost peer cannot settle the turn");
+    for host in &hosts {
+        assert!(host.close());
+    }
+    drop(hosts);
+    for (i, root) in roots.iter().enumerate() {
+        let h = host(root.path(), "normal");
+        let state = call(&h, json!({"op":"status"}));
+        let session = &state["sessions"][0];
+        assert_eq!(state["sessions"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            session["nativeSessionId"],
+            opened[i]["sessions"][0]["nativeSessionId"]
+        );
+        assert_eq!(session["open"], false);
+        assert_eq!(session["history"].as_array().unwrap().len(), 2);
+        assert_eq!(session["history"][1]["prompt"], messages[i]);
+        assert_eq!(session["locked"], i == 3);
+        assert_eq!(!h.update_tasks().is_empty(), i == 3);
+        assert_eq!(state["agents"]["dsh"]["connected"], false);
+        assert_eq!(state["agents"]["dsh"]["startAttempts"], 0);
+        assert_eq!(prompt_count(root.path()), Some(2));
+        call(&h, json!({"op":"connect"}));
+        let replay = call(&h, turn(&cancelled[i], messages[i]));
+        assert!(replay["notSent"].is_object());
+        if i < 3 {
+            let resumed = call(&h, json!({"op":"resume", "id":session["id"]}));
+            let restored = &resumed["sessions"][0];
+            assert_eq!(restored["open"], true);
+            assert_eq!(restored["nativeSessionId"], session["nativeSessionId"]);
+            assert_eq!(restored["history"], session["history"]);
+        } else {
+            assert_eq!(session["history"][1]["state"], "unknown");
+            assert!(!h.update_tasks().is_empty());
+        }
+        assert!(h.close());
+        assert_eq!(prompt_count(root.path()), Some(2));
+    }
+    println!("lanes=4 prompts=8 cancelled=4 completed=3 unknown=1 resumes=3 resends=0");
+}
+
+#[test]
+fn concurrent_peers_reject_cross_cancellation_replay_and_unknown_restart() {
+    exercise_lanes(Duration::ZERO);
+}
+
+#[test]
+#[ignore = "explicit isolated 30-minute four-peer idle and recovery trial"]
+fn four_peer_idle_and_recovery() {
+    exercise_lanes(Duration::from_secs(1800));
 }

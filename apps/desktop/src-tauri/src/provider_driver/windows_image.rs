@@ -22,8 +22,13 @@ pub(super) fn machine(input: &mut (impl Read + Seek)) -> Option<&'static str> {
     let word = |i: usize| u16::from_le_bytes([pe[i], pe[i + 1]]);
     // Signature, section table, executable (not a DLL), PE32+.
     let end = at as u64 + 24 + u64::from(word(20)) + 40 * u64::from(word(6));
-    if &pe[..4] != b"PE\0\0" || !(1..=96).contains(&word(6)) || word(20) < 112
-        || word(22) & 0x2002 != 2 || word(24) != 0x20b || end > input.seek(SeekFrom::End(0)).ok()? {
+    if &pe[..4] != b"PE\0\0"
+        || !(1..=96).contains(&word(6))
+        || word(20) < 112
+        || word(22) & 0x2002 != 2
+        || word(24) != 0x20b
+        || end > input.seek(SeekFrom::End(0)).ok()?
+    {
         return None;
     }
     match word(4) {
@@ -40,7 +45,11 @@ pub(super) fn machine(input: &mut (impl Read + Seek)) -> Option<&'static str> {
 pub(super) struct Observation(OnceLock<(PathBuf, [u8; 32])>);
 
 impl Observation {
-    pub(super) fn unchanged(&self, path: &Path, image: &mut (impl Read + Seek)) -> std::io::Result<bool> {
+    pub(super) fn unchanged(
+        &self,
+        path: &Path,
+        image: &mut (impl Read + Seek),
+    ) -> std::io::Result<bool> {
         image.rewind()?;
         let mut digest = Sha256::new();
         let mut buffer = [0; 64 * 1024];
@@ -83,8 +92,17 @@ mod tests {
         for size in [0, 63, 128, 152, 431] {
             assert_eq!(machine(&mut Cursor::new(&good[..size])), None);
         }
-        for (index, value) in [(0, 0), (60, 0), (63, 255), (128, 0), (134, 0), (148, 0),
-                                (150, 0), (151, 0x20), (153, 1)] {
+        for (index, value) in [
+            (0, 0),
+            (60, 0),
+            (63, 255),
+            (128, 0),
+            (134, 0),
+            (148, 0),
+            (150, 0),
+            (151, 0x20),
+            (153, 1),
+        ] {
             let mut bad = good.clone();
             bad[index] = value;
             assert_eq!(machine(&mut Cursor::new(bad)), None);
@@ -98,7 +116,9 @@ mod tests {
         let mut reader = Cursor::new(image(0x8664));
         assert!(first.unchanged(path, &mut reader).unwrap());
         assert!(first.unchanged(path, &mut reader).unwrap());
-        assert!(!first.unchanged(Path::new("other/codex.exe"), &mut reader).unwrap());
+        assert!(!first
+            .unchanged(Path::new("other/codex.exe"), &mut reader)
+            .unwrap());
         reader.get_mut()[511] = 1;
         assert!(!first.unchanged(path, &mut reader).unwrap());
         assert!(!first.unchanged(path, &mut reader).unwrap());
