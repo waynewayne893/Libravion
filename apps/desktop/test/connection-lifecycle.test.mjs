@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { RUNTIME_TURN_STATUSES, turnEventDisposition } from '../src/stateContract.ts'
 import assert from 'node:assert/strict'
 import {
   beginConnectAttempt,
@@ -134,4 +135,33 @@ test('a crash during a Codex turn is never auto-reconnected or auto-resent', () 
     codexAutoReconnectBlock(reconnectInput({ ...crashed, sessionTurns: {}, activeTurn: { ...crashed.activeTurn, status: 'unknown' } })),
     null,
   )
+})
+
+test('Codex recovery respects unresolved states in the active or any older session', () => {
+  const state = stateAfterAbnormalExit()
+  for (const status of [...RUNTIME_TURN_STATUSES, 'future']) {
+    const turn = { ...state.activeTurn, requestId: 'old', status }
+    // Check our retry policy against the same terminal-state rules the host UI uses.
+    const settled = RUNTIME_TURN_STATUSES.includes(status) &&
+      turnEventDisposition(turn, { kind: 'session.checking', requestId: 'fresh' }) === 'apply'
+    for (const patch of [{ activeTurn: turn }, { sessionTurns: { 4: turn, 9: state.activeTurn } }]) {
+      const result = codexAutoReconnectBlock(reconnectInput({ ...state, ...patch }))
+      assert.equal(result === null, settled, status)
+    }
+  }
+})
+
+test('a confirmed process exit cannot replace missing events or an overdue stop receipt', () => {
+  const state = stateAfterAbnormalExit()
+  assert.match(codexAutoReconnectBlock(reconnectInput({ ...state, hasGap: true })), /事件/)
+  for (const evidence of [
+    { cancelInvokeAcceptedAt: 100 },
+    { cancelRequested: { seq: 2, at: 100 } },
+    { providerAcknowledged: { seq: 3, at: 101 } },
+  ]) {
+    const stopState = { ...state.stopState, ...evidence }
+    assert.match(codexAutoReconnectBlock(reconnectInput({ ...state, stopState })), /停止/)
+    const confirmed = { ...stopState, stopConfirmed: { seq: 5, at: 105, preemptedByCompletion: false } }
+    assert.equal(codexAutoReconnectBlock(reconnectInput({ ...state, stopState: confirmed })), null)
+  }
 })

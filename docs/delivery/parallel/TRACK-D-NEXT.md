@@ -16,13 +16,13 @@
 +    let unchanged = h.handle(Request::Poll { known: [tag.to_owned()].into(), recent: true }, |_| {}).unwrap();
 ```
 
-　　已在 Mac ARM64 独立工作树以原始 SHA 复现同一行的 `unknown variant poll`。验证命令为 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --bin Libravion native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only -- --exact --test-threads=1`。[Mac 原作业](https://github.com/waynewayne893/Libravion/actions/runs/53081222962/job/164371175587) 1103 通过、1 失败、15 忽略，也是同一个 Poll。A 已于 7b67c33 按上述补丁处理。D 从 #97 继承到 0a26cc10eb22fd326cda06488ca615c9a0bd08f2，合并时仅协调 previewHost.ts 的相同行，保留 A 的单次观测互斥和 D 的分页保护。A 的共享接线和更新器代码原样保留。原接入工作流只接受 #90 的目标分支与指定来源，#97 作为目标的后续分支需由集成人接入。
+　　已在 Mac ARM64 独立工作树以原始 SHA 复现同一行的 `unknown variant poll`。验证命令为 `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --bin Libravion native_preview::tests::dsh_preview_dynamic_config_streams_and_persists_public_text_only -- --exact --test-threads=1`。[Mac 原作业](https://github.com/waynewayne893/Libravion/actions/runs/53081222962/job/164371175587) 1103 通过、1 失败、15 忽略，也是同一个 Poll。A 已于 7b67c33 按上述补丁处理。D 从 #97 继承到 0a26cc10eb22fd326cda06488ca615c9a0bd08f2，合并时仅协调 previewHost.ts 的相同行，保留 A 的单次观测互斥和 D 的分页保护。A 的共享接线和更新器代码原样保留。原接入工作流只接受 #90 的目标分支与指定来源。
 
 　　获 Human 单独授权，D 仅调整 .github/workflows/native-local-onboarding.yml 的两处分支筛选，允许同仓库 #98 的 feat/native-runtime-readiness-030 指向 integration/preflight-030-four-track。保持原两条来源的目标约束、只读权限和测试命令。#97 后续 Mac 作业 164379407503 在合成浏览器测试等待 Chrome 就绪时失败；A 已在 1eae8b2 修复。D 原样继承对应测试与记录。
 
 ## 本轮 Mac Personal 授权脱敏实证
 
-　　在独占锁内按 CODEX_DSH_ONLY_NO_TURNS 范围各核对一次。运行时与探针来源为 e72dc42，测试进程正常退出。未更改授权、启动其他客户端或发起模型请求。这两次许可已经用完。后续 Mac 连接按已登出、账户类型、标识缺失、连接中身份变化、协议响应及超时等不同证据给出固定提示。旧结果不能倒推细类。新探针支持只核对 Codex，仍需另获实测许可。
+　　在独占锁内按 CODEX_DSH_ONLY_NO_TURNS 范围各核对一次。运行时与探针来源为 e72dc42，测试进程正常退出。未更改授权、启动其他客户端或发起模型请求。这两次许可已经用完。后续 Mac 连接按已登出、账户类型、标识缺失、连接中身份变化、协议响应及超时等不同证据给出固定提示。旧结果不能倒推细类。新探针支持只核对 Codex。
 
 | 客户端 | 程序及连接 | 登录与目录 | 发送、取消与续接 |
 | --- | --- | --- | --- |
@@ -43,7 +43,7 @@
 
 ## 合成回归
 
-　　已在 D 的 provider_driver/session_checks.rs 用桌面公开 status 入口及仓库 Node 对端复算。验证已知历史省略、第二轮导致旧标签失效、账户版 Flash 目录保持、重放拒绝以及重启后保留两轮且不自动打开会话。内部 poll 仍拒绝外部反序列化。Mac 定向测试通过，原始联合测试仍待 A 处理。
+　　已在 D 的 provider_driver/session_checks.rs 用桌面公开 status 入口及仓库 Node 对端复算。验证已知历史省略、第二轮导致旧标签失效、账户版 Flash 目录保持、重放拒绝以及重启后保留两轮且不自动打开会话。内部 poll 仍拒绝外部反序列化。Mac 定向测试通过，原始联合测试已由 A 修复。
 
 　　Mac 定向 Rust 28 项通过，2 项忽略。前端定向 109 项通过，后增账户卡用例所在文件 5 项通过，重复项目不累加。npm run typecheck 通过。
 
@@ -52,6 +52,10 @@
 ## Windows 隔离
 
 　　原验证脚本常会在受保护 LOCALAPPDATA 下选择默认 TEMP，然后被自己的隔离检查拒绝。复用 windows-qa-isolation.ps1，选择全新隔离目录，隔离数据、构建、测试临时目录，结束后恢复调用者环境。Rust 临时目录改用已锁定的 tempfile，避免 PID 复用时删除同名目录。Windows Codex 启动前复用现有打包程序的 PE 判据并核对架构；首次观测后同一进程内阻断路径或内容漂移，持有只读句柄直至连接返回。检出文件不代表已核实签发者或登录身份。未新增跨重启授权库。增加 Windows 测试宿主自身架构、空路径、未完成安装和同路径替换回归。待 Windows 执行。
+
+## Codex 断线恢复
+
+　　原自动重连只排除运行中和结果未知的轮次。合成输入复现了另一会话仍处于 checking 以及运行事件缺失时仍获准重连。改为遵循 stateContract 的结算语义，失败待核对、对账中、对账受阻、未知新状态，以及有取消请求但缺少停止回执时均保留现场。用既有状态机逐项比对后，connection-lifecycle.test.mjs 的 5 项测试通过。仅影响异常断线后的自动尝试，不发消息，不改变手动核对或更新门禁。
 
 ## 实施范围与检查点
 
