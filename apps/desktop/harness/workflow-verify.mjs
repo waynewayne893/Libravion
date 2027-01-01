@@ -76,9 +76,11 @@ function checkArgument(review) {
 // This fixture always takes the same recovery path. Check the order across
 // nodes as well as the five distinct requests. A provider completion for
 // produce #1 must remain visible alongside the human's negative decision.
-export function verifyJourney(r, promptDigest, receiptVersion = 2) {
+export function verifyJourney(r, promptDigest, receiptVersion, localFiles) {
   const reason = '只有摘要，未交付约定的可复验产物。'
-  assert.ok(receiptVersion === 1 || receiptVersion === 2)
+  assert.ok([1,2,3].includes(receiptVersion))
+  if (receiptVersion >= 3) assert.equal(localFiles?.length,2)
+  else assert.equal(localFiles,undefined)
   assert.equal(r.rejectionReason, reason)
   assert.equal(r.events, r.trace.length)
   const [plan, initial, retry, review, deliver] = r.attempts
@@ -108,7 +110,7 @@ export function verifyJourney(r, promptDigest, receiptVersion = 2) {
       ++seq
       // Older exports did not include either column. Never infer a missing
       // actor or accept mixed schemas inside a versioned evidence set.
-      const extra = receiptVersion === 2 ? {agent, revision} : {}
+      const extra = receiptVersion >= 2 ? {agent, revision} : {}
       assert.deepEqual(r.trace[seq-1],{seq,...entry,...extra},'inconsistent workflow event ' + seq)
     }
   }
@@ -139,7 +141,7 @@ export function verifyJourney(r, promptDigest, receiptVersion = 2) {
   save(event('已暂停新任务，已在运行的任务继续','paused'))
   save(resume)
   finish(review,'verify')
-  save(human('verify'),ready(deliver))
+  save({...human('verify'),...(localFiles && {localFiles})},ready(deliver))
   finish(deliver,'accept')
   save(human('accept','人工批准'),event('全部节点完成','done'))
   save(event('已确认保存成果摘录 · produce · 第 2 次 · 资料 '+r.projection.origin.entryPrefix,'done'))
@@ -152,7 +154,7 @@ export function verifyDelivery(id, result, text) {
     '\n\n　　范围限于本地固定样本和合成会话，真实厂商与本人验收待核。\n')
 }
 
-export function verify(id, files, review, cwd) {
+export function verify(id, files, review, cwd, receiptVersion = 3) {
   const entry = chosen(id)
   assert.equal(review.case,id)
   assert.equal(review.synthetic,true)
@@ -164,8 +166,11 @@ export function verify(id, files, review, cwd) {
   }
   const result = id === 'software' ? checkPatch(cwd,files) :
     id === 'empirical' ? checkSample(cwd,files,review) : checkArgument(review)
+  // Reproduce older, explicitly listed filenames only for their original
+  // receipts. New summaries list only material selected for handoff.
+  const selected = receiptVersion < 3 ? [...filesFor(id),'review.json','verification.json'] : filesFor(id)
   return { synthetic:true, ...result,
-    handover:'产物已复验。' + result.summary + ' 文件清单为 ' + [...filesFor(id),'review.json','verification.json'].join('、') + '。' }
+    handover:'产物已复验。' + result.summary + ' 文件清单为 ' + selected.join('、') + '。' }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -269,6 +269,14 @@ test('manual file evidence is opt-in, local and compatible with selected quotati
   assert.ok(ui.button(action).props.disabled)
   await ui.click('移除 本地记录.CSV')
   await add(two)
+  const notice=/交付文字中也包含本地文件名或校验值/
+  assert.doesNotMatch(ui.text(),notice)
+  for (const value of ['核对了 复核.MD',(await inspectFile(two)).reference.sha256.toUpperCase()]) {
+    await ui.input('交付结果',value)
+    assert.match(ui.text(),notice)
+  }
+  await ui.input('交付结果','手工复核的结论')
+  assert.doesNotMatch(ui.text(),notice)
   assert.equal(ui.button(action).props.disabled,false)
   await ui.input(opt,false)
   assert.doesNotMatch(ui.text(),/本地记录.csv|复核.md/)

@@ -92,7 +92,7 @@
 
 ### 人工核验的本地文件
 
-　　`node` 的 `action: "complete"` 可附 `localFiles: Array<{name,bytes,sha256}>`，限 Human 自行提交结果，允许同时提交 `citations`。至多 4 个不同名的文件，每份至多 16 MiB。不保存路径、原件或摘录。与显式转交的 `handoff.material` 独立，不进入 Agent 提示、方法、项目摘录或复用草稿。未选文件时省略此字段，旧记录按原规则核验。
+　　`node` 的 `action: "complete"` 可附 `localFiles: Array<{name,bytes,sha256}>`，限 Human 自行提交结果，允许同时提交 `citations`。至多 4 个不同名的文件，每份至多 16 MiB。不保存路径、原件或摘录。与显式转交的 `handoff.material` 独立，不进入 Agent 提示、方法、项目摘录或复用草稿。未选文件时省略此字段，旧记录按原规则核验。交付文字和引文仍可转交。面板会提示其中完整重复的登记文件名或校验值，不作自动脱敏。
 
 　　`NodeRun` 和 `WorkflowEvent` 以同名字段保留本次登记。核验依据绑定当前流程、节点、尝试和人工决定。退回后旧记录只留在历史。当前节点、后续人工检查与最终审批可在本机重新选原件比对。匹配只证明本次选中的文件与登记值一致，不能替代内容验收。流程版本或复查对象变化即清除比对状态。`gates[].localFileCount` 只为有效的已完成人工节点给出数量，画布不接收登记明细。
 

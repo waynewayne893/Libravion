@@ -168,6 +168,22 @@ export async function useLibrary({click,fill,visibleText,until,capture,evidence,
   await takeOverJob({click,fill,visibleText,until,capture,evidence,js})
 }
 
+// Synthetic bytes only. Exercise the actual file input and change handler
+// without accessing a user directory or invoking a native system picker.
+async function chooseSynthetic({until,js},label,value) {
+  const field = '.workflow-panel [aria-label="节点详情"] input[aria-label="'+label+'"]'
+  await until(field)
+  const cleared = await js(`(() => {
+    const picker = document.querySelector(${JSON.stringify(field)})
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([${JSON.stringify(value)}],"复验记录.csv"))
+    picker.files = transfer.files
+    picker.dispatchEvent(new Event("change",{bubbles:true}))
+    return !picker.value && picker.files.length === 0
+  })()`)
+  assert.equal(cleared,true)
+}
+
 // The original workflow has exhausted the project budget. A new unsent
 // executor can still be replaced by Human without a preview or submission.
 async function takeOverJob({click,fill,visibleText,until,capture,evidence,js}) {
@@ -191,10 +207,24 @@ async function takeOverJob({click,fill,visibleText,until,capture,evidence,js}) {
   await click('刷新状态')
   await click('继续运行')
   await fill('textarea[aria-label="交付结果"]','已逐项核对合成输入，执行者为本人。')
+  const original = 'selected,value\nSYNTHETIC_PRIVATE_ROW,41'
+  await click('','input[aria-label="登记本地交付文件"]')
+  await chooseSynthetic({until,js},'选择本地交付文件',original)
+  await visibleText('移除 复验记录.csv')
+  assert.ok(await js('!document.body.textContent.includes("SYNTHETIC_PRIVATE_ROW")'))
   await click('提交交付结果')
   await visibleText('已完成 1 / 2 个节点')
   await click('2. 验收交付物','nav[aria-label="节点与依赖"] button strong')
   await visibleText('已逐项核对合成输入，执行者为本人。')
+  await click('本地交付文件 · 1 份','.workflow-panel [aria-label="节点详情"] summary')
+  const field = '复核 复验记录.csv'
+  await chooseSynthetic({until,js},field,original.replace('41','40'))
+  await visibleText('不一致，请检查原始文件')
+  await chooseSynthetic({until,js},field,original)
+  await visibleText('本次文件名、大小和 SHA-256 一致')
+  assert.ok(await js('!document.body.textContent.includes("SYNTHETIC_PRIVATE_ROW")'))
+  await centerField(js,'.workflow-panel [aria-label="节点详情"] input[aria-label="复核 复验记录.csv"]')
+  await capture('07-local-verification')
   await fill('textarea[aria-label^="审批意见"]','本地生成的记录与人工交付相符。')
   await click('批准','.workflow-panel button')
   await visibleText('已完成 2 / 2 个节点')
@@ -205,7 +235,8 @@ async function takeOverJob({click,fill,visibleText,until,capture,evidence,js}) {
     ['save','draft'],['control','active'],['takeOver','paused'],['control','active'],['node','active'],['node','done']])
   assert.ok(changes.every((r,i)=>!r.failed && r.id===changes[0].id && r.revision===i+1))
   assert.ok(!calls.some(r=>r.op==='preview'||r.op==='submit'||r.op==='setBudget'))
-  evidence.takeOver = {states:changes.map(r=>r.state),agentTurns:0,approved:true}
+  evidence.takeOver = {states:changes.map(r=>r.state),agentTurns:0,approved:true,
+    localFiles:{different:true,matched:true,contentDisplayed:false}}
   await centerField(js,'.workflow-panel nav[aria-label="节点与依赖"]')
   await capture('07-manual-delivery')
   await click('返回列表')

@@ -140,7 +140,7 @@ export function SelectLocalFiles({ draft, change, disabled }: {
       登记本地交付文件（可选，仅供本项目人工复查）
     </label>
     {draft && <>
-      <small>只记录文件名、字节数和 SHA-256。文件内容不保存，登记信息不发给 Agent。请自行保留原件。</small>
+      <small>只记录文件名、字节数和 SHA-256。文件内容不保存，登记不会自动发给 Agent。交付结果、证据与引文仍可传给下游。请保留原件。</small>
       {draft.files.map((file,i) => <div key={i} className="wf-stack">
         <FileLabel file={file} />
         <button type="button" tabIndex={0} disabled={disabled || draft.pending}

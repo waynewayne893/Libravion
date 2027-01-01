@@ -262,6 +262,20 @@ async function observe(flow) {
     seen.add('citations')
     assert.equal(gate.decision.kind,'pending')
     const markup = detail(flow,'accept')
+    const local = flow.nodes[6].localFiles
+    assert.equal(check.localFileCount,2)
+    assert.deepEqual(local.map(f=>f.name),['review.json','verification.json'])
+    const originals = local.map(f=>new File([artifacts[f.name]],f.name))
+    assert.deepEqual(await verifyFiles(local,originals.toReversed()),['matched','matched'])
+    const changed = new File([artifacts['review.json'].replace(/^./,'!')],'review.json')
+    assert.deepEqual(await verifyFiles(local,[changed]),['different','missing'])
+    for (const {name,sha256} of local) {
+      assert.ok(markup.includes(name) && markup.includes(sha256))
+      for (const privateOutput of [JSON.stringify(view),detail(flow,'deliver')]) {
+        assert.ok(!privateOutput.includes(sha256) && !privateOutput.includes(name))
+      }
+    }
+    seen.add('localFiles')
     const files = flow.nodes[4].handoff.material.files
     for (const f of files) assert.ok(markup.includes(f.sha256))
     assert.match(markup,/批量核对本地文件/)
@@ -322,7 +336,7 @@ try {
       throw err
     }
   }
-  assert.deepEqual([...seen].sort(),['approval','canvasRejection','citations','files','inputSources','locked','published','reassigned','rejected','reused','shared','timeline'])
+  assert.deepEqual([...seen].sort(),['approval','canvasRejection','citations','files','inputSources','localFiles','locked','published','reassigned','rejected','reused','shared','timeline'])
   assert.equal(previews,5)
   assert.ok(submitted >= 5)
   console.log(JSON.stringify({validated:checkpoints.length, mapped, previews, origin, verified:[...seen].sort()}))

@@ -109,6 +109,8 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
   const [material, setMaterial] = useState<HandoffMaterial>()
   const [citations, setCitations] = useState<Citation[]>([])
   const [local, setLocal] = useState<LocalEvidence>()
+  const outgoing = local?.files.length ? [note,proof,...citations.map(c => c.excerpt)].join('\n').toLowerCase() : ''
+  const repeated = local?.files.some(f => outgoing.includes(f.name.toLowerCase()) || outgoing.includes(f.sha256))
   const badFiles = !!local && (flow.suspended || !!local.pending || !!local.failed || !validLocalFiles(local.files))
   const badCitations = !!citations.length && (flow.suspended || !citationsMatch(flow, node, citations))
   const badMaterial = !!(source && material && !validMaterial(material, source.result))
@@ -199,6 +201,7 @@ function Actions({ flow, node, run, energy, disabled, pending, sessions, send, c
       {!(source && original) && <SelectCitations flow={flow} node={node} items={citations}
         change={setCitations} disabled={disabled} />}
       {!(source && original) && <SelectLocalFiles draft={local} change={setLocal} disabled={disabled} />}
+      {repeated && <small role="alert">交付文字中也包含本地文件名或校验值。下游可收到这段文字，请核对并删除不打算转交的内容。</small>}
       {badFiles && flow.suspended && <small className="wf-error">登记已暂停，请取消登记或等待恢复。</small>}
       {badCitations && <small className="wf-error">{flow.suspended ? '交接暂停，请先取消引用或等待恢复。'
         : '请核对每份引文的来源、连续原文和字数，或取消该项引用。'}</small>}

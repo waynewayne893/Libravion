@@ -163,6 +163,14 @@ impl<'a> Lab<'a> {
             "target":{"model":"offline","runtimeId":"run","effort":null,"catalogEpoch":7}}),
         )?;
         let prompt = p["prompt"].as_str().ok_or("synthetic prompt")?;
+        if id == "deliver" {
+            // Only the explicit conclusion and selected quotes leave this
+            // human gate. The local verification records stay in the project.
+            for item in flow["nodes"][6]["localFiles"].as_array().ok_or("local files")? {
+                assert!(!prompt.contains(item["name"].as_str().unwrap()));
+                assert!(!prompt.contains(item["sha256"].as_str().unwrap()));
+            }
+        }
         let mut b = binding(flow, id, &p)?;
         if p["reviewInputs"] == true {
             b.reviewed_inputs = Some(b.digest.clone());
@@ -471,13 +479,21 @@ impl Lab<'_> {
         )?;
         files["review.json"] = json!(raw);
         files["verification.json"] = json!(serde_json::to_string_pretty(&verification)? + "\n");
+        let local: Vec<_> = ["review.json", "verification.json"]
+            .iter()
+            .map(|name| {
+                let text = files[*name].as_str().unwrap();
+                json!({"name":name,"bytes":text.len(),"sha256":digest(text)})
+            })
+            .collect();
         // Quote the accepted producer. The synthetic review transport
         // replied only with an ACK. Do not cite that as a review finding.
         let citations = json!([{"sourceId":"produce","sourceAttempt":2,"excerpt":entry["claim"]}]);
         let verified = self.send(json!({"op":"node","flow":key(&reviewed),"nodeId":"verify",
             "action":"complete","text":verification["handover"],"agent":null,"evidence":[],
-            "citations":citations}))?;
+            "citations":citations, "localFiles":local}))?;
         assert_eq!(verified["nodes"][6]["citations"], citations);
+        assert_eq!(verified["nodes"][6]["localFiles"], json!(local));
         let delivered = self.simulated(&verified, 7, domain)?;
         files["delivery.md"] = json!(artifact(root, "delivery.md")?);
         assert!(files["delivery.md"]
@@ -601,6 +617,8 @@ impl Lab<'_> {
                 entry["goal"].as_str().unwrap(),
                 entry["claim"].as_str().unwrap(),
                 "review.json",
+                "verification.json",
+                "localFiles",
                 "worktree:synthetic",
                 REASON,
             ] {
@@ -654,6 +672,11 @@ fn scenario(domain: &str) -> Result<()> {
             .count(),
         1
     );
+    let local: Vec<_> = events.iter().filter(|e| e.get("localFiles").is_some()).collect();
+    assert_eq!(local.len(), 1);
+    assert_eq!(local[0]["nodeId"], "verify");
+    assert_eq!(local[0]["attempt"], 1);
+    assert_eq!(local[0]["localFiles"], reopened["nodes"][6]["localFiles"]);
     let reuse = lab.reuse(&reopened, &entry, domain)?;
     lab.inspect_excerpt(&reopened, &entry)?;
     let store = lab.core.db()?;
@@ -729,13 +752,17 @@ fn scenario(domain: &str) -> Result<()> {
             .zip(versions)
             .map(|(e, (seq, revision))| {
                 assert_eq!(e["seq"], seq);
-                json!({
+                let mut event = json!({
                     "seq":seq, "revision":revision, "agent":e["agent"],
                     "node":e["nodeId"], "attempt":e["attempt"],
                     "state":e["state"], "label":e["label"],
                     "requestDigest":e["requestId"].as_str().map(digest),
                     "accepted":e["accepted"], "rejectionReason":e["rejectionReason"],
-                })
+                });
+                if let Some(files) = e.get("localFiles") {
+                    event["localFiles"] = files.clone();
+                }
+                event
             })
             .collect();
         let review: Value = serde_json::from_str(files["review.json"].as_str().ok_or("review")?)?;
