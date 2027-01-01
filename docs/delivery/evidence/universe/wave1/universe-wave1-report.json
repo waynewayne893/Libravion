@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T02:12:00.212Z",
+  "generatedAt": "2027-01-01T04:28:17.886Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -46,7 +46,7 @@
       "barHeight": 44,
       "capsule": true,
       "drawer": true,
-      "drawerText": "指挥中心\n收起\n\n软件开发 · 4 个实例\n\n运行中\n1\n设计复核\n在途\nAnt",
+      "drawerText": "指挥中心\n收起\n\n软件开发 · 4 个实例\n\n任务\n算力\n共享资料\n运行中\n1\n",
       "dockText": "运行控制\n定位下一个需处理节点"
     },
     "narrow": {

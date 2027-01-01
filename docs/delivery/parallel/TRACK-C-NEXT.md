@@ -1,0 +1,59 @@
+# Track C · Task Pack 1 登记（基线建树、真实契约接线、驾驶舱体验收口）
+
+## 工作树、分支与基线
+
+| 项 | 值 |
+| --- | --- |
+| 仓库 | `/Users/brantwayne/Desktop/Libravion` |
+| 固定预集成基线 | PR #97 commit `0539ea59c7ca3730ca04a761eec207b1a8d830d6` |
+| 工作树 | `/Users/brantwayne/Desktop/Libravion/universe-productivity-ux-030` |
+| 分支 | `feat/universe-productivity-ux-030`（从基线直接建出，未合并任何其他开发中的功能分支） |
+| 构建输出 | 本工作树独立的 `apps/desktop/dist` |
+| 门禁端口 | 5201–5205（5205 是本任务包的新门禁） |
+
+## 允许与禁止的边界
+
+　　**允许改**：`src/universe/adapters/{workflow,workflowProjection,hostWorkflow}.ts`、`src/universe/{DesktopUniverse,Universe,Inspector,CommandCenter,EnergyCard,SharedContext,Planet,Route,ConfirmAction}.tsx`、`src/universe/universe.css`、`apps/desktop/test/universe-*.test.mjs`、`apps/desktop/harness/universe-*`、本文件与 `docs/delivery/evidence/universe/productivity-pack1/`。
+
+　　**没碰**：`src-tauri/`、`src/workflow/contract.ts` 与 `src/workflow/` 的共享宿主类型、`Alpha2App.tsx`、`Desktop.tsx`、`main.rs`、其他节点的性能模块；零新增 npm 依赖。
+
+## Step 1 的契约接线：真实来源、缺失表现、可用状态、写入权限
+
+| # | 前端读取的位置 | 真实来源（核心线已提交的类型） | 缺失时���表现 | 可用状态 | 写入权限 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `node.publicationCount` | `NodeRun.publicationCount?: number` | 节点投影里没有这一位，摘录区不写「已发布 N 份」 | **已接线**：`WorkflowNodeProjection` 透传该字段 | 只读；发布与撤销仍走 `onRequestAction` |
+| 2 | `node.followUp` | `NodeRun.followUp?: { sourceId: string; auditors: Agent[] }` | 没有这一位时不写「补查待办」 | **已接线**：投影透传，驾驶舱按契约写补查待办 | 只读；补查由宿主在任务面板里发起 |
+| 3 | `node.routes` | `NodeRun.routes?: Route[]` | 没有这一位时不算路由统计 | **已接线**：投影透传 | 只读 |
+| 4 | `node.requirement` | `NodeSpec.energy?: Requirement`（复杂度 / 模型偏好 / 手动标定的候选） | 没有这一位时不写「分配偏好」 | **已接线**：投影透传 `requirement` | 只读；偏好由人在任务面板里标定 |
+| 5 | `NodeChoice.role / goal / acceptance` | `flow.definition.nodes` 的同名成员 | 没有这一位时下拉只写「标题 · 节点类型 · ID」 | **已接线**：`NodeChoice` 扩展这三个只读字段，仍从 `flow.definition.nodes` 读 | 只读 |
+| 6 | `submitted` 与 `awaiting` 的区分 | `NodeRun.state`（契约里的 `NodeState`） | 宿主没有报告节点时写「状态未知」 | **已接线**：契约值不动，视图只在契约值被压平的那一格（`awaiting`）用节点态细分 | 只读 |
+| 7 | `projection.projectBudget` | `Flow.projectBudget?: ProjectBudget`（轮次、并发、已用、在途、阻塞） | 没有预算时**胶囊隐藏**，不写任何数字 | **已接线**：`UniverseProjection` 增加可选字段，`hostWorkflow` 的 `view()` 透传 | 只读；预算由宿主改，前端只显示 |
+| 8 | 顶栏提示里的两个 unavailable | `Flow.budgetUnavailable` / `Flow.requirementsUnavailable` | 两个都没报时不写提示 | **已接线**：`view()` 的 `note` 链补齐两条真实中文提示 | 只读 |
+| 9 | `flows[].state` | `workflow/host` 的 `list()` 返回的运行状态 | 列表读不到时是空列表，不是猜的 | **已接线**：下拉分成「当前运行」（`active / stopping / paused / draft`）与「历史运行」两组 | 只读 |
+| 10 | `panel.energy` → `<UniverseView energy>` | `workflow/energy.ts` 的 `EnergyFrame`（项目级一帧，五个产品槽位与额度窗口） | 没有这一帧时算力页签写「宿主没有报告算力证据」 | **已接线**：`DesktopUniverse` 只读透传，指挥中心的算力卡与驾驶舱的槽位都读它 | 只读；视图不自己发起额度读取 |
+| 11 | `onRequestAction(planetId, action, scope, reason?)` | 契约里 `reason` 走第 4 位参数 | 没有原因时弹层只写「已定位…对应的任务」 | **已接线**：原因在弹层顶部状态提示里展示，`<Run>` 的写入路径不变 | 只转发意图；写入仍由宿主与 `<Run>` 决定 |
+
+　　另修了一处漏翻的英文动作：`publish` 在 `nodeActionLabels` 里写「发布摘录」，不再把英文留在界面上。
+
+## 向 Track B 提的两项接口需求
+
+1. **共享成果的权限与撤回态**：`publicationCount` 已经能透传了，但**能不能撤回**与**谁能看**没有字段。核心线的 `Flow.publicationsUnavailable` 只能说「摘录记录无法核对」，说不出「这条摘录属于另一个项目 / 已撤回 / 权限不足」。前端需要一个只读的状态位（项目归属、撤回态、可见范围），否则界面只能写「宿主未报告」而不能写清楚为什么。
+2. **画布内驳回原因直填接口**：驳回与撤销的原因现在只走到 `<WorkflowDialog><Run /></WorkflowDialog>` 的弹层顶部提示里，**画布内的实例卡片没有直填原因的入口**。核心线需要把「带原因的驳回」做成节点级动作（而不是只能从任务面板发起），画布上的实例才能在原地完成这一步。
+
+## 验收
+
+- `npm run typecheck`、`npm run build`、`npm test`：**1161 项，0 失败**（新增 `test/universe-productivity-pack1.test.mjs` 8 项：真实投影透传、宿主没报就不写、预算透传、两个 unavailable 的诚实降级、当前运行与历史运行分开、`publish` 中文化、项目帧的额度窗口、没有帧时的降级）。
+- 既有门禁 `wave1`–`wave4`、`stage1`、`studio` 全过；新增门禁 `harness/universe-productivity-pack1-check.mjs`（4 张截图）。
+- 证据：`docs/delivery/evidence/universe/productivity-pack1/`。
+
+## 这一轮改了什么（体验收口）
+
+- **驾驶舱分层**：第一屏按「状态头 + 打开会话 → 需要人处理的动作 → 成果输出与输入资料 → 最近运行事件」排列；`执行追溯`、`算力证据`、`节点配置` 改成单行摘要 + 折叠展开区（缺省一行「算力 · 暂无观测」）。
+- **指挥中心三段切换**：`任务 | 算力 | 共享资料`，默认「任务」；顶部是真实预算胶囊；五个厂商的算力长表不再把任务列表挤出屏幕。
+- **遮挡与截断**：底部 Dock 在 1280×720 与 1280×800 下距底 16px 完整可见（此前它的底边在视口下 5px，被裁掉）；右侧抽屉展开时画布右侧留出安全留白，最右的实例不再被抽屉压住，最左的实例不再贴屏幕左缘；额度槽位行与卡片副标题紧凑排版，不再横向溢出。
+
+## 遗留与下一步
+
+- `src/universe/podView.ts`、`model.ts`、`SpaceCanvas.tsx`、`src/workflow/` 不在本任务包的可改清单内：`podView.ts` 的纯规则与 `SpaceCanvas.tsx` 的取景逻辑本轮未动。
+- 工作流绑定下拉的分组只做了「当前运行 / 历史运行」两类；核心线若给出更细的运行状态，再按它分。
+- 等 Gemini 验收后再进 Task Pack 2（星座体验与 Mac WKWebView 原生验证）。

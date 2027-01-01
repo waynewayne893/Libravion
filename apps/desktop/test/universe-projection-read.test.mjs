@@ -308,6 +308,18 @@ test('the energy frame the core sends shows the slots and says the rest is unrep
   assert.match(text, /额度来源宿主未报告/, 'the rows the frame does not carry say the host did not report them')
   assert.match(text, /额度状态未知/, 'the quota the frame does not carry is unknown, not invented')
 })
+// The command centre shows the compute in its own tab: the tasks come
+// first. The tests that read the evidence open that tab first.
+async function openEnergyTab(root) {
+  const tab = root.findAll(
+    (node) => node.type === 'button' && node.props.children === '算力',
+  )[0]
+  assert.ok(tab, 'the command centre has a tab for the compute')
+  await act(async () => {
+    tab.props.onClick()
+  })
+}
+
 test('the command center reads the evidence the host put on the node', async () => {
   // The command center can only read the node: that is where the core
   // projects the frame of the compute. When the node carries it, the
@@ -342,6 +354,7 @@ test('the command center reads the evidence the host put on the node', async () 
     routeStatuses: {},
     context: null,
   })
+  await openEnergyTab(root)
   const text = textOf(root)
   assert.match(text, /算力证据/, 'the card is there')
   assert.match(text, /已连接/, 'the product the host says is ready says so')
@@ -561,6 +574,7 @@ test('the candidates keep the order the host ranked them', async () => {
     routeStatuses: {},
     context: null,
   })
+  await openEnergyTab(root)
   const text = textOf(root)
   assert.match(text, /主选 · Codex/, 'the first candidate is the primary one')
   assert.match(text, /备用 · Antigravity/, 'the rest are backups')

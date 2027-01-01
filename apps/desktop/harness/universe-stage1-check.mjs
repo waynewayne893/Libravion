@@ -359,14 +359,39 @@ try {
   ].join('\n'))
   assert.equal(command.opened, true, 'the command center opened')
   await sleep(1200)
+  // The budget of the project and the reason it stops stand at the top of
+  // the command center; the shared material has its own tab.
+  const budget = await evalJson([
+    "(() => {",
+    "  const line = document.querySelector('.uni-cc-budget-line');",
+    "  const note = document.querySelector('.uni-cc .uni-cc-note');",
+    "  return {",
+    "    line: line ? (line.innerText || '').trim() : '',",
+    "    note: note ? (note.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
+    "  };",
+    "})()",
+  ].join('\n'))
+  report.checks.budget = budget
+  assert.match(budget.line, /轮次 2\/2/, 'the budget of the project is written down')
+  assert.match(budget.line, /并发 1/, 'the concurrency of the project is written down')
+  assert.match(budget.note, /新派发暂停/, 'a reached limit says what it stops')
+  assert.match(budget.note, /仍可验收成果、保存摘录与停止/, 'a reached limit keeps the rest alive')
+  const contextTab = await evalJson([
+    "(() => {",
+    "  const tab = window.__lr.byText('.uni-cc-tab', '共享资料');",
+    "  if (!tab) return { opened: false };",
+    "  window.__lr.click(tab);",
+    "  return { opened: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(contextTab.opened, true, 'the command center has a tab for the shared material')
+  await sleep(600)
   const shared = await evalJson([
     "(() => {",
     "  const block = document.querySelector('.uni-context-excerpts');",
     "  const chips = block ? [...block.querySelectorAll('.uni-chip')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const boundary = block ? (block.querySelector('.uni-context-boundary') || {}).innerText || '' : '';",
-    "  const budget = document.querySelector('.uni-cc-budget-line');",
-    "  const budgetNote = document.querySelector('.uni-cc-budget .uni-cc-note');",
-    "  return { block: Boolean(block), chips, boundary: boundary.replace(/\\s+/g, ' ').trim(), budget: budget ? (budget.innerText || '').trim() : '', budgetNote: budgetNote ? (budgetNote.innerText || '').replace(/\\s+/g, ' ').trim() : '' };",
+    "  return { block: Boolean(block), chips, boundary: boundary.replace(/\\s+/g, ' ').trim() };",
     "})()",
   ].join('\n'))
   report.checks.shared = shared
@@ -374,10 +399,7 @@ try {
   assert.ok(shared.chips.some((chip) => chip.includes('条目 excerpt-1')), 'the entry of the excerpt is traced')
   assert.ok(shared.chips.some((chip) => chip.includes('版本 v3')), 'the version of the excerpt is traced')
   assert.match(shared.boundary, /私有会话/, 'the boundary of a shared excerpt is written down')
-  assert.match(shared.budget, /轮次 2\/2/, 'the budget of the project is written down')
-  assert.match(shared.budget, /并发 1/, 'the concurrency of the project is written down')
-  assert.match(shared.budgetNote, /新派发暂停/, 'a reached limit says what it stops')
-  assert.match(shared.budgetNote, /仍可验收成果、保存摘录与停止/, 'a reached limit keeps the rest alive')
+
   await snap('04-stage1-shared-excerpts-command-center-dark-1280x800')
 
   await evalJson([
@@ -399,10 +421,20 @@ try {
     "  const canvas = document.querySelector('.uni-canvas');",
     "  const bar = document.querySelector('.universe-bar');",
     "  const inspector = document.querySelector('.universe-inspector');",
+    "  const tabs = document.querySelector('.uni-cc-tabs');",
+    "  const firstGroup = document.querySelector('.uni-cc-group h4');",
+    "  const box = inspector ? inspector.getBoundingClientRect() : null;",
+    "  const inside = (node) => {",
+    "    if (!node || !box) return false;",
+    "    const r = node.getBoundingClientRect();",
+    "    return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;",
+    "  };",
     "  return {",
     "    canvas: canvas ? getComputedStyle(canvas).backgroundColor : '',",
     "    barHeight: bar ? Math.round(bar.getBoundingClientRect().height) : 0,",
     "    scrolls: inspector ? inspector.scrollHeight > inspector.clientHeight : false,",
+    "    tabsVisible: inside(tabs),",
+    "    taskVisible: inside(firstGroup),",
     "    sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,",
     "  };",
     "})()",
@@ -411,7 +443,10 @@ try {
   assert.equal(compact.canvas, 'rgb(245, 247, 251)', 'the canvas is a clean drawing board')
   assert.ok(compact.barHeight <= 46, 'the bar is one row in the small window')
   assert.equal(compact.sideways, false, 'the small window does not scroll sideways')
-  assert.equal(compact.scrolls, true, 'the long panel can be scrolled')
+  // The command center opens on the tasks: the three tabs and the first
+  // instance are on the first screen of the small window.
+  assert.equal(compact.tabsVisible, true, 'the tabs of the command center are on the first screen')
+  assert.equal(compact.taskVisible, true, 'the list of the instances starts on the first screen')
 
   assert.deepEqual(report.console, [], 'the console stayed quiet')
   writeFileSync(path.join(outDir, 'universe-stage1-report.json'), JSON.stringify(report, null, 2))

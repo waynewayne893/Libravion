@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { productAgentIds } from '../productAgents.ts'
 import type { CollaborationTemplate } from '../workflow/collaboration.ts'
+import type { EnergyFrame } from '../workflow/energy.ts'
 import type { WorkflowScope } from './workflowScope.ts'
 import type { Agent } from '../workflow/contract.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
@@ -70,10 +71,14 @@ export type UniverseViewProps = {
   onNotice?: (message: string) => void
   // The host decides which action a node accepts and which controls a run
   // offers. The space forwards the request and never performs the action.
-  onRequestAction?: (planetId: string, action: string, scope: WorkflowScope) => void
+  onRequestAction?: (planetId: string, action: string, scope: WorkflowScope, reason?: string) => void
   onRequestControl?: (control: string, scope: WorkflowScope) => void
   onOpenWorkflow?: (scope: WorkflowScope, handoffFrom?: string) => void
   covered?: boolean
+  // The energy of the project, as the host read it. It is read only: the
+  // view shows what the host measured and never asks for a quota of its
+  // own.
+  energy?: EnergyFrame | undefined
   // The host decides whether a goal becomes a task. Without it the goal
   // stays a sentence in the panel.
   onCaptureTemplate?: (scope: WorkflowScope) => Promise<CollaborationTemplate | undefined>
@@ -113,6 +118,7 @@ export function UniverseView({
   onProposeTemplate,
   onOpenWorkflow,
   covered = false,
+  energy,
 }: UniverseViewProps) {
   // The local store is read once, before the first paint. A damaged record
   // is reported and repaired by the recovery of the module, never guessed.
@@ -166,7 +172,7 @@ export function UniverseView({
   const projection = observation && observation.space === space && observation.refresh === nonce
     ? observation.value : emptyProjection
   const { planets: statuses, routes: routeStatuses, mode, note, nodes = {}, choices = [],
-    details = {}, controls = [], context = null } = projection
+    details = {}, controls = [], context = null, projectBudget = null } = projection
 
   // The instances that wait for a human, or that failed. They are the ones
   // the canvas points at, in both views.
@@ -775,7 +781,8 @@ export function UniverseView({
         'universe' +
         (mode === 'fixture' ? ' is-demo' : '') +
         (narrow ? ' is-narrow' : '') +
-        (viewMode === 'run' ? ' is-run' : '')
+        (viewMode === 'run' ? ' is-run' : '') +
+        (drawerOpen ? ' is-drawer-open' : '')
       }
     >
       <header className="universe-bar">
@@ -1114,6 +1121,8 @@ export function UniverseView({
             space={space}
             statuses={statuses}
             nodes={nodes}
+            projectEnergy={energy}
+            projectBudget={projectBudget}
             routeStatuses={routeStatuses}
             context={context}
             sessionAction={open}
@@ -1123,6 +1132,7 @@ export function UniverseView({
           />
         ) : (
           <Inspector
+            projectEnergy={energy}
             runtime={runtime}
             space={space}
             projectId={projectId}
@@ -1138,7 +1148,7 @@ export function UniverseView({
             readOnly={viewMode === 'run'}
             sessionAction={open}
             onRequestAction={bound && onRequestAction ?
-              (planetId, action) => onRequestAction(planetId, action, bound) : undefined}
+              (planetId, action, _scope, reason) => onRequestAction(planetId, action, bound, reason) : undefined}
             onRequestControl={bound && onRequestControl ? control => onRequestControl(control, bound) : undefined}
             onBindWorkflow={(workflow) =>
               dispatch({ type: 'space/bindWorkflow', id: space.id, workflow })

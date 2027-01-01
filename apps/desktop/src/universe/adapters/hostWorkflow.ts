@@ -51,7 +51,7 @@ async function readSnapshot(projectId: number, flowId: number, list: typeof list
 
 type Snapshot = Awaited<ReturnType<typeof readSnapshot>>
 
-function view(space: Space, { flow, note, context }: Snapshot): UniverseProjection {
+export function view(space: Space, { flow, note, context }: Snapshot): UniverseProjection {
   const projection = projectFlow(flow, space)
   return {
     mode: 'live',
@@ -59,14 +59,20 @@ function view(space: Space, { flow, note, context }: Snapshot): UniverseProjecti
       id: flow.id, projectId: flow.projectId, revision: flow.revision, state: flow.state,
       watch: flow.state === 'active' || flow.state === 'stopping' || flow.nodes.some(n => n.state === 'running'),
     } }),
-    choices: flow?.definition.nodes.map(({ id, title, agent, kind }) => ({ id, title, agent, kind })) ?? [],
+    choices: flow?.definition.nodes.map(({ id, title, agent, kind, role, goal, acceptance }) =>
+      ({ id, title, agent, kind, role, goal, acceptance })) ?? [],
     planets: projection.planets,
     routes: projection.routes,
     nodes: projection.nodes,
     details: projection.details,
     controls: projection.controls.filter(action => action !== 'delete'),
+    // The budget of the project, as the host reported it. The capsule reads
+    // it; it is never computed here.
+    projectBudget: flow?.projectBudget,
     context,
-    note: note ?? (flow?.executionUnavailable ? '执行身份无法核对，已阻止新派发。请在任务与验收中核对在途请求。' :
+    note: note ?? (flow?.budgetUnavailable ? '项目预算无法核对，暂时不能按轮次与并发上限判断派发。' :
+      flow?.requirementsUnavailable ? '任务要求无法核对，暂时不能按偏好标定模型。' :
+      flow?.executionUnavailable ? '执行身份无法核对，已阻止新派发。请在任务与验收中核对在途请求。' :
       flow?.publicationsUnavailable ? '项目摘录记录无法核对，暂时无法保存新摘录。' : null),
   }
 }

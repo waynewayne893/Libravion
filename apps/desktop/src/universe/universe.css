@@ -571,6 +571,12 @@
 
 /* The canvas ------------------------------------------------------- */
 
+/* The drawer takes the right side of the canvas; the drawing area steps
+   back so that nothing ends up under it. */
+.universe.is-drawer-open .uni-canvas {
+  padding-right: 24px;
+}
+
 /* The deep space: midnight blue black with two quiet halos of cobalt and
    indigo, and a precise dot of a drawing board. */
 .uni-canvas {
@@ -578,6 +584,10 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
+  /* The drawing area keeps a margin: no card touches the edge of the
+     window, and the drawer never covers the canvas. The view the reader
+     chose is never rewritten to make room. */
+  padding-left: 24px;
   background:
     radial-gradient(880px 520px at 14% -12%, rgba(59, 91, 219, 0.17), transparent 60%),
     radial-gradient(760px 460px at 86% 110%, rgba(116, 96, 245, 0.15), transparent 58%),
@@ -2322,8 +2332,10 @@
 }
 
 .uni-energy-slot-head span {
+  min-width: 0;
   color: var(--lr-text-muted);
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .uni-energy-windows {
@@ -2394,6 +2406,74 @@
   font-size: var(--lr-type-10);
   line-height: 15px;
   color: var(--lr-text-muted);
+}
+
+/* A folded block: one line that says what the host measured, and the
+   detail only when a person opens it. The first screen of the cockpit
+   never fills with rows the host did not report. */
+.uni-fold {
+  padding: var(--lr-space-2);
+}
+
+.uni-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  list-style: none;
+  cursor: pointer;
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.uni-fold > summary::after {
+  content: '\25be';
+  margin-left: auto;
+  color: var(--lr-text-muted);
+}
+
+.uni-fold[open] > summary {
+  margin-bottom: var(--lr-space-1);
+  color: var(--lr-text-secondary);
+}
+
+.uni-fold[open] > summary::after {
+  content: '\25b4';
+}
+
+/* The three views of the command centre. The tasks come first. */
+.uni-cc-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+}
+
+.uni-cc-tab {
+  flex: 1;
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 6px;
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.uni-cc-tab.is-active {
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-cc-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-3);
 }
 
 /* The suggestion to hand the work over. It is a note, never an action. */

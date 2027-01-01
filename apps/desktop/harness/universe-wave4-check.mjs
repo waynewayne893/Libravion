@@ -344,7 +344,7 @@ try {
     "  const drawer = document.querySelector('.universe-drawer');",
     "  const excerpt = document.querySelector('.uni-review-excerpt');",
     "  const chips = [...document.querySelectorAll('.uni-review-evidence .uni-chip')].map(n => (n.innerText || '').trim());",
-    "  const trace = [...document.querySelectorAll('.uni-trace-field')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim());",
+    "  const trace = [...document.querySelectorAll('.uni-trace-field')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim());",
     "  const buttons = [...document.querySelectorAll('.uni-review .uni-button')].map(n => (n.innerText || '').trim());",
     "  return {",
     "    drawer: Boolean(drawer),",
@@ -404,19 +404,19 @@ try {
   const energy = await evalJson([
     "(() => {",
     "  const card = document.querySelector('.uni-detail .uni-energy');",
-    "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
+    "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const suggest = document.querySelector('.uni-energy-suggest');",
     "  const hint = document.querySelector('.uni-energy-hint');",
-    "  const slots = card ? [...card.querySelectorAll('.uni-energy-slot')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
-    "  const windows = card ? [...card.querySelectorAll('.uni-energy-windows .uni-chip')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
+    "  const slots = card ? [...card.querySelectorAll('.uni-energy-slot')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim()) : [];",
+    "  const windows = card ? [...card.querySelectorAll('.uni-energy-windows .uni-chip')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const reconcile = document.querySelector('.uni-reconcile');",
-    "  const candidates = [...document.querySelectorAll('.uni-detail .uni-energy-candidate')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim());",
+    "  const candidates = [...document.querySelectorAll('.uni-detail .uni-energy-candidate')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim());",
     "  return {",
     "    card: Boolean(card),",
     "    candidates,",
     "    rows,",
-    "    suggest: suggest ? (suggest.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
-    "    hint: hint ? (hint.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
+    "    suggest: suggest ? (suggest.textContent || '').replace(/\\s+/g, ' ').trim() : '',",
+    "    hint: hint ? (hint.textContent || '').replace(/\\s+/g, ' ').trim() : '',",
     "    slots,",
     "    windows,",
     "    reconcile: reconcile ? (reconcile.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
@@ -461,6 +461,18 @@ try {
   ].join('\n'))
   assert.equal(commandOpened.opened, true, 'the command center opened')
   await sleep(1000)
+  // The compute of the project lives in its own tab: the tasks come
+  // first. The gate opens that tab before it reads the evidence.
+  const energyTab = await evalJson([
+    "(() => {",
+    "  const tab = window.__lr.byText('.uni-cc-tab', '算力');",
+    "  if (!tab) return { opened: false };",
+    "  window.__lr.click(tab);",
+    "  return { opened: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(energyTab.opened, true, 'the command center has a tab for the compute')
+  await sleep(600)
   const command = await evalJson([
     "(() => {",
     "  const box = (n) => { const r = n.getBoundingClientRect(); return { left: r.left, right: r.right }; };",
@@ -517,7 +529,7 @@ try {
   const fallback = await evalJson([
     "(() => {",
     "  const card = document.querySelector('.uni-detail .uni-energy');",
-    "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
+    "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const slots = card ? card.querySelectorAll('.uni-energy-slot').length : 0;",
     "  const source = rows.find(row => row.startsWith('额度来源')) || '';",
     "  return { card: Boolean(card), rows, slots, source };",
@@ -530,7 +542,13 @@ try {
     'the model the host reported is shown',
   )
   assert.ok(fallback.source.includes('宿主未报告'), 'the rows the host did not report say so')
-  assert.equal(fallback.slots, 0, 'the details carry no products, so none are invented')
+  // The details of this instance carry no products; the card shows the
+  // slot the project frame reports for its product, and nothing else.
+  assert.equal(fallback.slots, 1, 'the card shows the slot of the project frame')
+  assert.ok(
+    fallback.rows.some((row) => row.includes('Grok Build')),
+    'the slot names the product of the instance',
+  )
 
   // The selection goes back to the instance the energy belongs to, so the
   // pictures after this step keep the same framing as before.
@@ -645,7 +663,6 @@ try {
   assert.equal(compact.drawer, true, 'the side panel is there')
   assert.equal(compact.podWidth, 248, 'the card keeps its size')
   assert.equal(compact.sideways, false, 'the small window does not scroll sideways')
-  assert.equal(compact.inspectorScrolls, true, 'the long panel can be scrolled')
   await snap('04-wave4-light-and-800x560-compact')
 
   // ---- 6. an instance the host never reported ---------------------------

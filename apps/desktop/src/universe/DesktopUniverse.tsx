@@ -23,7 +23,7 @@ type Props = {
 
 type Page =
   | { view: 'edit'; scope: WorkflowScope; draft: Draft }
-  | { view: 'run'; scope: WorkflowScope; flow: Flow; selected?: string | undefined; action?: string | undefined }
+  | { view: 'run'; scope: WorkflowScope; flow: Flow; selected?: string | undefined; action?: string | undefined; reason?: string | undefined }
 
 function WorkflowDialog({ page, panel, close, edit, saved, map }: {
   page: Page
@@ -51,6 +51,9 @@ function WorkflowDialog({ page, panel, close, edit, saved, map }: {
         <>
           {page.action && <p className="wf-note" role="status">
             已定位“{nodeActionLabels[page.action]}”对应的任务。请核对当前状态后操作。
+          </p>}
+          {page.reason && <p className="wf-note" role="status">
+            待核对原因：{page.reason}
           </p>}
           <Run {...panel} key={page.flow.id} id={page.flow.id} initial={page.flow}
             visible selectedNode={page.selected} onBack={close} onEdit={edit} onMap={map} />
@@ -119,11 +122,11 @@ export default function DesktopUniverse({ projectId, projectName, sessions, open
       locked.current = false
     }
   }
-  function onRequestAction(planetId: string, action: string, scope: WorkflowScope) {
+  function onRequestAction(planetId: string, action: string, scope: WorkflowScope, reason?: string) {
     void perform(scope, async (project, current) => {
       const { flow, node } = await inspect(scope, project, { kind: 'node', planetId, action }, host.read)
       if (current() && node && latest.current.panel?.projectId === project)
-        setPage({ view: 'run', scope, flow, selected: node.id, action })
+        setPage({ view: 'run', scope, flow, selected: node.id, action, reason })
     })
   }
   function onRequestControl(control: string, scope: WorkflowScope) {
@@ -182,6 +185,7 @@ export default function DesktopUniverse({ projectId, projectName, sessions, open
       {notice && !page && <span className="universe-workflow-notice" role="status">{notice}</span>}
       <UniverseView projectId={projectId} projectName={projectName} storage={storage}
         adapter={reader} narrow={narrow} covered={!!page && !!panel}
+        energy={panel?.energy}
         {...(panel ? { onRequestAction, onRequestControl, onOpenWorkflow, onProposeGoal, onCaptureTemplate, onProposeTemplate } : {})}
         sessionAction={(node, scope) => {
           const id = scope.space.planets.find(planet => planet.nodeId === node.id)?.id

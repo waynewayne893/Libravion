@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T02:15:04.063Z",
+  "generatedAt": "2027-01-01T04:29:07.452Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -45,8 +45,8 @@
       "overflow": "hidden",
       "busy": [],
       "region": {
-        "x": 380,
-        "y": 241,
+        "x": 392,
+        "y": 231,
         "width": 120,
         "height": 8
       }
@@ -64,10 +64,10 @@
         "慢线复核 · 已锁定"
       ],
       "trace": [
-        "尝试 #1",
-        "请求 req-7f2a",
-        "运行时 宿主未报告",
-        "会话 demo-session-1"
+        "尝试#1",
+        "请求req-7f2a",
+        "运行时宿主未报告",
+        "会话demo-session-1"
       ],
       "buttons": [
         "接受结果",
@@ -83,31 +83,31 @@
     "energy": {
       "card": true,
       "candidates": [
-        "主选 · Codex gpt-6.3-astra · 有可用额度证据 · 符合手动标定的模型",
-        "备用 · Antigravity gemini-4-neon",
-        "备用 · Grok Build cursor-agent · 有可用额度证据"
+        "主选 · Codexgpt-6.3-astra · 有可用额度证据 · 符合手动标定的模型",
+        "备用 · Antigravitygemini-4-neon",
+        "备用 · Grok Buildcursor-agent · 有可用额度证据"
       ],
       "rows": [
-        "Agent DeepSeek Harness",
-        "模型 deepseek-v4.1-flash",
-        "运行能力 V4.1 Flash",
-        "额度原文 周额度 62%",
-        "额度状态 紧张",
-        "额度来源 native/quota 观测",
-        "观测时间 01:20:00",
-        "重置时间 00:00:00",
-        "轮次预算 轮次 2/2 · 并发 1",
-        "历史耗时 1 分钟",
-        "验收统计 待验收 1 · 已验收 3"
+        "AgentDeepSeek Harness",
+        "模型deepseek-v4.1-flash",
+        "运行能力V4.1 Flash",
+        "额度原文周额度 62%",
+        "额度状态紧张",
+        "额度来源native/quota 观测",
+        "观测时间01:20:00",
+        "重置时间00:00:00",
+        "轮次预算轮次 2/2 · 并发 1",
+        "历史耗时1 分钟",
+        "验收统计待验收 1 · 已验收 3"
       ],
-      "suggest": "建议接棒 Codex · gpt-6.3-astra 匹配当前运行时和额度窗口；符合手动标定的模型 这只是一条建议：不会自动切换，也不会发起计费调用。",
+      "suggest": "建议接棒Codex · gpt-6.3-astra匹配当前运行时和额度窗口；符合手动标定的模型这只是一条建议：不会自动切换，也不会发起计费调用。",
       "hint": "预算已变动：旧的预览作废，需要重新预览后再发送。",
       "slots": [
-        "Codex 已连接 · 模型 1 个 · 可取消 1 · 恢复 线程 Codex 订阅 · 有可用额度证据 · 采样于 01:20:00 · 有效至 00:00:00 Codex 订阅 · 5 小时窗口 · 剩余 62% · 重置 00:00:00",
-        "Antigravity 已连接 · 模型 1 个 · 可取消 0 · 恢复 ACP Gemini Models · 额度未知 · 采样于 01:20:00 · 有效至 00:00:00 Gemini Models · 月度窗口 · 剩余未知 · 重置未知",
-        "DeepSeek Harness 未就绪 · 模型 未报告 · 可取消 未报告 · 恢复 未报告",
-        "Grok Build 已连接 · 模型 1 个 · 可取消 2 · 恢复 ACP",
-        "MiniMax Code 未就绪 · 模型 未报告 · 可取消 未报告 · 恢复 未报告"
+        "Codex已连接 · 模型 1 个 · 可取消 1 · 恢复 线程Codex 订阅 · 有可用额度证据 · 采样于 01:20:00 · 有效至 00:00:00Codex 订阅 · 5 小时窗口 · 剩余 62% · 重置 00:00:00",
+        "Antigravity已连接 · 模型 1 个 · 可取消 0 · 恢复 ACPGemini Models · 额度未知 · 采样于 01:20:00 · 有效至 00:00:00Gemini Models · 月度窗口 · 剩余未知 · 重置未知",
+        "DeepSeek Harness未就绪 · 模型 未报告 · 可取消 未报告 · 恢复 未报告",
+        "Grok Build已连接 · 模型 1 个 · 可取消 2 · 恢复 ACP",
+        "MiniMax Code未就绪 · 模型 未报告 · 可取消 未报告 · 恢复 未报告"
       ],
       "windows": [
         "Codex 订阅 · 有可用额度证据 · 采样于 01:20:00 · 有效至 00:00:00",
@@ -154,25 +154,25 @@
           "right": 1216
         }
       ],
-      "rows": 8
+      "rows": 11
     },
     "fallback": {
       "card": true,
       "rows": [
-        "Agent Grok Build",
-        "模型 cursor-agent 兼容入口",
-        "运行能力 Cursor 兼容入口",
-        "额度原文 未知",
-        "额度状态 未知",
-        "额度来源 宿主未报告",
-        "观测时间 宿主未报告",
-        "重置时间 宿主未报告",
+        "AgentGrok Build",
+        "模型cursor-agent 兼容入口",
+        "运行能力Cursor 兼容入口",
+        "额度原文未知",
+        "额度状态未知",
+        "额度来源宿主未报告",
+        "观测时间宿主未报告",
+        "重置时间宿主未报告",
         "轮次预算",
-        "历史耗时 宿主未报告",
-        "验收统计 宿主未报告"
+        "历史耗时宿主未报告",
+        "验收统计宿主未报告"
       ],
-      "slots": 0,
-      "source": "额度来源 宿主未报告"
+      "slots": 1,
+      "source": "额度来源宿主未报告"
     },
     "constellation": {
       "tags": [
@@ -251,7 +251,7 @@
     },
     "bindingFrame": {
       "moved": true,
-      "top": 700,
+      "top": 679,
       "left": 938,
       "winY": 0
     }

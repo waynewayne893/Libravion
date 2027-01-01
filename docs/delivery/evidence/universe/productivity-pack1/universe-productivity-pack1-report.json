@@ -1,0 +1,82 @@
+{
+  "generatedAt": "2027-01-01T04:26:20.800Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "cockpit": {
+      "dockGap": 16,
+      "dockClipped": false,
+      "headVisible": true,
+      "openVisible": true,
+      "folds": [
+        "执行追溯 · 尝试 #2 · 请求 req-0b44",
+        "算力 · deepseek-v4.1-flash · 紧张"
+      ],
+      "missing": 1,
+      "englishPublish": false
+    },
+    "command": {
+      "tabsVisible": true,
+      "tasks": 4,
+      "firstTaskVisible": true,
+      "budget": "轮次 2/2 · 并发 1",
+      "tabLabels": [
+        "任务",
+        "算力",
+        "共享资料"
+      ]
+    },
+    "energy": {
+      "card": true,
+      "inside": true,
+      "slots": [
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        }
+      ],
+      "panelWidth": 320,
+      "panelRight": 1241,
+      "note": "已达项目预算或并发上限：新派发暂停，仍可验收成果、保存摘录与停止。"
+    },
+    "narrow": {
+      "canvas": "rgb(245, 247, 251)",
+      "dockGap": 229,
+      "sideways": false,
+      "leftmost": 107,
+      "rightmost": 693,
+      "width": 800
+    },
+    "far": {
+      "pods": 20,
+      "drawn": 20,
+      "dockGap": 16,
+      "reduced": true
+    }
+  },
+  "screenshots": [
+    "01-pack1-cockpit-dark-1280x720.png",
+    "02-pack1-command-center-tabs-dark-1280x800.png",
+    "03-pack1-light-and-narrow-800x560.png",
+    "04-pack1-far-and-reduced-motion.png"
+  ],
+  "console": []
+}

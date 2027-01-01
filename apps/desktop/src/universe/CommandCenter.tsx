@@ -18,6 +18,7 @@ import {
   type PodStatus,
 } from './podView.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
+import type { EnergyFrame } from '../workflow/energy.ts'
 import { agents as products, type Agent } from '../workflow/contract.ts'
 import {
   buildCommandCenterItems,
@@ -37,6 +38,13 @@ export type CommandCenterProps = {
   nodes: Record<string, WorkflowNodeProjection>
   // The state of every relation, as the host reported it.
   routeStatuses: Record<string, RouteStatus>
+  // The energy of the project, as the host read it. It is read only: the
+  // card shows the five products and their quota windows, and it never
+  // asks a provider for a reading of its own.
+  projectEnergy?: EnergyFrame | undefined
+  // The budget of the project, as the host reported it. Absent means the
+  // capsule says nothing at all.
+  projectBudget?: BudgetInfo | null | undefined
   context: SharedContextProjection | null
   sessionAction?: ((node: WorkflowNodeProjection) => (() => void) | undefined) | undefined
   onFocus?: ((planetId: string) => void) | undefined
@@ -44,6 +52,17 @@ export type CommandCenterProps = {
   // states the goal and hands it over.
   onProposeGoal?: ((agent: Agent, goal: string, review?: boolean) => void) | undefined
 }
+
+// The three views of the panel. The tasks come first: the instances
+// that need a person are what the panel is for, and the compute of the
+// five vendors must not push them off the first screen.
+const TABS = [
+  { key: 'tasks', label: '任务' },
+  { key: 'energy', label: '算力' },
+  { key: 'context', label: '共享资料' },
+] as const
+
+type CommandCenterTab = (typeof TABS)[number]['key']
 
 function Item({
   item,
@@ -114,6 +133,8 @@ export function CommandCenter({
   statuses,
   nodes,
   routeStatuses,
+  projectEnergy,
+  projectBudget,
   context,
   sessionAction,
   onFocus,
@@ -130,26 +151,34 @@ export function CommandCenter({
   }
   if (onProposeGoal && !agents.length) agents.push(...products)
   const [review, setReview] = useState(false)
+  // The view the panel shows. The tasks are the default: the compute and
+  // the shared material are read when a person asks for them.
+  const [tab, setTab] = useState<CommandCenterTab>('tasks')
   const [mainAgent, setMainAgent] = useState<Agent>(agents[0] ?? 'codex')
   const [goal, setGoal] = useState('')
   // The goal was handed over. The panel says so for a moment, without a
   // banner under the bar.
   const [sent, setSent] = useState(false)
-  // The energy evidence of the space, when the host reported any of it.
+  // The energy of the space. The frame the host read for the project
+  // comes first; a host that only attached the evidence to one node is
+  // still read from there.
   const energyEntry = Object.entries(nodes).find(([, node]) =>
     hasEnergyEvidence(readEnergyEvidence(node)),
   )
-  const energy = energyEntry ? readEnergyEvidence(energyEntry[1]) : null
-  const energyAgent = energyEntry
-    ? space.planets.find((planet) => planet.id === energyEntry[0])?.agent ?? null
-    : null
-  // The budget of the project, when the host reported one.
+  const nodeEvidence = energyEntry ? readEnergyEvidence(energyEntry[1]) : null
+  const energy = projectEnergy ? { slots: projectEnergy.slots } : nodeEvidence
+  const energyAgent = projectEnergy
+    ? null
+    : energyEntry
+      ? space.planets.find((planet) => planet.id === energyEntry[0])?.agent ?? null
+      : null
+  // The budget of the project. The flow's own budget wins; a host that
+  // only put it on a node still shows it.
   const budgetEntry = Object.entries(nodes).find(([, node]) =>
     Boolean((node as { budget?: BudgetInfo | null }).budget),
   )
-  const budget = budgetEntry
-    ? ((budgetEntry[1] as { budget?: BudgetInfo | null }).budget ?? null)
-    : null
+  const budget = projectBudget ??
+    (budgetEntry ? ((budgetEntry[1] as { budget?: BudgetInfo | null }).budget ?? null) : null)
   const budgetLine = budgetSummary(budget)
   const budgetNote = budgetWarning(budget)
   const groups = groupCommandCenterItems(items)
@@ -177,26 +206,24 @@ export function CommandCenter({
             )}
           </div>
         )}
-        {energy && (
-          <EnergyCard
-            agent={energyAgent}
-            model={energy.model ?? null}
-            capability={energy.capability ?? null}
-            quota={energy.quota ?? null}
-            budget={energy.budget ?? null}
-            stats={energy.stats ?? null}
-            suggestion={energy.suggestion ?? null}
-            slots={energy.slots ?? null}
-            candidates={energy.candidates ?? null}
-            compact
-          />
-        )}
-        {attention > 0 && (
-          <p className="uni-cc-note">
-            这里只指出需要你处理的地方。确认、批准与停止都由你和宿主决定。
-          </p>
-        )}
+        <div className="uni-cc-tabs" role="tablist" aria-label="指挥中心视图">
+          {TABS.map((entry) => (
+            <button
+              key={entry.key}
+              tabIndex={0}
+              type="button"
+              role="tab"
+              aria-selected={entry.key === tab}
+              className={'uni-cc-tab' + (entry.key === tab ? ' is-active' : '')}
+              onClick={() => setTab(entry.key)}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
       </header>
+      {tab === 'tasks' && (
+        <div className="uni-cc-tasks">
       {sections.map((section) =>
         section.list.length === 0 ? null : (
           <section key={section.key} className="uni-cc-group">
@@ -323,14 +350,42 @@ export function CommandCenter({
           </ul>
         </section>
       )}
-      {items.length === 0 && <p className="uni-cc-muted">这个空间还没有实例。</p>}
-      <section className="uni-cc-group">
-        <h4>
-          共享上下文
-          <small>只读</small>
-        </h4>
-        <SharedContext context={context} />
-      </section>
+          {items.length === 0 && <p className="uni-cc-muted">这个空间还没有实例。</p>}
+          {attention > 0 && (
+            <p className="uni-cc-note">
+              这里只指出需要你处理的地方。确认、批准与停止都由你和宿主决定。
+            </p>
+          )}
+        </div>
+      )}
+      {tab === 'energy' && (
+        <div className="uni-cc-energy">
+          {energy ? (
+            <EnergyCard
+              agent={energyAgent}
+              model={energy.model ?? null}
+              capability={energy.capability ?? null}
+              quota={energy.quota ?? null}
+              budget={energy.budget ?? null}
+              stats={energy.stats ?? null}
+              suggestion={energy.suggestion ?? null}
+              slots={energy.slots ?? null}
+              candidates={energy.candidates ?? null}
+            />
+          ) : (
+            <p className="uni-cc-muted">宿主没有报告算力证据。</p>
+          )}
+        </div>
+      )}
+      {tab === 'context' && (
+        <section className="uni-cc-group">
+          <h4>
+            共享上下文
+            <small>只读</small>
+          </h4>
+          <SharedContext context={context} />
+        </section>
+      )}
     </aside>
   )
 }

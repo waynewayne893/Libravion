@@ -203,6 +203,60 @@ const MULTIAGENT_DETAILS: Record<string, Record<string, unknown>> = {
 }
 
 // The identity of the run of every instance.
+// The five products of the project, as the host read them: the frame of
+// the project and the node of one instance carry the same slots.
+const MULTIAGENT_SLOTS = [
+  {
+    agent: 'codex',
+    ready: true,
+    models: ['gpt-6.3-astra'],
+    stoppable: 1,
+    resume: 'thread',
+    samples: [
+      {
+        group: 'Codex 订阅',
+        sampledAt: 1767000000000,
+        expires: 1767600000000,
+        allowed: true,
+        windows: [{ name: '5 小时窗口', remaining: 62, reset: 1767600000000 }],
+      },
+    ],
+  },
+  {
+    agent: 'antigravity',
+    ready: true,
+    models: ['gemini-4-neon'],
+    stoppable: 0,
+    resume: 'acp',
+    samples: [
+      {
+        group: 'Gemini Models',
+        sampledAt: 1767000000000,
+        expires: 1767600000000,
+        allowed: null,
+        windows: [{ name: '月度窗口', remaining: null, reset: null }],
+      },
+    ],
+  },
+  { agent: 'deepseek-harness', ready: false, models: [], stoppable: null, resume: null, samples: [] },
+  { agent: 'grok-build', ready: true, models: ['cursor-agent'], stoppable: 2, resume: 'acp', samples: [] },
+  { agent: 'minimax-code', ready: false, models: [], stoppable: null, resume: null, samples: [] },
+]
+
+// The budget of the project, as the host reports it: the rounds and the
+// concurrency it allows, and the limit that is already reached.
+const MULTIAGENT_BUDGET = {
+  projectId: 1,
+  revision: 6,
+  updatedAt: 1767000000000,
+  stamp: 'stamp-1',
+  limits: { maxAgentTurns: 2, parallel: 1 },
+  usedAgentTurns: 2,
+  outstanding: 1,
+  unknown: 0,
+  blocked: '已达并发上限',
+}
+
 const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
   'planet-1': {
     attempt: 1,
@@ -273,43 +327,7 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
         { agent: 'antigravity', model: 'gemini-4-neon', checked: false, matches: false },
         { agent: 'grok-build', model: 'cursor-agent', checked: true, matches: false },
       ],
-      slots: [
-        {
-          agent: 'codex',
-          ready: true,
-          models: ['gpt-6.3-astra'],
-          stoppable: 1,
-          resume: 'thread',
-          samples: [
-            {
-              group: 'Codex 订阅',
-              sampledAt: 1767000000000,
-              expires: 1767600000000,
-              allowed: true,
-              windows: [{ name: '5 小时窗口', remaining: 62, reset: 1767600000000 }],
-            },
-          ],
-        },
-        {
-          agent: 'antigravity',
-          ready: true,
-          models: ['gemini-4-neon'],
-          stoppable: 0,
-          resume: 'acp',
-          samples: [
-            {
-              group: 'Gemini Models',
-              sampledAt: 1767000000000,
-              expires: 1767600000000,
-              allowed: null,
-              windows: [{ name: '月度窗口', remaining: null, reset: null }],
-            },
-          ],
-        },
-        { agent: 'deepseek-harness', ready: false, models: [], stoppable: null, resume: null },
-        { agent: 'grok-build', ready: true, models: ['cursor-agent'], stoppable: 2, resume: 'acp' },
-        { agent: 'minimax-code', ready: false },
-      ],
+      slots: MULTIAGENT_SLOTS,
     },
     lock: { requestId: 'req-0b44', attempt: 2, since: 1767000012000, reason: '回包未到达' },
   },
@@ -385,7 +403,16 @@ const multiagentAdapter: UniverseAdapter = withObservation({
           ],
         } as typeof projection.context)
       : projection.context
-    return { ...projection, planets, routes, details, nodes, context }
+    return {
+      ...projection,
+      planets,
+      routes,
+      details,
+      nodes,
+      context,
+      // The budget of the project, as the host reports it.
+      projectBudget: MULTIAGENT_BUDGET,
+    }
   },
 })
 
@@ -599,6 +626,7 @@ function Harness() {
       <div className="harness-surface">
         <span className="harness-synthetic">合成演示数据 · 非真实宿主</span>
         <UniverseView adapter={multiagent ? multiagentAdapter : demoAdapter}
+          energy={multiagent ? { projectId: 1, slots: MULTIAGENT_SLOTS } : undefined}
           projectId={1}
           projectName="临时项目"
           storage={storage}
