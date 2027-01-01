@@ -26,13 +26,33 @@ import { GhostPreview } from './GhostPreview'
 import { PLANET_HEIGHT, PLANET_WIDTH } from './layout'
 import { hasSelection, relatedIds, routeAnchors } from './routing'
 import { POD_HEIGHT, POD_WIDTH, type GhostDrawing } from './spatial.ts'
-import { isRuntimeRoute, podSessionBound, podSummary } from './podView.ts'
+import { frameSpace, isRuntimeRoute, podSessionBound, podSummary } from './podView.ts'
 import type { PlanetDetails } from './adapters/workflow.ts'
 import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 import type { Planet, PlanetStatus, RouteKind, RouteStatus, Space, Viewport } from './model.ts'
 
 const nodeTypes = { universePlanet: UniversePlanetNode }
 const edgeTypes = { universeRoute: UniverseRouteEdge }
+
+// The bounds of the drawn instances, in the coordinates of the flow. The
+// framing measures these, so the view is framed by what is on screen and
+// not by what the space remembers.
+function contentBounds(nodes: readonly UniverseFlowNode[]) {
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  for (const node of nodes) {
+    const width = typeof node.style?.width === 'number' ? node.style.width : POD_WIDTH
+    const height = typeof node.style?.height === 'number' ? node.style.height : POD_HEIGHT
+    left = Math.min(left, node.position.x)
+    top = Math.min(top, node.position.y)
+    right = Math.max(right, node.position.x + width)
+    bottom = Math.max(bottom, node.position.y + height)
+  }
+  if (!Number.isFinite(left) || !Number.isFinite(right)) return null
+  return { x: left, y: top, width: right - left, height: bottom - top }
+}
 
 // Semantic zoom: the canvas tells the stylesheet how close it is read, so the
 // detail can come and go without a re-render of every instance.
@@ -57,16 +77,24 @@ export type SpaceCanvasProps = {
   // The run view observes the space: the instances stay where they are and
   // no new relation can be drawn.
   editable: boolean
+  // The space is a reading right now: no card offers a write.
+  locked: boolean
   // A space that is not on screen stops its animations.
   backgrounded: boolean
-  focusRequest: { id: string; nonce: number } | null
+  focusRequest: { id: string; nonce: number; zoom?: number | undefined } | null
   // What the host reported about every instance.
   details: Record<string, PlanetDetails>
   // The workflow nodes the host reported, keyed by the instance.
   workflowNodes: Record<string, WorkflowNodeProjection>
   // The shape of a proposal, drawn over the canvas as a ghost.
   ghost: GhostDrawing | null
+  // The room the floating controls need above and below the instances, so
+  // the framing never puts a card under them.
+  bands: { top: number; bottom: number; ready: boolean }
   onGestureStart: () => void
+  // The reader moved the view by hand. The canvas that follows the run on
+  // its own steps back when this happens.
+  onGesture?: (() => void) | undefined
   onSelectPlanet: (id: string | null) => void
   onSelectRoute: (id: string | null) => void
   onMovePlanet: (id: string, x: number, y: number, transient: boolean) => void
@@ -76,6 +104,9 @@ export type SpaceCanvasProps = {
   onCopyPlanet: (id: string) => void
   onFocusPlanet: (id: string) => void
   onViewportChange: (viewport: Viewport) => void
+  // The view the canvas shows, whoever made it. The run that follows the
+  // space keeps the zoom the reader is looking at.
+  onView?: ((viewport: Viewport) => void) | undefined
 }
 
 function CanvasInner({
@@ -86,12 +117,15 @@ function CanvasInner({
   selectedRouteId,
   reducedMotion,
   editable,
+  locked,
   backgrounded,
   focusRequest,
   details,
   workflowNodes,
   ghost,
+  bands,
   onGestureStart,
+  onGesture,
   onSelectPlanet,
   onSelectRoute,
   onMovePlanet,
@@ -101,6 +135,7 @@ function CanvasInner({
   onCopyPlanet,
   onFocusPlanet,
   onViewportChange,
+  onView,
 }: SpaceCanvasProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<UniverseFlowNode>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<UniverseFlowEdge>([])
@@ -121,6 +156,12 @@ function CanvasInner({
   const programmaticMove = useRef(false)
   const programmaticTimer = useRef<number | null>(null)
   const fitted = useRef(false)
+  // The reader has chosen a view of the space by hand. A view the reader
+  // chose is never replaced by a framing.
+  const chosen = useRef(false)
+  // The instances as they are drawn right now.
+  const nodesRef = useRef<UniverseFlowNode[]>([])
+  nodesRef.current = nodes
 
   // The one line of the card: the last thing that happened to this
   // instance, or its goal when nothing happened yet. An event of another
@@ -170,13 +211,14 @@ function CanvasInner({
             existing.data.phase === phase &&
             existing.data.executionObserved === executionObserved &&
             existing.data.nodeState === nodeState &&
+            existing.data.locked === locked &&
             existing.data.model === model
           const samePlace = existing.position.x === planet.x && existing.position.y === planet.y
           if (sameData && samePlace && existing.selected === selected) return existing
           return {
             ...existing,
             position: { x: planet.x, y: planet.y },
-            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState),
+            data: sameData ? existing.data : planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState, locked),
             selected,
           }
         }
@@ -185,12 +227,12 @@ function CanvasInner({
           type: 'universePlanet' as const,
           position: { x: planet.x, y: planet.y },
           style: { width: POD_WIDTH, height: POD_HEIGHT },
-          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState),
+          data: planetNodeData(planet, status, editable, dimmed, summary, bound, model, phase, executionObserved, nodeState, locked),
           selected,
         }
       })
     })
-  }, [space.planets, space.workflow, statuses, selectedPlanetId, editable, dimming, related, summaryOf, workflowNodes])
+  }, [space.planets, space.workflow, statuses, selectedPlanetId, editable, dimming, related, summaryOf, workflowNodes, locked])
 
   useEffect(() => {
     setEdges((current) => {
@@ -296,12 +338,50 @@ function CanvasInner({
     })
   }, [])
 
+  // The view that frames the space. The margin and the bands of the
+  // floating controls stay free, so a card never touches the edge of the
+  // drawing area and never lies under the capsule or the dock.
+  const frameTheSpace = useCallback(
+    (animate: boolean) => {
+      const canvas = canvasRef.current
+      if (!canvas) return
+      const width = canvas.clientWidth
+      const height = canvas.clientHeight
+      const drawn = nodesRef.current
+      if (!width || !height || !drawn.length) return
+      const bounds = contentBounds(drawn)
+      if (!bounds) return
+      const view = frameSpace({
+        bounds,
+        width,
+        height,
+        minZoom: 0.25,
+        maxZoom: 1.05,
+        top: bands.top,
+        bottom: bands.bottom,
+      })
+      programmaticMove.current = true
+      if (programmaticTimer.current !== null) window.clearTimeout(programmaticTimer.current)
+      programmaticTimer.current = window.setTimeout(() => {
+        programmaticMove.current = false
+      }, 800)
+      void flow.setCenter(view.centreX, view.centreY, {
+        zoom: view.zoom,
+        duration: animate && !reducedMotion ? 320 : 0,
+      })
+    },
+    [bands.bottom, bands.top, flow, reducedMotion],
+  )
+
   // The first look at a space is framed by the canvas itself: the reader
   // never has to hunt for the instances in a corner of the board. A view
   // the reader chose is never overwritten.
   useEffect(() => {
     if (fitted.current) return
     if (nodes.length === 0) return
+    // The room of the floating controls is measured first, so the space is
+    // framed once and not framed again a moment later.
+    if (!bands.ready) return
     const viewport = space.viewport
     const untouched = viewport.x === 0 && viewport.y === 0 && viewport.zoom === 1
     if (!untouched) {
@@ -309,20 +389,9 @@ function CanvasInner({
       return
     }
     fitted.current = true
-    programmaticMove.current = true
-    if (programmaticTimer.current !== null) window.clearTimeout(programmaticTimer.current)
-    programmaticTimer.current = window.setTimeout(() => {
-      programmaticMove.current = false
-    }, 800)
-    const frame = window.requestAnimationFrame(() => {
-      void flow.fitView({
-        padding: 0.18,
-        maxZoom: 1.05,
-        duration: reducedMotion ? 0 : 320,
-      })
-    })
+    const frame = window.requestAnimationFrame(() => frameTheSpace(true))
     return () => window.cancelAnimationFrame(frame)
-  }, [nodes.length, flow, reducedMotion, space.viewport])
+  }, [bands.ready, nodes.length, frameTheSpace, space.viewport])
 
   // Keep an untouched live layout framed when a drawer opens or the
   // window narrows. Never replace a viewport the user has moved.
@@ -337,17 +406,18 @@ function CanvasInner({
       width = canvas.clientWidth
       height = canvas.clientHeight
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        if (!width || !height) return
-        programmaticMove.current = true
-        if (programmaticTimer.current !== null) window.clearTimeout(programmaticTimer.current)
-        programmaticTimer.current = window.setTimeout(() => { programmaticMove.current = false }, 500)
-        void flow.fitView({ padding: 0.18, maxZoom: 1.05, duration: 0 })
-      }, 100)
+      timer = window.setTimeout(() => frameTheSpace(false), 100)
     })
     observer.observe(canvas)
     return () => { observer.disconnect(); window.clearTimeout(timer) }
-  }, [flow, nodes.length, space.workflow, space.viewport])
+  }, [frameTheSpace, nodes.length, space.workflow, space.viewport])
+
+  // The floating controls took or gave their room: the framing follows,
+  // unless the reader has chosen a view of the space by hand.
+  useEffect(() => {
+    if (!fitted.current || chosen.current || !nodes.length || !bands.ready) return
+    frameTheSpace(false)
+  }, [bands.bottom, bands.ready, bands.top, frameTheSpace, nodes.length])
 
   // A focus request centres one instance without changing the layout. The
   // instance may not be on the canvas yet, so the request waits for it.
@@ -359,13 +429,21 @@ function CanvasInner({
     void flow.setCenter(
       node.position.x + PLANET_WIDTH / 2,
       node.position.y + PLANET_HEIGHT / 2,
-      { zoom: 1, duration: reducedMotion ? 0 : 320 },
+      { zoom: focusRequest.zoom ?? 1, duration: reducedMotion ? 0 : 320 },
     )
   }, [focusRequest, flow, reducedMotion, nodes])
+
+  // The reader moved the view by hand. The run that follows the space on
+  // its own steps back, and the framing leaves the view alone.
+  const handleGesture = useCallback(() => {
+    chosen.current = true
+    onGesture?.()
+  }, [onGesture])
 
   // A move the canvas made on its own is not a view the reader chose.
   const handleMoveEnd = useCallback(
     (_event: unknown, viewport: Viewport) => {
+      onView?.(viewport)
       if (programmaticMove.current) {
         programmaticMove.current = false
         if (programmaticTimer.current !== null) {
@@ -375,8 +453,9 @@ function CanvasInner({
         return
       }
       onViewportChange(viewport)
+      handleGesture()
     },
-    [onViewportChange],
+    [handleGesture, onViewportChange, onView],
   )
 
   return (

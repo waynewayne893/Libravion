@@ -2744,3 +2744,103 @@
 .workbench-universe .is-narrow .universe-main { min-height: 390px; }
 .workbench-universe .is-narrow .universe-inspector { max-height: 185px; }
 .workbench-universe .uni-detail select { max-width: 100%; }
+
+/* The strip at the top of the stage: the pill of attention, the receipt of
+   the last action and the timeline of the run. It floats over the canvas
+   and never shifts it, and the framing of the canvas keeps its room free. */
+.uni-stage-top {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+
+.uni-stage-top > * {
+  pointer-events: auto;
+}
+
+.uni-stage-top .uni-attention {
+  position: static;
+  transform: none;
+}
+
+/* The receipt of the last action. It floats and it never blocks the
+   canvas, and the framing keeps the room it takes free. */
+.uni-receipt {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: var(--lr-type-11);
+  color: var(--lr-text-secondary);
+  border: 1px solid var(--lr-border-subtle);
+  background: color-mix(in srgb, var(--lr-surface-elevated, var(--lr-surface-panel)) 86%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+/* The timeline of the run. It is a reading: a past step locks every write
+   of the space, and the banner says so. */
+.uni-replay {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: color-mix(in srgb, var(--lr-surface-elevated, var(--lr-surface-panel)) 86%, transparent);
+  backdrop-filter: blur(10px);
+  font-size: var(--lr-type-11);
+  color: var(--lr-text-secondary);
+}
+
+.uni-replay-banner[data-state='replay'] {
+  color: var(--lr-color-brass);
+  font-weight: 600;
+}
+
+.uni-replay-range {
+  width: 132px;
+  accent-color: var(--lr-color-brand-blue);
+}
+
+.uni-replay-step {
+  max-width: 44ch;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A drawing area that is too short for the ordinary controls: the pill and
+   the dock become compact, so neither of them lies on top of a card. */
+.universe.is-compact .uni-attention {
+  padding: 2px 9px;
+  font-size: var(--lr-type-11);
+}
+
+.universe.is-compact .uni-dock {
+  bottom: 10px;
+  padding: 2px var(--lr-space-1);
+  gap: 4px;
+}
+
+.universe.is-compact .uni-dock .uni-button {
+  padding: 4px 8px;
+}
+
+/* In a short drawing area the line shows the step and the slider only. */
+.universe.is-compact .uni-replay-step {
+  display: none;
+}
+

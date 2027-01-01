@@ -15,6 +15,7 @@ import {
   type RouteKind,
   type RouteStatus,
 } from './model.ts'
+import { planetStatusFromNodeState } from './adapters/workflow.ts'
 
 export type PodEvent = { label: string; state?: string | undefined; seq?: number | undefined }
 
@@ -896,6 +897,178 @@ export const NODE_KIND_LABELS: Record<string, string> = {
 export function nodeKindLabel(kind: string | null | undefined): string {
   if (!kind) return UNKNOWN
   return NODE_KIND_LABELS[kind] ?? kind
+}
+
+// ---- the framing of the space ------------------------------------------------
+
+// The room that must stay free on every side of the drawn instances, so a
+// card never touches the edge of the drawing area.
+export const FRAME_MARGIN = 12
+
+export type FrameBounds = { x: number; y: number; width: number; height: number }
+
+export type FrameInput = {
+  // The bounds of the instances, in the coordinates of the flow.
+  bounds: FrameBounds
+  // The size of the drawing area.
+  width: number
+  height: number
+  minZoom: number
+  maxZoom: number
+  // The room that must stay free above and below the instances, taken by
+  // the capsule at the top and the dock at the bottom.
+  top: number
+  bottom: number
+}
+
+export type Frame = {
+  zoom: number
+  // The point of the flow that belongs in the middle of the drawing area.
+  centreX: number
+  centreY: number
+}
+
+/**
+ * The view that frames a space.
+ *
+ * The instances never touch the edge of the drawing area: the margin is
+ * kept on every side, and the bands of the floating controls are kept free
+ * as well, so a capsule never lies on top of a card. The instances sit in
+ * the middle of the room that is left, which is not the middle of the
+ * canvas when the top and the bottom take a different amount of room.
+ */
+export function frameSpace(input: FrameInput): Frame {
+  const { bounds, width, height, minZoom, maxZoom } = input
+  const margin = FRAME_MARGIN
+  const top = Math.max(0, input.top)
+  const bottom = Math.max(0, input.bottom)
+  const usableWidth = Math.max(1, width - margin * 2)
+  const usableHeight = Math.max(1, height - margin * 2 - top - bottom)
+  const byWidth = bounds.width > 0 ? usableWidth / bounds.width : maxZoom
+  const byHeight = bounds.height > 0 ? usableHeight / bounds.height : maxZoom
+  const zoom = Math.min(maxZoom, Math.max(minZoom, Math.min(byWidth, byHeight)))
+  const centreX = bounds.x + bounds.width / 2
+  const centreY = bounds.y + bounds.height / 2 + (bottom - top) / (2 * zoom)
+  return { zoom, centreX, centreY }
+}
+
+// The height that is left for the instances when the floating controls have
+// taken their bands.
+export function usableCanvasHeight(input: {
+  height: number
+  top: number
+  bottom: number
+}): number {
+  return Math.max(0, input.height - Math.max(0, input.top) - Math.max(0, input.bottom))
+}
+
+// A drawing area that is too short for the ordinary controls switches to
+// the compact ones: a small pill at the top and a floating bar at the
+// bottom, so neither of them lies on top of a card.
+export const COMPACT_HEIGHT = 340
+
+export function isCompactCanvas(input: {
+  height: number
+  top: number
+  bottom: number
+}): boolean {
+  return usableCanvasHeight(input) < COMPACT_HEIGHT
+}
+
+// ---- the timeline of a run ----------------------------------------------------
+
+export type TimelineEntry = {
+  // The place of this step in the timeline, counting from one.
+  seq: number
+  planetId: string
+  // The identifier the host gave the event.
+  eventId: string
+  label: string
+  state: string
+  agent: string | null
+  // The time the host reported. Zero means the host reported no time.
+  at: number
+}
+
+export type TimelineEvent = {
+  id: string
+  at: number
+  label: string
+  state: string
+  agent: string | null
+}
+
+/**
+ * The events of every instance, in one line.
+ *
+ * The host lists the events of an instance newest first, so the timeline
+ * is built the other way round. An event the host gave no time to cannot
+ * be placed in the line: it keeps the order of the run and is marked as
+ * untimed, and the view never makes a time up for it.
+ */
+export function mergeTimeline(input: {
+  planets: readonly { id: string }[]
+  details: Record<string, { events: readonly TimelineEvent[] }>
+}): TimelineEntry[] {
+  const collected: Omit<TimelineEntry, 'seq'>[] = []
+  for (const planet of input.planets) {
+    const events = input.details[planet.id]?.events ?? []
+    for (const event of [...events].reverse()) {
+      collected.push({
+        planetId: planet.id,
+        eventId: event.id,
+        label: event.label,
+        state: event.state,
+        agent: event.agent,
+        at: event.at,
+      })
+    }
+  }
+  const timed = collected.filter((entry) => entry.at > 0).sort((a, b) => a.at - b.at)
+  const untimed = collected.filter((entry) => !(entry.at > 0))
+  return [...timed, ...untimed].map((entry, index) => ({ ...entry, seq: index + 1 }))
+}
+
+// The banner of the replay. The number is the place of the step in the
+// timeline, and the view writes that it is a reading, not an action.
+export function replayBanner(step: number): string {
+  return '历史回放中 · #' + step + ' · 只读'
+}
+
+// The caption of one step of the timeline. An event the host gave no time
+// to says so: the view never fills the gap with a time of its own.
+export function timelineCaption(entry: TimelineEntry): string {
+  return '#' + entry.seq + ' · ' + (entry.at > 0 ? traceTime(entry.at) : '时间未报告')
+}
+
+// The state of every instance at a step of the timeline. An instance the
+// host said nothing about yet stays unknown; an instance that is not bound
+// to a node keeps that fact.
+export function timelineStatusAt(input: {
+  timeline: readonly TimelineEntry[]
+  step: number
+  live: Record<string, PlanetStatus>
+}): Record<string, PlanetStatus> {
+  const out: Record<string, PlanetStatus> = {}
+  for (const [id, status] of Object.entries(input.live)) {
+    out[id] = status === 'unlinked' ? 'unlinked' : 'unknown'
+  }
+  for (const entry of input.timeline) {
+    if (entry.seq > input.step) break
+    out[entry.planetId] = planetStatusFromNodeState(entry.state)
+  }
+  return out
+}
+
+// The instance that just started to need the reader. The host does not
+// report when a state changed, so the view compares what it saw with what
+// it sees now.
+export function newAttention(
+  before: readonly string[],
+  now: readonly Attention[],
+): Attention | null {
+  const known = new Set(before)
+  return now.find((item) => !known.has(item.planetId)) ?? null
 }
 
 // ---- the roles that lead --------------------------------------------------

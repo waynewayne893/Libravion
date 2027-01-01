@@ -85,7 +85,7 @@
 ## 四步进度
 
 - [x] **T2-1（Step 3）** 星座可执行计划预览、角色/依赖微调与宿主移交闭环
-- [ ] **T2-2（Step 4 + Pack 1 遗留）** 时间轴回放、自动跟焦、画布取景与窄窗零遮挡
+- [x] **T2-2（Step 4 + Pack 1 遗留）** 时间轴回放、自动跟焦、画布取景与窄窗零遮挡
 - [ ] **T2-3（Step 4）** 算力透视层 Energy X-Ray 与跨 Agent 成果引用收口
 - [ ] **T2-4（Step 5）** 全矩阵视觉回归、Mac WKWebView 原生终验与边界审计
 
@@ -101,3 +101,12 @@
 - **约束摘要**：`ProposalConstraints` 折叠区写明实例数、人工门禁数，以及模型/验收/能量/回退四项声明各有多少。
 - **宿主移交**：确认按钮是「确认并保存为模板」（本机模板）。「保存为可复用方法」走宿主的 `captureTemplate`，只在宿主在场（运行完成）时可用，否则按钮禁用并写明原因。
 - **验收**：`npm run typecheck` 通过；`npm test` **1169 项，0 失败**（新增 `test/universe-constellation-execution.test.mjs` 7 项）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs`（PASS 85 calls）全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/01-pack2-ghost-preview-dark-1280x720.png`。
+### T2-2 · 时间轴回放、自动跟焦、画布取景与窄窗零遮挡
+
+- **取景在画布里做**：左缘留白不再靠 CSS 平移原点（那会把右侧的实例推出窗口 1px），而是在 `SpaceCanvas.tsx` 里算：实例离画布四边至少 12px，胶囊与 Dock 占用的上下带也留空，缩放不越过 0.25–1.05。1280×720 / 1440×900 / 800×560 / 900×500 / 820×480 实测最左实例分别落在 132 / 212 / 60 / 181 / 164px，最右实例都在视口内退 12px 以上。
+- **窄窗零遮挡**：画布可用高（扣掉胶囊与 Dock 的带）不足 340px 时切紧凑态——胶囊与 Dock 变小，取景额外留出上下安全带。800×560 实测：胶囊压节点标题 0、压节点卡片 0，Dock 压节点卡片 0、压节点主体 0。
+- **时间轴回放**：默认 LIVE。画布顶部的时间轴把每个实例的事件合并成一条线（按宿主给出的时间排序，没有时间的事件留在行尾），拖动按序步进，横幅写「历史回放中 · #seq · 只读」，画布按那一步的状态显示；所有写入入口（添加星球、连线类型、自动布局、撤销、重做、任务与验收、指挥中心的提方案、卡片上的进会话与交接）全部锁定，「回到实时」恢复。事件缺时间戳时写「#seq · 时间未报告」，视图不补时间、不用 `Date.now()` 填。
+- **自动跟焦**：默认关（Dock 里的「自动跟焦」）。打开后，新的 failed / submitted / awaiting 实例出现时画布平滑居中并保持读者当前的缩放；读者拖拽或缩放即暂停。
+- **从真实会话切回 Universe**：选中的节点与缩放保留。选中项写进本机存储的**视图状态**（不是运行事实，也不进后端），回到空间时按空间与实例逐项核对后再恢复。
+- **顶部非阻塞回执胶囊**：空间的每一次回执（保存、导入、布局确认）浮在画布顶部，不再把画布整体推下去；长任务在途时它一直可见。
+- **验收**：`npm run typecheck` 通过；`npm test` **1179 项，0 失败**（新增 `test/universe-replay-and-framing.test.mjs` 10 项：取景的四边留白与上下带、缩放上下限、事件合并成一条线、无时间戳的写法、横幅文案、某一步的状态、跟焦只认新出现的一个、短画布切紧凑态、时间轴控件、卡片的锁定标记）；既有门禁 wave1–wave4 / stage1 / productivity-pack1 / studio 与原生门禁 `universe-native-check.mjs` 全绿；证据截图 `docs/delivery/evidence/universe/productivity-pack2/02-pack2-replay-readonly-1280x720.png` 与 `03-pack2-narrow-compact-800x560.png`。

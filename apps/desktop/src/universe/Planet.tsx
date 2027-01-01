@@ -39,6 +39,8 @@ export type UniversePlanetData = {
   editable: boolean
   // The instance is not part of the selection and steps back.
   dimmed: boolean
+  // The space is a reading right now: the card offers no write.
+  locked: boolean
 }
 
 export type UniverseFlowNode = Node<UniversePlanetData, 'universePlanet'>
@@ -54,6 +56,7 @@ export function planetNodeData(
   phase?: string,
   executionObserved = true,
   nodeState?: string,
+  locked = false,
 ): UniversePlanetData {
   const mark = roleMark(planet.role)
   return {
@@ -71,18 +74,19 @@ export function planetNodeData(
     lead: Boolean(mark && mark.lead),
     editable,
     dimmed,
+    locked,
   }
 }
 
 export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNode>) {
-  const { planet, status, agentLabel, roleLabel, summary, bound, phase, executionObserved, nodeState, mark, lead, editable, dimmed } = data
+  const { planet, status, agentLabel, roleLabel, summary, bound, phase, executionObserved, nodeState, mark, lead, editable, dimmed, locked } = data
   const actions = usePodActions()
   const [choosing, setChoosing] = useState(false)
   const session = actions ? actions.session(planet.id) : null
   // The handover belongs to the edit view: the run view never changes the
   // shape of a space.
-  const review = actions?.review(planet.id)
-  const canHandoff = Boolean(!review && editable && actions)
+  const review = locked ? undefined : actions?.review(planet.id)
+  const canHandoff = Boolean(!locked && !review && editable && actions)
   const open = selected && (session || canHandoff || review)
   return (
     <div
@@ -135,8 +139,10 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
                 tabIndex={0}
                 type="button"
                 className="uni-pod-action nodrag"
-                disabled={!session.open}
-                title={session.open ? undefined : '当前项目中没有可唯一匹配的会话。'}
+                disabled={locked || !session.open}
+                title={locked
+                  ? '历史回放是只读的，回到实时后可继续操作'
+                  : session.open ? undefined : '当前项目中没有可唯一匹配的会话。'}
                 onClick={(event) => {
                   event.stopPropagation()
                   session.open && session.open()

@@ -21,7 +21,15 @@ import { Constellation } from './Constellation'
 import { PodActionsProvider, type PodActions } from './podActions.tsx'
 import { autoLayout } from './layout.ts'
 import { ghostDrawing, handoffPlacement, type GhostDrawing } from './spatial.ts'
-import { attentionSummary, attentionTargets } from './podView.ts'
+import {
+  attentionSummary,
+  attentionTargets,
+  isCompactCanvas,
+  mergeTimeline,
+  newAttention,
+  timelineStatusAt,
+} from './podView.ts'
+import { ReplayScrubber } from './ReplayScrubber'
 import { activeSpace, createUniverseStore, type UniverseStore } from './store.ts'
 import {
   planetStatusLabels,
@@ -100,6 +108,10 @@ const CONNECT_KINDS: { kind: RouteKind; label: string; hint: string }[] = [
   { kind: 'gate', label: '待确认', hint: '实心方块 · 等一个人来确认' },
 ]
 
+// The selection of the reader, kept across a trip to a session. It is a
+// view of this device, not a fact of the run.
+const SELECTION_KEY = 'libravion.universe.selection'
+
 export function UniverseView({
   projectId,
   projectName,
@@ -167,6 +179,23 @@ export function UniverseView({
   // The shape of a proposal, drawn over the canvas as a ghost. It is never
   // written into the space and never reaches the disk.
   const [ghost, setGhost] = useState<GhostDrawing | null>(null)
+  // The step of the replay on screen, or null while the space shows the
+  // live run.
+  const [replayStep, setReplayStep] = useState<number | null>(null)
+  // The run that follows the space on its own. It stays off until the
+  // reader asks for it.
+  const [follow, setFollow] = useState(false)
+  // The room the floating controls take, and whether the drawing area is
+  // short enough for the compact ones.
+  const [bands, setBands] = useState({ top: 0, bottom: 0, ready: false })
+  const [compact, setCompact] = useState(false)
+  // The elements the framing measures: the strip at the top of the stage,
+  // the dock at the bottom and the stage itself.
+  const topRef = useRef<HTMLDivElement>(null)
+  const dockRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  // The view of the canvas, so the follow keeps the zoom the reader chose.
+  const viewRef = useRef({ zoom: 1 })
 
   const reader = adapter
   const projection = observation && observation.space === space && observation.refresh === nonce
@@ -181,6 +210,26 @@ export function UniverseView({
     [space?.planets, statuses],
   )
   const attentionLine = useMemo(() => attentionSummary(attention), [attention])
+
+  // The events of the run, in one line. The host reports them per
+  // instance; the timeline puts them in order.
+  const timeline = useMemo(
+    () => mergeTimeline({ planets: space?.planets ?? [], details }),
+    [space?.planets, details],
+  )
+  const replaying = replayStep !== null
+  // While a past step is on screen the space shows the run as it was, and
+  // every write of the space is locked.
+  const boardStatuses = useMemo(
+    () => (replayStep === null
+      ? statuses
+      : timelineStatusAt({ timeline, step: replayStep, live: statuses })),
+    [replayStep, statuses, timeline],
+  )
+  const nameOfPlanet = useCallback(
+    (planetId: string) => space?.planets.find((planet) => planet.id === planetId)?.name ?? planetId,
+    [space?.planets],
+  )
 
   // The templates of the local store. They are shapes, never a run.
   useEffect(() => {
@@ -753,6 +802,99 @@ export function UniverseView({
     return '空间 ' + spaceStatusLabels[overall] + ' · ' + parts.join(' · ')
   }, [space?.planets, statuses])
 
+  // The room the floating controls take, and whether the drawing area is
+  // short enough for the compact ones. The framing of the canvas follows
+  // these, so a card never lies under the capsule or the dock.
+  useEffect(() => {
+    const top = topRef.current
+    const dock = dockRef.current
+    const stage = stageRef.current
+    if (!top || !dock || !stage) return
+    if (typeof ResizeObserver === 'undefined') {
+      // Without an observer the controls keep the room they ask for by
+      // themselves, and the framing keeps the margin of the canvas.
+      setBands({ top: 0, bottom: 0, ready: true })
+      return
+    }
+    const measure = () => {
+      const topBox = top.getBoundingClientRect()
+      const dockBox = dock.getBoundingClientRect()
+      const stageBox = stage.getBoundingClientRect()
+      const topBand = topBox.height > 0 ? 12 + topBox.height + 12 : 0
+      const bottomBand = dockBox.height > 0 ? 16 + dockBox.height + 12 : 0
+      setBands((current) =>
+        current.top === topBand && current.bottom === bottomBand && current.ready
+          ? current
+          : { top: topBand, bottom: bottomBand, ready: true },
+      )
+      setCompact(isCompactCanvas({ height: stageBox.height, top: topBand, bottom: bottomBand }))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(top)
+    observer.observe(dock)
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [])
+
+  // The run that follows the space on its own. It stays off until the
+  // reader asks for it, and the reader's own move of the canvas stops it.
+  const followSeen = useRef<string[]>([])
+  useEffect(() => {
+    const seen = attention.map((item) => item.planetId)
+    if (!follow) {
+      followSeen.current = seen
+      return
+    }
+    const fresh = newAttention(followSeen.current, attention)
+    followSeen.current = seen
+    if (!fresh) return
+    setFocusRequest((current) => ({
+      id: fresh.planetId,
+      nonce: (current?.nonce ?? 0) + 1,
+      zoom: viewRef.current.zoom,
+    }))
+  }, [attention, follow])
+
+  // The selection the reader had before the trip to a session. It is read
+  // once, when the surface comes back, and never guessed.
+  const [remembered] = useState(() => {
+    if (!storage || providedStore) return null
+    try {
+      const raw = storage.getItem(SELECTION_KEY)
+      if (!raw) return null
+      const parsed = JSON.parse(raw) as { spaceId?: unknown; planetId?: unknown }
+      if (typeof parsed.spaceId !== 'string' || typeof parsed.planetId !== 'string') return null
+      return { spaceId: parsed.spaceId, planetId: parsed.planetId }
+    } catch {
+      return null
+    }
+  })
+  const restored = useRef(false)
+  useEffect(() => {
+    restored.current = true
+    if (!remembered || !space) return
+    if (remembered.spaceId !== space.id) return
+    if (!space.planets.some((planet) => planet.id === remembered.planetId)) return
+    dispatch({ type: 'select/planet', id: remembered.planetId })
+    setPanel('inspector')
+    setDrawerPinned(true)
+  }, [remembered, space, dispatch])
+  useEffect(() => {
+    if (!storage || providedStore || !restored.current) return
+    try {
+      storage.setItem(
+        SELECTION_KEY,
+        JSON.stringify({
+          spaceId: space?.id ?? null,
+          planetId: runtime.selectedPlanetId ?? null,
+        }),
+      )
+    } catch {
+      // A store that refuses the write keeps the selection for this view.
+    }
+  }, [storage, providedStore, runtime.selectedPlanetId, space?.id])
+
   if (!space) {
     return (
       <div className="universe universe-empty">
@@ -783,7 +925,9 @@ export function UniverseView({
         (narrow ? ' is-narrow' : '') +
         (viewMode === 'run' ? ' is-run' : '') +
         (drawerOpen ? ' is-drawer-open' : '') +
-        (ghost ? ' has-ghost' : '')
+        (ghost ? ' has-ghost' : '') +
+        (compact ? ' is-compact' : '') +
+        (replaying ? ' is-replay' : '')
       }
     >
       <header className="universe-bar">
@@ -831,6 +975,8 @@ export function UniverseView({
         </div>
         <div className="universe-bar-right">
           {bound && onOpenWorkflow && <button tabIndex={0} type="button" className="uni-button is-primary"
+            disabled={replaying}
+            title={replaying ? '历史回放是只读的，回到实时后可继续操作' : undefined}
             onClick={() => onOpenWorkflow(bound)}>任务与验收</button>}
           <button
             tabIndex={0}
@@ -891,11 +1037,6 @@ export function UniverseView({
           </button>
         </div>
       </header>
-      {notice && (
-        <p className="universe-notice" role="status">
-          {notice}
-        </p>
-      )}
       {note && mode !== 'fixture' && (
         <p className="universe-note" role="note">
           {note}
@@ -914,19 +1055,32 @@ export function UniverseView({
         </p>
       )}
       <div className="universe-main">
-        <div className="universe-stage">
-        {attention.length > 0 && attentionLine.text && (
-          <button
-            tabIndex={0}
-            type="button"
-            className="uni-attention"
-            data-tone={attentionLine.tone}
-            onClick={() => focusAttention(attention[0]!.planetId)}
-          >
-            <span className="uni-attention-dot" aria-hidden="true" />
-            {attentionLine.text}
-          </button>
-        )}
+        <div className="universe-stage" ref={stageRef}>
+        <div className="uni-stage-top" ref={topRef}>
+          {attention.length > 0 && attentionLine.text && (
+            <button
+              tabIndex={0}
+              type="button"
+              className="uni-attention"
+              data-tone={attentionLine.tone}
+              onClick={() => focusAttention(attention[0]!.planetId)}
+            >
+              <span className="uni-attention-dot" aria-hidden="true" />
+              {attentionLine.text}
+            </button>
+          )}
+          {notice && (
+            <span className="uni-receipt" role="status">
+              {notice}
+            </span>
+          )}
+          <ReplayScrubber
+            timeline={timeline}
+            step={replayStep}
+            nameOf={nameOfPlanet}
+            onStep={setReplayStep}
+          />
+        </div>
         {note && mode === 'fixture' && (
           <span className="uni-demo-chip" title={note}>
             样例数据
@@ -936,16 +1090,22 @@ export function UniverseView({
         <SpaceCanvas
           key={space.id}
           space={space}
-          statuses={statuses}
+          statuses={boardStatuses}
           routeStatuses={routeStatuses}
           selectedPlanetId={runtime.selectedPlanetId}
           selectedRouteId={runtime.selectedRouteId}
           connectKind={connectKind}
           reducedMotion={reducedMotion}
-          editable={viewMode === 'edit'}
+          editable={viewMode === 'edit' && !replaying}
+          locked={replaying}
           backgrounded={backgrounded}
           focusRequest={focusRequest}
-          onGestureStart={() => dispatch({ type: 'history/checkpoint' })}
+          bands={bands}
+          onGestureStart={() => {
+            dispatch({ type: 'history/checkpoint' })
+            setFollow(false)
+          }}
+          onGesture={() => setFollow(false)}
           onSelectPlanet={onSelectPlanet}
           onSelectRoute={onSelectRoute}
           onMovePlanet={onMovePlanet}
@@ -955,6 +1115,7 @@ export function UniverseView({
           onCopyPlanet={onCopyPlanet}
           onFocusPlanet={focusPlanet}
           onViewportChange={onViewportChange}
+          onView={(viewport) => { viewRef.current = { zoom: viewport.zoom } }}
           details={details}
           workflowNodes={nodes}
           ghost={ghost}
@@ -963,7 +1124,17 @@ export function UniverseView({
         {/* The floating island under the canvas. In the edit view it holds
             the canvas actions; in the run view it becomes the control of
             the space. */}
-        <div className="uni-dock" role="toolbar" aria-label={viewMode === 'run' ? '运行控制' : '画布操作'}>
+        <div className="uni-dock" role="toolbar" aria-label={viewMode === 'run' ? '运行控制' : '画布操作'} ref={dockRef}>
+          <button
+            tabIndex={0}
+            type="button"
+            className="uni-button is-toggle"
+            aria-pressed={follow}
+            title="有新节点需要处理时自动居中"
+            onClick={() => setFollow((value) => !value)}
+          >
+            自动跟焦
+          </button>
           {viewMode === 'edit' ? (
             <>
               <div className="uni-dock-menu">
@@ -972,6 +1143,8 @@ export function UniverseView({
                   type="button"
                   className="uni-button is-primary"
                   aria-expanded={dockMenu === 'agents'}
+                  disabled={replaying}
+                  title={replaying ? '历史回放是只读的，回到实时后可继续操作' : undefined}
                   onClick={() => setDockMenu(dockMenu === 'agents' ? null : 'agents')}
                 >
                   + 添加星球
@@ -1002,6 +1175,8 @@ export function UniverseView({
                   type="button"
                   className="uni-button"
                   aria-expanded={dockMenu === 'kinds'}
+                  disabled={replaying}
+                  title={replaying ? '历史回放是只读的，回到实时后可继续操作' : undefined}
                   onClick={() => setDockMenu(dockMenu === 'kinds' ? null : 'kinds')}
                 >
                   连线类型 · {CONNECT_KINDS.find((item) => item.kind === connectKind)?.label ?? '交接'}
@@ -1028,7 +1203,9 @@ export function UniverseView({
                 )}
               </div>
               <span className="universe-sep" />
-              <button tabIndex={0} type="button" className="uni-button" onClick={layout}>
+              <button tabIndex={0} type="button" className="uni-button" onClick={layout}
+                disabled={replaying}
+                title={replaying ? '历史回放是只读的，回到实时后可继续操作' : undefined}>
                 自动布局
               </button>
               <button
@@ -1036,7 +1213,8 @@ export function UniverseView({
                 type="button"
                 className="uni-button"
                 onClick={() => dispatch({ type: 'undo' })}
-                disabled={runtime.past.length === 0}
+                disabled={replaying || runtime.past.length === 0}
+                title={replaying ? '历史回放是只读的，回到实时后可继续操作' : undefined}
               >
                 撤销
               </button>
@@ -1045,7 +1223,8 @@ export function UniverseView({
                 type="button"
                 className="uni-button"
                 onClick={() => dispatch({ type: 'redo' })}
-                disabled={runtime.future.length === 0}
+                disabled={replaying || runtime.future.length === 0}
+                title={replaying ? '历史回放是只读的，回到实时后可继续操作' : undefined}
               >
                 重做
               </button>
@@ -1128,7 +1307,7 @@ export function UniverseView({
             context={context}
             sessionAction={open}
             onFocus={focusPlanet}
-            onProposeGoal={scope && onProposeGoal ?
+            onProposeGoal={scope && onProposeGoal && !replaying ?
               (agent, goal, review) => onProposeGoal(agent, goal, scope, !!review) : undefined}
           />
         ) : (
@@ -1146,7 +1325,7 @@ export function UniverseView({
             details={details}
             controls={controls}
             actionVersion={JSON.stringify([space.id, space.workflow, projection.observed?.revision])}
-            readOnly={viewMode === 'run'}
+            readOnly={viewMode === 'run' || replaying}
             sessionAction={open}
             onRequestAction={bound && onRequestAction ?
               (planetId, action, _scope, reason) => onRequestAction(planetId, action, bound, reason) : undefined}
