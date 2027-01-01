@@ -308,3 +308,90 @@ test('the energy frame the core sends shows the slots and says the rest is unrep
   assert.match(text, /额度来源宿主未报告/, 'the rows the frame does not carry say the host did not report them')
   assert.match(text, /额度状态未知/, 'the quota the frame does not carry is unknown, not invented')
 })
+test('the command center reads the evidence the host put on the node', async () => {
+  // The command center can only read the node: that is where the core
+  // projects the frame of the compute. When the node carries it, the
+  // card fills itself with the products it reported.
+  const { CommandCenter } = await loadDesktopModule('/src/universe/CommandCenter.tsx')
+  const root = await render(CommandCenter, {
+    space: space(),
+    statuses: { 'planet-1': 'running' },
+    nodes: {
+      'planet-1': {
+        agent: 'codex',
+        id: 'node-1',
+        title: '资料取证',
+        kind: 'agent',
+        state: 'running',
+        detail: '',
+        sessionId: null,
+        energy: {
+          projectId: 1,
+          slots: [
+            {
+              agent: 'codex',
+              ready: true,
+              models: ['gpt-6.3-astra'],
+              stoppable: 1,
+              resume: 'thread',
+            },
+          ],
+        },
+      },
+    },
+    routeStatuses: {},
+    context: null,
+  })
+  const text = textOf(root)
+  assert.match(text, /算力证据/, 'the card is there')
+  assert.match(text, /已连接/, 'the product the host says is ready says so')
+})
+
+test('the cockpit prefers the evidence on the node over the details', async () => {
+  // Both places carry evidence. The node is the one the core projects
+  // onto, so it wins; the details stay the fallback for a host that
+  // reports the compute per instance.
+  const { Inspector } = await loadDesktopModule('/src/universe/Inspector.tsx')
+  const root = await render(Inspector, {
+    runtime: runtime(),
+    space: space(),
+    projectId: 1,
+    statuses: { 'planet-1': 'running' },
+    routeStatuses: {},
+    nodes: {
+      'planet-1': {
+        agent: 'codex',
+        id: 'node-1',
+        title: '资料取证',
+        kind: 'agent',
+        state: 'running',
+        detail: '',
+        sessionId: null,
+        energy: { model: 'node-model' },
+      },
+    },
+    flows: [],
+    choices: [],
+    onBindNode: () => {},
+    details: {
+      'planet-1': {
+        inputs: [],
+        outputs: [],
+        events: [],
+        allowed: [],
+        energy: { model: 'detail-model' },
+      },
+    },
+    controls: [],
+    onBindWorkflow: () => {},
+    onRenamePlanet: () => {},
+    onSetRole: () => {},
+    onSetGoal: () => {},
+    onSetWorkingDirectory: () => {},
+    onRemovePlanet: () => {},
+    onRemoveRoute: () => {},
+  })
+  const text = textOf(root)
+  assert.match(text, /node-model/, 'the evidence of the node is the one that is shown')
+  assert.doesNotMatch(text, /detail-model/, 'the details do not overrule the node')
+})

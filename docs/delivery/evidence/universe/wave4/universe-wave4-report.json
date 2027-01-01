@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T00:22:40.843Z",
+  "generatedAt": "2027-01-01T00:44:41.177Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -110,6 +110,45 @@
       ],
       "reconcile": "待对账 宿主没有报告这个实例的结果。未知结果不会被自动重发：先核实，再决定。 核实对账"
     },
+    "command": {
+      "panel": {
+        "cw": 319,
+        "sw": 319
+      },
+      "panelBox": {
+        "left": 921,
+        "right": 1241
+      },
+      "cardBox": {
+        "left": 938,
+        "right": 1225
+      },
+      "card": true,
+      "slots": 5,
+      "slotBoxes": [
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        },
+        {
+          "left": 947,
+          "right": 1216
+        }
+      ],
+      "rows": 8
+    },
     "constellation": {
       "tags": [
         "4 节点",
@@ -195,6 +234,7 @@
   "screenshots": [
     "01-wave4-submitted-review-dark-1280x800.png",
     "02-wave4-energy-and-trace-dark-1280x800.png",
+    "02b-wave4-command-center-energy-dark-1280x800.png",
     "03-wave4-constellation-executable-dark-1280x800.png",
     "04-wave4-light-and-800x560-compact.png",
     "05-wave4-unreported-node-dark-1280x800.png",

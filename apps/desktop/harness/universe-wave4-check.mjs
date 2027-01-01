@@ -403,7 +403,7 @@ try {
   await sleep(1200)
   const energy = await evalJson([
     "(() => {",
-    "  const card = document.querySelector('.uni-energy');",
+    "  const card = document.querySelector('.uni-detail .uni-energy');",
     "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const suggest = document.querySelector('.uni-energy-suggest');",
     "  const hint = document.querySelector('.uni-energy-hint');",
@@ -436,6 +436,59 @@ try {
   assert.match(energy.reconcile, /未知结果不会被自动重发/, 'an unknown result is not sent again')
   assert.match(energy.reconcile, /核实对账/, 'an unknown result can be reconciled')
   await snap('02-wave4-energy-and-trace-dark-1280x800')
+
+  // ---- 3b. the command center holds the same evidence --------------------
+  // The core projects the evidence of the compute onto the node, and the
+  // command center can only read it from there. Its panel is 320px wide:
+  // the card has to fit inside the panel, not run out of it.
+  const commandOpened = await evalJson([
+    "(() => {",
+    "  const button = window.__lr.byText('.universe-bar-right .uni-button', '指挥中心');",
+    "  if (!button) return { opened: false };",
+    "  window.__lr.click(button);",
+    "  return { opened: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(commandOpened.opened, true, 'the command center opened')
+  await sleep(1000)
+  const command = await evalJson([
+    "(() => {",
+    "  const box = (n) => { const r = n.getBoundingClientRect(); return { left: r.left, right: r.right }; };",
+    "  const panel = document.querySelector('.universe-inspector.uni-cc');",
+    "  const card = document.querySelector('.uni-cc .uni-energy');",
+    "  const panelBox = panel ? box(panel) : null;",
+    "  const cardBox = card ? box(card) : null;",
+    "  const slots = card ? [...card.querySelectorAll('.uni-energy-slot')].map(n => box(n)) : [];",
+    "  return {",
+    "    panel: panel ? { cw: panel.clientWidth, sw: panel.scrollWidth } : null,",
+    "    panelBox,",
+    "    cardBox,",
+    "    card: Boolean(card),",
+    "    slots: slots.length,",
+    "    slotBoxes: slots,",
+    "    rows: card ? card.querySelectorAll('.uni-energy-row').length : 0,",
+    "  };",
+    "})()",
+  ].join('\n'))
+  report.checks.command = command
+  assert.equal(command.card, true, 'the command center shows the evidence of the compute')
+  assert.equal(command.slots, 5, 'the five products of the project are listed')
+  assert.ok(command.rows > 0, 'the card reads what the host reported')
+  assert.ok(
+    Boolean(command.panel) && command.panel.sw <= command.panel.cw,
+    'the narrow panel does not scroll sideways',
+  )
+  assert.ok(
+    Boolean(command.cardBox) &&
+      Boolean(command.panelBox) &&
+      command.cardBox.right <= command.panelBox.right + 1,
+    'the card stays inside the panel',
+  )
+  assert.ok(
+    command.slotBoxes.every((b) => !command.cardBox || b.right <= command.cardBox.right + 1),
+    'every product row stays inside the card',
+  )
+  await snap('02b-wave4-command-center-energy-dark-1280x800')
 
   // ---- 4. the constellation and its boundary ----------------------------
   const opened = await evalJson([

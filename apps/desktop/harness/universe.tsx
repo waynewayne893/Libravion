@@ -172,51 +172,6 @@ const MULTIAGENT_DETAILS: Record<string, Record<string, unknown>> = {
     allowed: ['stop'],
   },
   'planet-3': {
-    energy: {
-      model: 'deepseek-v4.1-flash',
-      quota: {
-        label: '周额度 62%',
-        state: '紧张',
-        source: 'native/quota 观测',
-        observedAt: 1767000000000,
-        resetAt: 1767600000000,
-      },
-      budget: {
-        limits: { maxAgentTurns: 2, parallel: 1 },
-        usedAgentTurns: 2,
-        outstanding: 1,
-        unknown: 0,
-        stalePreview: true,
-      },
-      stats: { elapsedMs: 84200, accepted: 3, submitted: 1 },
-      suggestion: {
-        agent: 'codex',
-        reason: '当前 Provider 额度偏紧，建议改由 Codex 接棒复核。',
-      },
-      slots: [
-        {
-          agent: 'codex',
-          ready: true,
-          models: ['gpt-6.3-astra'],
-          stoppable: 1,
-          resume: 'thread',
-          samples: [
-            { group: 'Codex 订阅', remaining: 62, reset: 1767600000000, sampledAt: 1767000000000, allowed: true },
-          ],
-        },
-        {
-          agent: 'antigravity',
-          ready: true,
-          models: ['gemini-4-neon'],
-          stoppable: 0,
-          resume: 'acp',
-          samples: [{ group: 'Gemini Models', remaining: null, reset: null, allowed: null }],
-        },
-        { agent: 'deepseek-harness', ready: false, models: [], stoppable: null, resume: null },
-        { agent: 'grok-build', ready: true, models: ['cursor-agent'], stoppable: 2, resume: 'acp' },
-        { agent: 'minimax-code', ready: false },
-      ],
-    },
     events: [
       {
         id: 'event-5',
@@ -230,7 +185,6 @@ const MULTIAGENT_DETAILS: Record<string, Record<string, unknown>> = {
     allowed: ['reconcile', 'correct', 'complete'],
   },
   'planet-4': {
-    energy: { model: 'cursor-agent 兼容入口' },
     allowed: ['publish', 'revoke'],
     events: [
       {
@@ -287,6 +241,55 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
     requestId: 'req-0b44',
     // The host registered the request but never confirmed the run.
     state: 'running',
+    // The evidence of the compute, on the node. That is where the wiring
+    // list says the core line will hang it: the command center can only
+    // read the node. The details of another instance keep the fallback
+    // path alive.
+    energy: {
+      model: 'deepseek-v4.1-flash',
+      quota: {
+        label: '周额度 62%',
+        state: '紧张',
+        source: 'native/quota 观测',
+        observedAt: 1767000000000,
+        resetAt: 1767600000000,
+      },
+      budget: {
+        limits: { maxAgentTurns: 2, parallel: 1 },
+        usedAgentTurns: 2,
+        outstanding: 1,
+        unknown: 0,
+        stalePreview: true,
+      },
+      stats: { elapsedMs: 84200, accepted: 3, submitted: 1 },
+      suggestion: {
+        agent: 'codex',
+        reason: '当前 Provider 额度偏紧，建议改由 Codex 接棒复核。',
+      },
+      slots: [
+        {
+          agent: 'codex',
+          ready: true,
+          models: ['gpt-6.3-astra'],
+          stoppable: 1,
+          resume: 'thread',
+          samples: [
+            { group: 'Codex 订阅', remaining: 62, reset: 1767600000000, sampledAt: 1767000000000, allowed: true },
+          ],
+        },
+        {
+          agent: 'antigravity',
+          ready: true,
+          models: ['gemini-4-neon'],
+          stoppable: 0,
+          resume: 'acp',
+          samples: [{ group: 'Gemini Models', remaining: null, reset: null, allowed: null }],
+        },
+        { agent: 'deepseek-harness', ready: false, models: [], stoppable: null, resume: null },
+        { agent: 'grok-build', ready: true, models: ['cursor-agent'], stoppable: 2, resume: 'acp' },
+        { agent: 'minimax-code', ready: false },
+      ],
+    },
     lock: { requestId: 'req-0b44', attempt: 2, since: 1767000012000, reason: '回包未到达' },
   },
   'planet-4': {

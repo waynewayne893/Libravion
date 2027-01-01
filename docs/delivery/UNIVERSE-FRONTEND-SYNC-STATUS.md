@@ -38,12 +38,13 @@
 - `apps/desktop/test/universe-contract-alignment.test.mjs`（9 项）：读取核心线已提交的 `workflowProjection.ts`、`adapters/workflow.ts` 与 `workflow/contract.ts`，钉住视图依赖的字段名、动作名、状态名与执行阶段名，另含节点绑定候选的四个名字（`NodeChoice` 是 Pick，名字带引号，用成员名断言而不是字段名断言）。核心线一改名即报错，前端不用等截图才发现界面空了。
 - 接线清单也在守卫里：清单是核心线的工作单（哪些契约已有但没投影、哪些契约尚无），守卫按**字段名**核对核心线的投影类型与契约与清单是否还对得上——核心线一旦投影了其中之一（或把 B 类的一项定进了契约），守卫就报错说「该接了／该改写成 A 类了」。名字按字段比而不按词比，因为 `lock` 在 `blocked` 里、`publication` 在 `publicationCount` 里。
 - `apps/desktop/test/universe-readonly-degradation.test.mjs`（11 项）：三个宿主回调（节点动作、运行控制、目标提交）缺席时，对应动作都禁用、原因写进 `title` 属性；给了回调就重新可用。目标提交那一处另有可见文案。打开会话的四种结果、以及「宿主没报告节点」与「宿主没开放操作」两种说法，各钉一种。
-- `apps/desktop/test/universe-projection-read.test.mjs`（4 项）：预算胶囊读节点上的 `budget`，算力卡读节点上的 `energy`（详情为回退）——视图向核心线承诺的读法；另用核心线的真实形状（`ProjectBudget` 带四个视图不读的字段、`EnergyFrame` 只有 projectId 与 slots）验一遍接上之后是什么样。核心线要换挂法先改这个测试。
+- `apps/desktop/test/universe-projection-read.test.mjs`（7 项）：预算胶囊读节点上的 `budget`，算力卡读节点上的 `energy`（详情为回退）——视图向核心线承诺的读法；另用核心线的真实形状（`ProjectBudget` 带四个视图不读的字段、`EnergyFrame` 只有 projectId 与 slots）验一遍接上之后是什么样。本轮再加两项把「节点为准」钉住：指挥中心只能从节点读算力证据；驾驶舱在节点与实例详情都有证据时以节点为准，详情不越权。核心线要换挂法先改这个测试。
 - 守卫自己也受检：最后一项把宿主的声明文本复制一份改名（字段改名、Pick 去掉成员、状态缺失、动作标签删除、执行阶段缺失），逐条确认对应的检查会失败——不会判失败的守卫等于没有守卫。副本是从真实声明文本用模式派生的，不是写死的源码行：核心线只改排版（成员换序、类型换名）时它不会误报，已用一份改过排版的宿主源码副本验证过。宿主文件全程未被改动。块的收尾按括号深度数，不靠「下一个换行加大括号」，所以核心线把映射或类型写成一行时，块不会越界吞掉后面的声明；联合类型的跨度按声明结束取，核心线把联合折成多行（竖线在前或在后）也不会只剩第一行。读声明之前先去掉注释：注释可能带花括号，也可能带一个成员的名字——不去掉，注释会让块越界、让联合截断（误报），也会让注释里残留的名字冒充成员（漏报）。已验证的排版变化有五种：成员换序、类型换名、映射与类型块压成一行、联合折成多行（竖线在前或在后）、注释里带花括号或带引号——这五种下守卫都既不误报也不漏报，各用一份改过排版的宿主源码副本跑过；另有一份「成员被删、注释里还留着名字」的副本，守卫照旧报错。
 
 　　两条已知限制，写在这里免得集成时踩：宿主源码里带正则字面量会干扰去注释的扫描（三个被守卫的文件今天都没有，去掉注释与字符串后一个斜杠都不剩）；联合的跨度把任何带引号字符串的行都当成员，所以紧跟在联合后面、且不是 export 的顶层语句会被吞进去——这只可能造成漏报，不会误报，而三个文件里都没有这种语句。
 - `apps/desktop/test/universe-wave4.test.mjs` 增一项「节点绑定下拉说清节点类型」：`human`／`approval`／`agent`／`checkpoint` 四个 kind 的中文、契约没命名的 kind 原样保留、缺失写「宿主未报告」。
 - `apps/desktop/harness/universe-wave4-check.mjs` 第 7 步：演示页提供真实的绑定候选，展开「节点配置」后断言下拉写「标题 · 节点类型 · ID」、三种 kind 都出现、当前绑定的节点在列且不是禁用项，留 `06-wave4-node-kind-dark-1280x800.png` 作证。
+- `apps/desktop/harness/universe-wave4-check.mjs` 第 3b 步（本轮新增）：打开指挥中心，断言同一份算力证据在 320px 面板里出现、五个产品槽位都在、卡片与每一条槽位行都不越出面板、面板本身不横向滚动；留 `02b-wave4-command-center-energy-dark-1280x800.png` 作证。这条断言在样式退回原样时确实会失败，不是只会通过的摆设。
 
 ## 逐项对齐（Stage 4 审计，核心线 `3c3a3b2`）
 
@@ -81,9 +82,9 @@
 | --- | --- |
 | 保留 Pod、抽屉 | 五道截图门禁（wave1–wave4、stage1），双窗口暗/亮主题 |
 | 键盘交互 | 仓库自带的 `test/keyboard-reach.test.mjs`：静态扫描 `src/` 下所有 `.tsx`，要求每个 button 与 link 声明自己的位置（WKWebView 里没有 tabIndex 的按钮不在顺序焦点里） |
-| 消费投影 | `test/universe-contract-alignment.test.mjs`（8 项，钉住核心线已提交类型的字段名）＋下面这份逐字段接线清单 |
+| 消费投影 | `test/universe-contract-alignment.test.mjs`（9 项，钉住核心线已提交类型的字段名）＋下面这份逐字段接线清单 |
 | 转发用户意图 | Stage 4 的 props 与回调逐项审计（见上方「逐项对齐」表）；`onRequestAction` 的原因是第 4 位参数 |
-| 缺回调时降级只读 | `test/universe-readonly-degradation.test.mjs`（9 项）：三个宿主回调（节点动作、运行控制、目标提交）缺席时，对应的动作都禁用，原因写进 `title` 属性；目标提交那一处另有可见文案。打开会话有四种结果：没有会话、宿主还没给入口、宿主给��入口但匹配不到、可以打开。视图分不出「宿主没给接口」「这个空间没绑定已观测的工作流」「宿主匹配不到会话」这三种宿主侧原因，所以那一支只说「还没有提供打开这个会话的入口」，不替宿主断具体哪一种。**已知限制**：禁用控件的原生提示在 WKWebView 上不一定出现，所以「写明原因」是 title 属性里的字，不是用户一定看得见的字 |
+| 缺回调时降级只读 | `test/universe-readonly-degradation.test.mjs`（11 项）：三个宿主回调（节点动作、运行控制、目标提交）缺席时，对应的动作都禁用，原因写进 `title` 属性；目标提交那一处另有可见文案。打开会话有四种结果：没有会话、宿主还没给入口、宿主给��入口但匹配不到、可以打开。视图分不出「宿主没给接口」「这个空间没绑定已观测的工作流」「宿主匹配不到会话」这三种宿主侧原因，所以那一支只说「还没有提供打开这个会话的入口」，不替宿主断具体哪一种。**已知限制**：禁用控件的原生提示在 WKWebView 上不一定出现，所以「写明原因」是 title 属性里的字，不是用户一定看得见的字 |
 
 ## 待核心线接线（逐字段，核自核心线 `08eee80` 的已提交类型）
 
@@ -95,7 +96,7 @@
 | --- | --- | --- | --- |
 | `Inspector` 成果摘录区 | `node.publicationCount` | `NodeRun.publicationCount?: number` | `WorkflowNodeProjection` 未带 |
 | `Inspector` 补查待办 | `node.followUp` | `NodeRun.followUp?: { sourceId, auditors }` | `WorkflowNodeProjection` 未带（`question` 契约里还没有，前端按可选读） |
-| `EnergyCard` 算力证据 | `details[planetId].energy` | `workflow/energy.ts` 的 `EnergyFrame` / `EnergySlot` / `Sample` | `PlanetDetails` 没有 energy 位 |
+| `EnergyCard` 算力证据 | 节点投影的 `energy`（指挥中心只能从节点读），驾驶舱另有详情回退 | `workflow/energy.ts` 的 `EnergyFrame` / `EnergySlot` / `Sample` | 节点投影与 `PlanetDetails` 都没有 energy 位 |
 | `CommandCenter` 预算胶囊 | `node.budget` | `Flow.projectBudget`（`limits` / `usedAgentTurns` / `outstanding` / `unknown` / `blocked`） | `UniverseProjection` 没有预算位；`hostWorkflow.ts` 的 `view()` 也没返回 |
 | Universe 顶栏提示 | `projection.note` | `Flow.budgetUnavailable`、`Flow.requirementsUnavailable` | `hostWorkflow.ts` 的 note 链只覆盖 `executionUnavailable` 与 `publicationsUnavailable` |
 | `Constellation` 可执行星座卡 | 暂无：星座卡现在读的是本地模板，宿主那一版还没有取法 | `NodeSpec` 的 `role`／`fallback`／`acceptance`／`goal`／`energy`（`Requirement`：complexity／preference／candidate） | 核心线的 `NodeChoice = Pick<NodeSpec, 'id'｜'title'｜'agent'｜'kind'>` 只投影四个字段，验收标准、角色、备用 Agent 与分配偏好都没有真实来源 |
@@ -115,7 +116,9 @@
 
 　　视图的读法由 `test/universe-projection-read.test.mjs` 钉住：预算胶囊读节点上的预算，算力卡读节点上的证据（实例详情是回退）；另用核心线的真实形状（`ProjectBudget` 带四个视图不读的字段、`EnergyFrame` 只有 projectId 与 slots）验一遍接上之后是什么样。核心线若要换一种挂法，先改这个测试。
 
-　　**已知缺陷（待修）**：把算力证据挂到节点上时，指挥中心里那张卡在 320px 窄面板里会被横向裁切——卡片的槽位行内容把它撑得比面板宽。演示页因此仍把证据放在实例详情（回退路径），节点路径只有单测覆盖，指挥中心那张卡暂无演示与门禁覆盖。
+　　**这处缺陷已修**（本轮）：算力证据挂到节点上时，指挥中心里那张卡会被横向裁切。根因不在槽位行，而是全局 `styles.css` 的 `header { display:flex … }` 把指挥中心的 `<header class="uni-cc-head">` 变成了横排——标题、预算胶囊、算力卡并排一行，整行最小宽度 424px 超过面板的 319px，内容被面板裁掉。现在 `.uni-cc-head` 改回竖排并拉伸（同时去掉从全局规则漏进来的应用栏底色与右边距），卡片与每一条槽位行都收在面板内。
+
+　　演示页的证据改挂到节点投影（接线清单里核心线要挂的位置），指挥中心那张卡第一次出现在演示里；wave4 门禁新增一步，在真实浏览器里断言卡片与每一条槽位行都不越界、面板不横向滚动。这条断言有判别力：把样式退回修坏的状态，门禁当场报「the narrow panel does not scroll sideways」。
 
 ### B · 契约尚无，核心线需先定形状
 
@@ -148,17 +151,17 @@
 - 两条线相对共同基线都改过的视图文件有 **6 个**：`universe/Planet.tsx`、`universe/Inspector.tsx`、`universe/CommandCenter.tsx`、`universe/SpaceCanvas.tsx`、`universe/Constellation.tsx`、`universe/universe.css`；手工调和时这几处的取舍是：保留核心线的接线（`PodActions.live`/`review`、`actionVersion`、`onProposeGoal(agent, goal, review)`、`projectFlow` 的路线判定），保留前端的契约措辞与证据态（`已派发等待响应`/`执行中`/`在途`/`在途 · 未观测`/`状态未知`、布局线不带运行色、驳回原因随请求上行）。
 - **本分支已把核心线 `08eee80` 合进自己的历史**（`git merge-base --is-ancestor 08eee80 HEAD` 为真）：集成方若先把核心线合进基线、再合本分支，git 的三方合并以 `08eee80` 为共同祖先，剩下要处理的只有前端视图的改动，其余文件在 git 层面没有冲突。**这个结论的前提是「Track B 的顶端仍是 `08eee80`」**——已核过远端 `origin/feat/native-multi-agent-core` 的顶端此刻正是 `08eee80`；若它又落地新提交，两条线都改过的那 6 个视图文件就是和解点。
 
-### 这个 PR 在 GitHub 上会显示 153 个文件
+### 这个 PR 在 GitHub 上会显示 154 个文件
 
 　　PR 的 base 仍是 Build 686 的基线 `175eaa6`，它**不含**核心线的提交，所以 GitHub 上的差异是 153 个文件，而不是前端自有的那些：
 
 | 构成 | 数量 | 说明 |
 | --- | --- | --- |
 | 核心线继承的 | 104 | 核心线 `08eee80` 相对基线的全部改动，本分支原样带着 |
-| 前端独有的 | 49 | 5 个视图文件、5 个 harness、5 个测试、2 份登记文档，加 31 个证据文件 |
+| 前端独有的 | 50 | 5 个视图文件、5 个 harness、6 个测试、2 份登记文档，加 32 个证据文件 |
 | 两条线都改过 | 6 | 上面那六个视图文件，是手工调和时唯一要逐处取舍的地方 |
 
-　　三个数对得上：相对核心线 `08eee80`，本线增量 **55** 个（24 个自有 + 31 个证据）；相对基线 `175eaa6`，PR 可见 **153** 个（104 + 49）；而 **49 = 55 − 6**，减掉的正是两条线都改过的那六个视图文件。
+　　三个数对得上：相对核心线 `08eee80`，本线增量 **56** 个（24 个自有 + 32 个证据）；相对基线 `175eaa6`，PR 可见 **154** 个（104 + 50）；而 **50 = 56 − 6**，减掉的正是两条线都改过的那六个视图文件。
 
 　　**建议的合入顺序：先 Track B（核心线），再 Track C（本分支）**。先合核心线时，本分支是它的后代，git 的三方合并以 `08eee80` 为共同祖先，前端带来的增量只有 55 个文件（24 个自有 + 31 个证据），全部是核心线此后没有再动过的文件——零冲突。
 
@@ -168,28 +171,28 @@
 
 ### 合入边界可复核
 
-　　本分支相对核心线 `08eee80` 的差异共 55 个文件：24 个自有（11 个视图文件、5 个 harness、5 个测试、两份文档）加 31 个证据文件。核心线归属的文件（`universe/adapters/`、`src/workflow/`、`universe/DesktopUniverse.tsx`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`universe/sharedContext.ts`、`universe/model.ts`）与共享边界文件（`universe/Universe.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/templates.ts`、`universe/workflowScope.ts`、`universe/workflowLayout.ts`）**逐字节一致**；禁止触碰的路径（`src-tauri/`、`src/workflow/`、`WorkflowPanel.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/DesktopUniverse.tsx`、`universe/adapters/`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`src/types/`）一行未动。
+　　本分支相对核心线 `08eee80` 的差异共 56 个文件：24 个自有（11 个视图文件、5 个 harness、6 个测试、两份文档）加 32 个证据文件。核心线归属的文件（`universe/adapters/`、`src/workflow/`、`universe/DesktopUniverse.tsx`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`universe/sharedContext.ts`、`universe/model.ts`）与共享边界文件（`universe/Universe.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/templates.ts`、`universe/workflowScope.ts`、`universe/workflowLayout.ts`）**逐字节一致**；禁止触碰的路径（`src-tauri/`、`src/workflow/`、`WorkflowPanel.tsx`、`Desktop.tsx`、`Alpha2App.tsx`、`universe/DesktopUniverse.tsx`、`universe/adapters/`、`universe/desktopBinding.ts`、`universe/persistence.ts`、`src/types/`）一行未动。
 
 　　复核命令（在合入方的仓库里，把 `08eee80` 换成核心线的实际检查点）：
 
 　　PR 描述里的每个数字都应当由实际值重算，而不是手抄：改完代码后取一次 HEAD、文件数、测试项数、证据张数，与描述逐个比对——只搜「已知的旧字符串」查不出「字段本身过期」（HEAD 就是这样漏掉过的）。
 
 ```sh
-# 这个 PR 在 GitHub 上会显示的文件数（应为 153）
+# 这个 PR 在 GitHub 上会显示的文件数（应为 154）
 git diff --name-only 175eaa6 HEAD | wc -l
 # 其中核心线继承的（应为 104）
 git diff --name-only 175eaa6 08eee80 | wc -l
-# 其中前端独有的（应为 49；= 本线增量 55 − 两条线都改过的 6）
+# 其中前端独有的（应为 50；= 本线增量 56 − 两条线都改过的 6）
 comm -23 <(git diff --name-only 175eaa6 HEAD | sort) \
          <(git diff --name-only 175eaa6 08eee80 | sort) | wc -l
-# 本线相对核心线的增量（应为 55：24 个自有 + 31 个证据）
+# 本线相对核心线的增量（应为 56：24 个自有 + 32 个证据）
 git diff --name-only 08eee80 HEAD | wc -l
 
 # 「零冲突」的两个前提
 git rev-parse --short origin/feat/native-multi-agent-core   # 此刻应为 08eee80
 git merge-base --is-ancestor 08eee80 HEAD && echo 是本分支的祖先
 
-# 前端相对核心线的增量（应为 53）：22 个源码与文档 + 31 个证据
+# 前端相对核心线的增量（应为 56）：24 个源码与文档 + 32 个证据
 git diff --name-only 08eee80 HEAD | wc -l
 
 # 两条线都改过的文件（应列出 6 个视图文件，那是手工调和的唯一要点）

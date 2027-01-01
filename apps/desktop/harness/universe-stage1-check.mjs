@@ -378,7 +378,7 @@ try {
   assert.match(shared.budget, /并发 1/, 'the concurrency of the project is written down')
   assert.match(shared.budgetNote, /新派发暂停/, 'a reached limit says what it stops')
   assert.match(shared.budgetNote, /仍可验收成果、保存摘录与停止/, 'a reached limit keeps the rest alive')
-  await snap('04-stage1-shared-excerpts-and-light-800x560')
+  await snap('04-stage1-shared-excerpts-command-center-dark-1280x800')
 
   await evalJson([
     "(() => { document.documentElement.dataset.theme = 'light'; return true; })()",
