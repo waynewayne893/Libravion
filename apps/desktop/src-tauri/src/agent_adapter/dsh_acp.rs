@@ -782,6 +782,12 @@ pub struct AcpConfigCatalog {
     pub efforts: Vec<AcpEffortOption>,
     pub current_model: Option<String>,
     pub current_effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode_config_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<AcpModeOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_mode: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -802,6 +808,14 @@ pub struct AcpEffortOption {
     pub description: Option<String>,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpModeOption {
+    pub value: String,
+    pub name: String,
+    pub description: Option<String>,
+}
+
 // DSH Preview may recompute the effort selector on a model change. Keep
 // the exact model list (including provider groups) and explicit selection.
 // Strict live ACP and effort-only changes still require full equality.
@@ -810,6 +824,9 @@ fn preview_model_refresh(expected: &AcpConfigCatalog, got: &AcpConfigCatalog) ->
         || got.current_model != expected.current_model
         || got.models != expected.models
         || got.models.iter().filter(|m| Some(&m.value) == got.current_model.as_ref()).count() != 1
+        || got.mode_config_id != expected.mode_config_id
+        || got.current_mode != expected.current_mode
+        || got.modes != expected.modes
     {
         return false;
     }
@@ -909,10 +926,38 @@ impl AcpConfigCatalog {
                         }
                     }
                 }
+            } else if category == "mode" || id == "mode" {
+                if out.mode_config_id.is_some() {
+                    return Err(AcpError::Protocol("duplicate mode selector".into()));
+                }
+                out.mode_config_id = Some(id.to_string());
+                out.current_mode = opt_str(option, "currentValue");
+                let mut seen = BTreeSet::new();
+                if let Some(choices) = option.get("options").and_then(Value::as_array) {
+                    for choice in choices {
+                        if choice.get("options").is_some() || choice.get("group").is_some() {
+                            return Err(AcpError::Protocol("invalid mode option".into()));
+                        }
+                        let value = required_str(choice, "value", "mode option")?;
+                        if !seen.insert(value.clone()) {
+                            return Err(AcpError::Protocol("ambiguous mode option".into()));
+                        }
+                        out.modes.push(AcpModeOption {
+                            value,
+                            name: opt_str(choice, "name").unwrap_or_default(),
+                            description: opt_str(choice, "description"),
+                        });
+                    }
+                }
             }
         }
         if out.model_config_id.is_some() && out.model_config_id == out.effort_config_id {
             return Err(AcpError::Protocol("collision between model and reasoning selectors".into()));
+        }
+        if out.mode_config_id.is_some()
+            && (out.mode_config_id == out.model_config_id || out.mode_config_id == out.effort_config_id)
+        {
+            return Err(AcpError::Protocol("collision between mode and model/reasoning selectors".into()));
         }
         Ok(out)
     }
@@ -922,6 +967,9 @@ impl AcpConfigCatalog {
     }
     pub fn effort_value_allowed(&self, value: &str) -> bool {
         self.efforts.iter().any(|e| e.value == value)
+    }
+    pub fn mode_value_allowed(&self, value: &str) -> bool {
+        self.modes.iter().any(|m| m.value == value)
     }
 }
 
@@ -2528,6 +2576,16 @@ impl AcpConfigCatalog {
                 return Err(AcpError::Protocol("configOptions current reasoning_effort is not among its discovered options".into()));
             }
         }
+        if let Some(mode_id) = self.mode_config_id.as_deref() {
+            if mode_id.trim().is_empty() {
+                return Err(AcpError::Protocol("configOptions has an empty mode selector".into()));
+            }
+            let current_mode = self.current_mode.as_deref()
+                .ok_or_else(|| AcpError::Protocol("configOptions lacks a current mode value".into()))?;
+            if !self.mode_value_allowed(current_mode) {
+                return Err(AcpError::Protocol("configOptions current mode is not among its discovered options".into()));
+            }
+        }
         Ok(())
     }
 }
@@ -2857,6 +2915,94 @@ pub(crate) mod tests {
         assert!(AcpConfigCatalog::from_config_options(&ambiguous).is_err());
         options[1]["options"][0]["options"] = json!([{"value":"high"},{"value":"high"}]);
         assert!(AcpConfigCatalog::from_config_options(&options).is_err());
+    }
+
+    #[test]
+    fn agy_1_6_7_config_options_discover_modes_and_stay_backwards_compatible() {
+        let agy_options = json!([
+            {
+                "id": "model",
+                "name": "Model",
+                "category": "model",
+                "type": "select",
+                "currentValue": "gemini-4-neon",
+                "options": [
+                    { "value": "gemini-4-neon", "name": "Gemini Neon" },
+                    { "value": "claude-opus-5-5", "name": "Claude Opus 5.5" },
+                    { "value": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5" }
+                ]
+            },
+            {
+                "id": "thought_level",
+                "name": "Thinking Level",
+                "category": "thought_level",
+                "type": "select",
+                "currentValue": "high",
+                "options": [
+                    { "value": "low", "name": "Low" },
+                    { "value": "medium", "name": "Medium" },
+                    { "value": "high", "name": "High" },
+                    { "value": "xhigh", "name": "Extra" }
+                ]
+            },
+            {
+                "id": "mode",
+                "name": "Mode",
+                "category": "mode",
+                "type": "select",
+                "currentValue": "default",
+                "options": [
+                    { "value": "default", "name": "Default", "description": "Ask before edits and commands, per your permission settings." },
+                    { "value": "accept-edits", "name": "Accept edits", "description": "Approve file edits in the workspace without asking." },
+                    { "value": "auto", "name": "Auto", "description": "Approve edits and safe commands; ask before irreversible actions." },
+                    { "value": "plan", "name": "Plan", "description": "Plan carefully before executing a task." }
+                ]
+            }
+        ]);
+        let cfg = AcpConfigCatalog::from_config_options(&agy_options).unwrap();
+        cfg.validate_for_binding().unwrap();
+        assert_eq!(cfg.models.len(), 3);
+        assert!(cfg.model_value_allowed("claude-opus-5-5"));
+        assert_eq!(cfg.efforts.len(), 4);
+        assert_eq!(cfg.mode_config_id.as_deref(), Some("mode"));
+        assert_eq!(cfg.current_mode.as_deref(), Some("default"));
+        assert_eq!(cfg.modes.len(), 4);
+        assert!(cfg.mode_value_allowed("accept-edits"));
+        assert!(cfg.mode_value_allowed("auto"));
+        assert!(cfg.mode_value_allowed("plan"));
+        assert!(!cfg.mode_value_allowed("invented-mode"));
+        // Strict DSH live_options must continue rejecting mode selectors.
+        assert!(AcpConfigCatalog::live_options(&agy_options).is_err());
+
+        // Duplicate mode selector rejected.
+        let mut dup = agy_options.clone();
+        let mode_opt = agy_options[2].clone();
+        dup.as_array_mut().unwrap().push(mode_opt);
+        assert!(AcpConfigCatalog::from_config_options(&dup).is_err());
+
+        // Unknown current mode rejected at binding validation.
+        let mut bad_current = agy_options.clone();
+        bad_current[2]["currentValue"] = json!("yolo");
+        let bad_cfg = AcpConfigCatalog::from_config_options(&bad_current).unwrap();
+        assert!(bad_cfg.validate_for_binding().is_err());
+
+        // Backwards compatibility: legacy catalog JSON without mode fields.
+        let legacy_json = json!({
+            "modelConfigId": "model",
+            "effortConfigId": "reasoning_effort",
+            "models": [],
+            "efforts": [],
+            "currentModel": null,
+            "currentEffort": null
+        });
+        let legacy: AcpConfigCatalog = serde_json::from_value(legacy_json).unwrap();
+        assert_eq!(legacy.mode_config_id, None);
+        assert!(legacy.modes.is_empty());
+        assert_eq!(legacy.current_mode, None);
+        let serialized = serde_json::to_value(&legacy).unwrap();
+        assert!(serialized.get("modeConfigId").is_none());
+        assert!(serialized.get("modes").is_none());
+        assert!(serialized.get("currentMode").is_none());
     }
 
     #[test]
