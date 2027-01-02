@@ -11,6 +11,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 // program, not the tarball digest. Never execute a shim or a project copy.
 pub(crate) const VERSION: &str = "1.6.2";
 const KNOWN: &[(&str, &str)] = &[
+    // ARM64 agy 1.6.7, verified locally with the exact Google signing requirement
+    // (Developer ID Application: Google LLC (EQHXZ8M8AV), identifier "cli", exact leaf H"765bb3620a0f7a33500da39b20122b1cec41140f").
+    ("1.6.7", "dc6d00ab3927a299eb2acaab8495966a5546b2b03301f11f4ef174e44ce16aa5"),
     // ARM64 agy 1.6.6, verified locally with the exact Google signing requirement.
     ("1.6.6", "af5cb9c6a6a336a42dbaa3333a123dafc7f2bfc2403c030a88a95295007057fc"),
     // ARM64 agy 1.6.5, verified with the same Google signing requirement.
@@ -214,6 +217,25 @@ mod tests {
         assert!(recheck(|| Ok(Some(saved.clone())), |_| Ok(newer.clone())).is_err());
         let notice = newer.binding_notice();
         assert!(notice.contains("1.6.6") && notice.contains("af5cb9c6a6a336a4"));
+        assert!(notice.contains("另行确认运行授权"));
+        assert!(recheck(|| Ok(Some(newer.clone())), |_| Ok(newer.clone())).is_ok());
+    }
+
+    #[test]
+    fn agy_1_6_7_update_requires_rebind_with_identifiable_notice() {
+        let saved = Selection {
+            path: "/用户 测试/.local/bin/agy".into(),
+            fingerprint: "af5cb9c6a6a336a42dbaa3333a123dafc7f2bfc2403c030a88a95295007057fc".into(),
+            version: "1.6.6".into(),
+        };
+        let newer = Selection {
+            version: "1.6.7".into(),
+            fingerprint: "dc6d00ab3927a299eb2acaab8495966a5546b2b03301f11f4ef174e44ce16aa5".into(),
+            ..saved.clone()
+        };
+        assert!(recheck(|| Ok(Some(saved.clone())), |_| Ok(newer.clone())).is_err());
+        let notice = newer.binding_notice();
+        assert!(notice.contains("1.6.7") && notice.contains("dc6d00ab3927a299"));
         assert!(notice.contains("另行确认运行授权"));
         assert!(recheck(|| Ok(Some(newer.clone())), |_| Ok(newer.clone())).is_ok());
     }
