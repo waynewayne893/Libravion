@@ -100,7 +100,7 @@ impl PreviewAgent {
             Self::CursorAgent => "Grok Build",
         }
     }
-    fn from_key(key: &str) -> Option<Self> {
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
         match key {
             "dsh" => Some(Self::Dsh),
             "antigravity" => Some(Self::Antigravity),
@@ -1117,6 +1117,7 @@ enum PreviewTransport {
     MacPersonal {
         inner: Box<mac_observed_acp::MacObservedAcp>,
         filtered: bool,
+        expected_config_echo: Option<(String, Value)>,
     },
 }
 
@@ -1174,9 +1175,33 @@ impl PreviewTransport {
         }
     }
     #[cfg(target_os = "macos")]
+    fn arm_mac_personal_config_echo(&mut self, session_id: &str, raw_options: Value) {
+        if let Self::MacPersonal {
+            filtered: true,
+            expected_config_echo,
+            ..
+        } = self
+        {
+            *expected_config_echo = raw_options
+                .is_array()
+                .then(|| (session_id.to_owned(), raw_options));
+        }
+    }
+    #[cfg(target_os = "macos")]
+    fn clear_mac_personal_config_echo(&mut self) {
+        if let Self::MacPersonal {
+            expected_config_echo,
+            ..
+        } = self
+        {
+            *expected_config_echo = None;
+        }
+    }
+    #[cfg(target_os = "macos")]
     fn drain_mac_personal_harmless(
         inner: &mut mac_observed_acp::MacObservedAcp,
         filtered: bool,
+        expected_config_echo: &mut Option<(String, Value)>,
     ) -> Result<(), AcpError> {
         if !filtered {
             return Ok(());
@@ -1185,7 +1210,9 @@ impl PreviewTransport {
             match inner.try_recv()? {
                 None => return Ok(()),
                 Some(frame)
-                    if is_harmless_metadata_frame(&frame) || is_idle_usage_update(&frame) =>
+                    if is_harmless_metadata_frame(&frame)
+                        || is_idle_usage_update(&frame)
+                        || consume_matching_config_echo(&frame, expected_config_echo) =>
                 {
                     continue
                 }
@@ -1203,6 +1230,33 @@ impl PreviewTransport {
         }
         Err(AcpError::Protocol("excessive idle ACP metadata".into()))
     }
+}
+
+#[cfg(target_os = "macos")]
+fn consume_matching_config_echo(
+    value: &Value,
+    expected: &mut Option<(String, Value)>,
+) -> bool {
+    let is_config_update = value["jsonrpc"] == "2.0"
+        && value.get("id").is_none()
+        && value.get("result").is_none()
+        && value.get("error").is_none()
+        && value.get("method").and_then(Value::as_str) == Some("session/update")
+        && value
+            .pointer("/params/update/sessionUpdate")
+            .and_then(Value::as_str)
+            == Some("config_option_update");
+    if !is_config_update {
+        return false;
+    }
+    // Strictly single-use: any mismatch or second echo fails closed.
+    let Some((expected_sid, expected_options)) = expected.take() else {
+        return false;
+    };
+    expected_options.is_array()
+        && value.pointer("/params/sessionId").and_then(Value::as_str)
+            == Some(expected_sid.as_str())
+        && value.pointer("/params/update/configOptions") == Some(&expected_options)
 }
 
 #[cfg(target_os = "macos")]
@@ -1250,6 +1304,13 @@ impl AcpTransport for PreviewTransport {
             _ => false,
         }
     }
+    fn project_readonly_tool_events(&self) -> bool {
+        match self {
+            #[cfg(target_os = "macos")]
+            Self::MacPersonal { filtered, .. } => *filtered,
+            _ => false,
+        }
+    }
     fn stream_id(&self) -> &str {
         match self {
             #[cfg(target_os = "macos")]
@@ -1270,8 +1331,8 @@ impl AcpTransport for PreviewTransport {
             return t.check_idle().inspect_err(|_| t.revoke());
         }
         #[cfg(target_os = "macos")]
-        if let Self::MacPersonal { inner, filtered } = self {
-            Self::drain_mac_personal_harmless(inner, *filtered)?;
+        if let Self::MacPersonal { inner, filtered, expected_config_echo } = self {
+            Self::drain_mac_personal_harmless(inner, *filtered, expected_config_echo)?;
             return inner.before_control();
         }
         self.inner_mut()
@@ -1284,8 +1345,8 @@ impl AcpTransport for PreviewTransport {
             return t.submit(frame, check, submitted).inspect_err(|_| t.revoke());
         }
         #[cfg(target_os = "macos")]
-        if let Self::MacPersonal { inner, filtered } = self {
-            Self::drain_mac_personal_harmless(inner, *filtered)?;
+        if let Self::MacPersonal { inner, filtered, expected_config_echo } = self {
+            Self::drain_mac_personal_harmless(inner, *filtered, expected_config_echo)?;
             return inner.submit(frame, check, submitted);
         }
         self.inner_mut()
@@ -1303,9 +1364,9 @@ impl AcpTransport for PreviewTransport {
                 if !matches!(err, AcpError::Timeout(_)) { t.revoke(); }
             }),
             #[cfg(target_os = "macos")]
-            Self::MacPersonal { inner, filtered: false } => inner.recv(timeout),
+            Self::MacPersonal { inner, filtered: false, .. } => inner.recv(timeout),
             #[cfg(target_os = "macos")]
-            Self::MacPersonal { inner, filtered: true } => {
+            Self::MacPersonal { inner, filtered: true, expected_config_echo } => {
                 let deadline = Instant::now() + timeout;
                 loop {
                     let remaining = deadline.checked_duration_since(Instant::now())
@@ -1313,6 +1374,10 @@ impl AcpTransport for PreviewTransport {
                         .ok_or_else(|| AcpError::Timeout("filtered ACP receive deadline".into()))?;
                     let value = inner.recv(remaining)?;
                     if is_harmless_metadata_frame(&value) { continue; }
+                    if consume_matching_config_echo(&value, expected_config_echo) { continue; }
+                    if !is_idle_usage_update(&value) {
+                        *expected_config_echo = None;
+                    }
                     return Ok(value);
                 }
             }
@@ -1338,7 +1403,21 @@ impl AcpTransport for PreviewTransport {
             #[cfg(target_os = "macos")]
             Self::MacAntigravity(t) => t.check_idle().inspect_err(|_| t.revoke()).map(|_| None),
             #[cfg(target_os = "macos")]
-            Self::MacPersonal { inner, .. } => inner.try_recv(),
+            Self::MacPersonal { inner, filtered: false, .. } => inner.try_recv(),
+            #[cfg(target_os = "macos")]
+            Self::MacPersonal { inner, filtered: true, expected_config_echo } => {
+                for _ in 0..128 {
+                    match inner.try_recv()? {
+                        Some(frame)
+                            if consume_matching_config_echo(&frame, expected_config_echo) =>
+                        {
+                            continue;
+                        }
+                        other => return Ok(other),
+                    }
+                }
+                Err(AcpError::Protocol("excessive idle ACP metadata".into()))
+            }
             // The client's bounded preflight must see every drained frame.
             Self::Filtered(t) => t.try_recv_frame(),
         }
@@ -3395,6 +3474,10 @@ impl Host {
         let (config, raw_options) = match config_result {
             Ok(pair) => pair,
             Err(AcpError::SelectionDrift { model, effort }) => {
+                #[cfg(target_os = "macos")]
+                if let Some(conn) = inner.connections.get_mut(&agent_key) {
+                    conn.client.transport_mut().clear_mac_personal_config_echo();
+                }
                 if agent == PreviewAgent::MiniMaxCode {
                     if let Some(conn) = inner.connections.get_mut(&agent_key) {
                         conn.minimax_proofs.remove(&sid);
@@ -3424,6 +3507,10 @@ impl Host {
                 return Err("模型设置未确认；消息未发出，请先重新核对设置。".into());
             }
             Err(error) => {
+                #[cfg(target_os = "macos")]
+                if let Some(conn) = inner.connections.get_mut(&agent_key) {
+                    conn.client.transport_mut().clear_mac_personal_config_echo();
+                }
                 if agent == PreviewAgent::MiniMaxCode {
                     if let Some(conn) = inner.connections.get_mut(&agent_key) {
                         conn.minimax_proofs.remove(&sid);
@@ -3511,6 +3598,12 @@ impl Host {
                 format!("{WRITE} · {error}")
             };
             return Err(message);
+        }
+        #[cfg(target_os = "macos")]
+        if agent != PreviewAgent::MiniMaxCode {
+            if let Some(conn) = inner.connections.get_mut(&agent_key) {
+                conn.client.transport_mut().arm_mac_personal_config_echo(&sid, raw_options);
+            }
         }
         inner.book = next;
         Ok(())
@@ -3950,6 +4043,8 @@ impl Host {
         let mut usages = 0usize;
         let mut observed = false;
         let mut last_plan = None;
+        let mut last_reasoning_chunks = 0u32;
+        let mut last_tool_events: Vec<crate::agent_adapter::dsh_acp::AcpToolEventSummary> = Vec::new();
         let mut denial_reported = false;
         let mut cancel_registered = false;
         let mut cancelled_sent = false;
@@ -3957,6 +4052,7 @@ impl Host {
 
         let answer = {
             let conn = inner.connections.get_mut(&key).ok_or("请先连接 Preview")?;
+            let project_activity = conn.client.transport().project_readonly_tool_events();
             let transport = &mut conn.client;
             transport.prompt_streaming(
                 &sid,
@@ -3975,8 +4071,11 @@ impl Host {
                 },
                 &mut submitted,
                 |progress: &AcpPromptProgress| {
+                    let has_activity = project_activity
+                        && (progress.reasoning_chunks > 0 || !progress.tool_events.is_empty());
                     if !observed && (!progress.text.is_empty() || progress.plan.is_some()
-                        || progress.permission_requested || !progress.usage_updates.is_empty()) {
+                        || progress.permission_requested || !progress.usage_updates.is_empty()
+                        || has_activity) {
                         // This is display evidence only. Losing a progress observation
                         // must not interrupt or retry a prompt already submitted.
                         if let Some(gate) = admission { let _ = gate.observe_acp_progress(); }
@@ -3988,6 +4087,20 @@ impl Host {
                         // update as prose or a terminal observation.
                         event(&mut |mut frame: Value| {
                             frame["planCounts"] = json!(last_plan);
+                            emit(frame);
+                        }, "delta", json!(""), None);
+                    }
+                    if project_activity && progress.reasoning_chunks != last_reasoning_chunks {
+                        last_reasoning_chunks = progress.reasoning_chunks;
+                        event(&mut |mut frame: Value| {
+                            frame["reasoningChunks"] = json!(last_reasoning_chunks);
+                            emit(frame);
+                        }, "delta", json!(""), None);
+                    }
+                    if project_activity && progress.tool_events != last_tool_events {
+                        last_tool_events = progress.tool_events.clone();
+                        event(&mut |mut frame: Value| {
+                            frame["toolEvents"] = json!(&last_tool_events);
                             emit(frame);
                         }, "delta", json!(""), None);
                     }

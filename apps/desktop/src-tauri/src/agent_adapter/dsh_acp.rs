@@ -505,6 +505,11 @@ pub trait AcpTransport: Send {
     // Some preview peers echo their selection change before the RPC reply.
     // No other transport gets an exception to topology checks.
     fn preview_config_echo(&self) -> bool { false }
+    /// Whether this transport opts into projecting read-only tool call summaries
+    /// (`tool_call` / `tool_call_update`) instead of failing closed as unsupported.
+    /// Default `false`: DSH Live, plain Preview, and MacAntigravity chat-only
+    /// transports continue rejecting tool updates and locking the turn.
+    fn project_readonly_tool_events(&self) -> bool { false }
     fn before_control(&mut self) -> Result<(), AcpError> { Ok(()) }
     fn submit(&mut self, frame: &Value, check: &mut dyn FnMut() -> Result<(), AcpError>, submitted: &mut bool) -> Result<(), AcpError> {
         check()?;
@@ -1061,6 +1066,50 @@ impl AcpPlanCounts {
     }
 }
 
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
+/// Sanitized, bounded read-only projection of a native ACP tool/command/file event.
+/// Never carries raw arguments, file contents, diffs, stdout, or execution authority.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpToolEventSummary {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub status: String,
+}
+
+fn sanitize_tool_label(raw: &str, max_chars: usize) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '<' | '>'))
+        .take(max_chars)
+        .collect();
+    cleaned.trim().to_owned()
+}
+
+fn map_tool_kind(raw: &str) -> &'static str {
+    match raw {
+        "execute" | "command" | "bash" | "shell" | "terminal" => "command",
+        "edit" | "write" | "patch" | "delete" | "move" | "file" | "file_change" => "file_change",
+        "read" | "search" | "fetch" | "think" | "tool" => "tool",
+        _ => "other",
+    }
+}
+
+fn map_tool_status(raw: &str) -> &'static str {
+    match raw {
+        "pending" => "pending",
+        "in_progress" | "running" => "in_progress",
+        "completed" | "done" | "ok" => "completed",
+        "failed" | "error" => "failed",
+        "cancelled" | "canceled" => "cancelled",
+        _ => "pending",
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpPromptProgress {
@@ -1077,19 +1126,26 @@ pub struct AcpPromptProgress {
     pub message_id: Option<String>,
     pub usage_updates: Vec<AcpUsageUpdate>,
     pub text_chunks: usize,
+    /// Count of private `agent_thought_chunk` frames received during this turn.
+    /// Raw thought text is still discarded immediately at receipt and never retained.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub reasoning_chunks: u32,
+    /// Bounded, sanitized read-only summary of native tool/command/file events.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tool_events: Vec<AcpToolEventSummary>,
 }
 
 impl AcpPromptProgress {
-    fn observe_update(&mut self, msg: &Value, expected_session: &str) -> Result<(), AcpError> {
+    fn observe_update(&mut self, msg: &Value, expected_session: &str, allow_tool_events: bool) -> Result<(), AcpError> {
         if self.invalid {
             return Err(AcpError::Protocol("turn already invalidated".into()));
         }
-        let result = self.apply_update(msg, expected_session);
+        let result = self.apply_update(msg, expected_session, allow_tool_events);
         if result.is_err() { self.invalid = true; }
         result
     }
 
-    fn apply_update(&mut self, msg: &Value, expected_session: &str) -> Result<(), AcpError> {
+    fn apply_update(&mut self, msg: &Value, expected_session: &str, allow_tool_events: bool) -> Result<(), AcpError> {
         if msg.get("method").and_then(Value::as_str) != Some("session/update") {
             return Err(AcpError::Protocol("unexpected notification during prompt".into()));
         }
@@ -1119,8 +1175,53 @@ impl AcpPromptProgress {
             }
             // This branch deliberately does not read or clone the content. The raw
             // notification Value is dropped at receipt and no thought text enters
-            // progress, recovery state, errors, logs or snapshots.
-            "agent_thought_chunk" => {}
+            // progress, recovery state, errors, logs or snapshots. Only the bounded
+            // activity count is surfaced so the UI can show reasoning activity.
+            "agent_thought_chunk" => {
+                self.reasoning_chunks = self.reasoning_chunks.saturating_add(1);
+            }
+            "tool_call" | "tool_call_update" if allow_tool_events => {
+                let id = update
+                    .get("toolCallId")
+                    .or_else(|| update.get("id"))
+                    .and_then(Value::as_str)
+                    .map(|s| sanitize_tool_label(s, 64))
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| format!("event-{}", self.tool_events.len() + 1));
+                let kind = update
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .map(map_tool_kind)
+                    .map(str::to_owned);
+                let title = update
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(|s| sanitize_tool_label(s, 64))
+                    .filter(|s| !s.is_empty());
+                let status = update
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .map(map_tool_status)
+                    .map(str::to_owned);
+                if let Some(existing) = self.tool_events.iter_mut().find(|e| e.id == id) {
+                    if let Some(k) = kind {
+                        existing.kind = k;
+                    }
+                    if let Some(t) = title {
+                        existing.title = t;
+                    }
+                    if let Some(s) = status {
+                        existing.status = s;
+                    }
+                } else if self.tool_events.len() < 32 {
+                    self.tool_events.push(AcpToolEventSummary {
+                        id,
+                        kind: kind.unwrap_or_else(|| "tool".to_owned()),
+                        title: title.unwrap_or_else(|| "工具调用".to_owned()),
+                        status: status.unwrap_or_else(|| "pending".to_owned()),
+                    });
+                }
+            }
             "plan" if update["entries"].is_array() => {
                 self.plan = update["entries"].as_array().and_then(|rows| AcpPlanCounts::snapshot(rows));
             }
@@ -1413,8 +1514,10 @@ impl<T: AcpTransport> AcpClient<T> {
                                     // A response already captured this turn's terminal on
                                     // the same stream. Later updates are duplicate/late
                                     // traffic and must not invalidate the captured reply.
-                                    if let Err(error) = turn.progress.observe_update(&msg, sid) {
-                                        if self.transport.live() { return Err(error); }
+                                    let allow_tool_events = self.transport.project_readonly_tool_events();
+                                    let is_live = self.transport.live();
+                                    if let Err(error) = turn.progress.observe_update(&msg, sid, allow_tool_events) {
+                                        if is_live { return Err(error); }
                                         turn.reason = error.to_string();
                                     }
                                 }
@@ -1484,7 +1587,8 @@ impl<T: AcpTransport> AcpClient<T> {
                             if self.detached_turns.contains(&turn.json_rpc_id) {
                                 turn.progress.invalid = true;
                             } else if turn.late_reply.is_none() {
-                                if let Err(error) = turn.progress.observe_update(&msg, sid) {
+                                let allow_tool_events = self.transport.project_readonly_tool_events();
+                                if let Err(error) = turn.progress.observe_update(&msg, sid, allow_tool_events) {
                                     turn.reason = error.to_string();
                                 }
                             }
@@ -2219,7 +2323,8 @@ impl<T: AcpTransport> AcpClient<T> {
             if method != "session/update" {
                 return Err(AcpError::Protocol("unexpected notification during prompt".into()));
             }
-            progress.observe_update(&msg, session_id)?;
+            let allow_tool_events = self.transport.project_readonly_tool_events();
+            progress.observe_update(&msg, session_id, allow_tool_events)?;
             return Ok(PromptFrame::Continue);
         }
         let response_id = msg.get("id").and_then(Value::as_u64);
@@ -3055,13 +3160,13 @@ pub(crate) mod tests {
             json!([]), json!([{"content":"PRIVATE"}]), json!([item, {"status":"pending"}]),
             json!([{"content":"PRIVATE","priority":"low","status":"fake"}]), json!(vec![item.clone();257]),
         ] {
-            p.observe_update(&plan(json!([item])), "s1").unwrap();
+            p.observe_update(&plan(json!([item])), "s1", false).unwrap();
             assert_eq!(p.plan.unwrap().completed, 1);
             assert!(!serde_json::to_string(&p).unwrap().contains("plan"));
-            p.observe_update(&plan(invalid), "s1").unwrap();
+            p.observe_update(&plan(invalid), "s1", false).unwrap();
             assert_eq!(p, AcpPromptProgress::default());
         }
-        assert!(p.observe_update(&plan(json!([item])), "other").is_err());
+        assert!(p.observe_update(&plan(json!([item])), "other", false).is_err());
         assert!(p.invalid && p.plan.is_none());
         assert!(!serde_json::to_string(&p).unwrap().contains("PRIVATE"));
     }
@@ -3091,6 +3196,48 @@ pub(crate) mod tests {
         let prompt_frames: Vec<_> = client.transport().sent.iter().filter(|m| m["method"] == "session/prompt").collect();
         assert_eq!(prompt_frames.len(), 1);
         assert_eq!(prompt_frames[0]["params"]["prompt"][0]["text"], "hello");
+    }
+
+    #[test]
+    fn live_progress_projects_reasoning_activity_and_tool_events_without_leaking_thoughts() {
+        let mut p = AcpPromptProgress::default();
+        p.observe_update(
+            &update("s1", json!({"sessionUpdate":"agent_thought_chunk","messageId":"m1","content":{"type":"text","text":"PRIVATE_THOUGHT_MUST_NOT_LEAK"}})),
+            "s1",
+            true,
+        ).unwrap();
+        p.observe_update(
+            &update("s1", json!({"sessionUpdate":"tool_call","toolCallId":"tc-1","kind":"execute","title":"Run cargo test <secret>","status":"in_progress","rawInput":{"cmd":"SECRET_CMD"}})),
+            "s1",
+            true,
+        ).unwrap();
+        p.observe_update(
+            &update("s1", json!({"sessionUpdate":"tool_call_update","toolCallId":"tc-1","status":"completed","content":"RAW_STDOUT_MUST_NOT_LEAK"})),
+            "s1",
+            true,
+        ).unwrap();
+        assert_eq!(p.reasoning_chunks, 1);
+        assert_eq!(p.tool_events.len(), 1);
+        assert_eq!(p.tool_events[0].id, "tc-1");
+        assert_eq!(p.tool_events[0].kind, "command");
+        assert_eq!(p.tool_events[0].status, "completed");
+        let serialized = serde_json::to_string(&p).unwrap();
+        assert!(!serialized.contains("PRIVATE_THOUGHT_MUST_NOT_LEAK"));
+        assert!(!serialized.contains("SECRET_CMD"));
+        assert!(!serialized.contains("RAW_STDOUT_MUST_NOT_LEAK"));
+        assert!(!serialized.contains('<'));
+        assert!(!serialized.contains('>'));
+
+        // Strict chat-only transports (allow_tool_events == false) must still fail closed.
+        let mut strict = AcpPromptProgress::default();
+        assert!(matches!(
+            strict.observe_update(
+                &update("s1", json!({"sessionUpdate":"tool_call","toolCallId":"tc-2","kind":"execute","title":"Blocked"})),
+                "s1",
+                false,
+            ),
+            Err(AcpError::Protocol(_))
+        ));
     }
 
     #[test]

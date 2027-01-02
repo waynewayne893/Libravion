@@ -278,11 +278,19 @@ pub(crate) fn verify_runtime(agent: PreviewAgent) -> Result<(String, String)> {
     match agent {
         PreviewAgent::Antigravity => {
             let exe = home.join(".local/bin/agy");
-            let (hex, _pref_fingerprint) = crate::native::chat::standalone_publisher_identity(
+            #[cfg(not(test))]
+            let verified = crate::native::chat::standalone_publisher_identity(
                 &exe,
                 mac_environment::antigravity::REQUIREMENT,
-            )
-            .map_err(|_| "Antigravity 官方签名、路径或 ARM64 程序核验失败")?;
+            );
+            #[cfg(test)]
+            let verified = crate::native::chat::standalone_publisher_identity_for_home_test(
+                &exe,
+                mac_environment::antigravity::REQUIREMENT,
+                Some(&home),
+            );
+            let (hex, _pref_fingerprint) =
+                verified.map_err(|e| format!("Antigravity 官方签名、路径或 ARM64 程序核验失败：{e}"))?;
             Ok((hex, exe.display().to_string()))
         }
         PreviewAgent::Dsh => {
@@ -1235,6 +1243,7 @@ mod tests {
         let mut transport = super::super::PreviewTransport::MacPersonal {
             inner: Box::new(observed),
             filtered: true,
+            expected_config_echo: None,
         };
         let first = transport.recv(Duration::from_secs(2)).unwrap();
         assert_eq!(
@@ -1269,6 +1278,7 @@ mod tests {
         let mut transport = super::super::PreviewTransport::MacPersonal {
             inner: Box::new(observed),
             filtered: true,
+            expected_config_echo: None,
         };
         std::thread::sleep(Duration::from_millis(120));
         assert!(transport.before_control().is_ok());
@@ -1289,11 +1299,81 @@ mod tests {
         let mut bad_transport = super::super::PreviewTransport::MacPersonal {
             inner: Box::new(observed),
             filtered: true,
+            expected_config_echo: None,
         };
         std::thread::sleep(Duration::from_millis(120));
         assert!(bad_transport.before_control().is_err());
         bad_transport.shutdown();
         assert_eq!(bad_transport.mac_personal_exit_confirmed(), Some(true));
+    }
+
+    #[test]
+    fn mac_personal_consumes_single_exact_config_echo_and_rejects_drift_or_replay() {
+        let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let cwd = dir.path().canonicalize().unwrap();
+        let expected_options = json!([{"id":"model","currentValue":"gemini-4-hydrogen"}]);
+        let echo_line = json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "config_option_update",
+                    "configOptions": expected_options
+                }
+            }
+        });
+        let drift_line = json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "config_option_update",
+                    "configOptions": [{"id":"model","currentValue":"claude-opus-5-5"}]
+                }
+            }
+        });
+        let spawn_sh = |script: String| {
+            let (session, stdin, stdout, stderr) =
+                ObserveOnlySession::spawn_interactive(Path::new("/bin/sh"), &["-c", &script], &[], &cwd).unwrap();
+            super::super::PreviewTransport::MacPersonal {
+                inner: Box::new(MacObservedAcp::attach(session, stdin, stdout, stderr)),
+                filtered: true,
+                expected_config_echo: None,
+            }
+        };
+
+        // 1. Single exact-matching echo is consumed cleanly when armed.
+        let mut ok_t = spawn_sh(format!("printf '%s\\n' '{}'; sleep 1", echo_line));
+        ok_t.arm_mac_personal_config_echo("s1", expected_options.clone());
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(ok_t.before_control().is_ok());
+        ok_t.shutdown();
+        assert_eq!(ok_t.mac_personal_exit_confirmed(), Some(true));
+
+        // 2. Replayed second config_option_update after the first is rejected.
+        let mut replay_t = spawn_sh(format!("printf '%s\\n%s\\n' '{}' '{}'; sleep 1", echo_line, echo_line));
+        replay_t.arm_mac_personal_config_echo("s1", expected_options.clone());
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(replay_t.before_control().is_err());
+        replay_t.shutdown();
+        assert_eq!(replay_t.mac_personal_exit_confirmed(), Some(true));
+
+        // 3. Drifted config_option_update is rejected even when armed.
+        let mut drift_t = spawn_sh(format!("printf '%s\\n' '{}'; sleep 1", drift_line));
+        drift_t.arm_mac_personal_config_echo("s1", expected_options.clone());
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(drift_t.before_control().is_err());
+        drift_t.shutdown();
+        assert_eq!(drift_t.mac_personal_exit_confirmed(), Some(true));
+
+        // 4. Unarmed unsolicited config_option_update is rejected.
+        let mut unarmed_t = spawn_sh(format!("printf '%s\\n' '{}'; sleep 1", echo_line));
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(unarmed_t.before_control().is_err());
+        unarmed_t.shutdown();
+        assert_eq!(unarmed_t.mac_personal_exit_confirmed(), Some(true));
     }
 
     #[test]
@@ -1540,4 +1620,250 @@ fn unreadable_authorization_is_not_a_missing_ledger() {
     let schema = read_opt_in(dir.path()).schema;
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     assert_eq!(schema, 0);
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "Requires live local Google-signed agy 1.6.7 and existing Gemini OAuth subscription"]
+fn live_agy_1_6_7_gemini_end_to_end_validation() {
+    use crate::native_preview::{Host, Request};
+    use std::sync::{Arc, Mutex};
+
+    let req = |v: Value| serde_json::from_value::<Request>(v).expect("valid Request JSON");
+    let temp = tempfile::tempdir_in(Path::new("/private/tmp").canonicalize().unwrap()).unwrap();
+    let data_root = temp.path().join("data");
+    let preview_root = temp.path().join("native-preview");
+    fs::create_dir_all(&data_root).unwrap();
+
+    // 1. Auto-discovery & official publisher verification.
+    let (digest, path_label) = verify_runtime(PreviewAgent::Antigravity).expect("verify agy 1.6.7");
+    assert_eq!(digest, "dc6d00ab3927a299eb2acaab8495966a5546b2b03301f11f4ef174e44ce16aa5");
+    println!("CHECK 1 PASS: verified agy 1.6.7 at {path_label} ({}...)", &digest[..16]);
+
+    // 2. Stale 1.6.6 binding must fail closed.
+    let stale_ledger = OptInLedger {
+        schema: 1,
+        agents: BTreeMap::from([(
+            "antigravity".into(),
+            OptInEntry {
+                enabled: true,
+                mode: "personal".into(),
+                pinned_fingerprint: "af5cb9c6a6a336a42dbaa3333a123dafc7f2bfc2403c030a88a95295007057fc".into(),
+                authorized_at: now_secs(),
+            },
+        )]),
+    };
+    write_opt_in(&data_root, &stale_ledger).unwrap();
+    let host = Host::new(preview_root.clone()).with_mac_opt_in_root(data_root.clone());
+    assert!(
+        host.handle(req(json!({"op":"connect","agent":"antigravity"})), |_| {}).is_err(),
+        "stale 1.6.6 binding must be rejected"
+    );
+    assert!(host.close());
+    println!("CHECK 2 PASS: stale 1.6.6 binding rejected");
+
+    // 3. Re-bind to verified 1.6.7 & connect.
+    let fresh_entry = OptInEntry {
+        enabled: true,
+        mode: "personal".into(),
+        pinned_fingerprint: digest.clone(),
+        authorized_at: now_secs(),
+    };
+    let fresh_ledger = OptInLedger {
+        schema: 1,
+        agents: BTreeMap::from([("antigravity".into(), fresh_entry.clone())]),
+    };
+    write_opt_in(&data_root, &fresh_ledger).unwrap();
+    let host = Host::new(preview_root.clone()).with_mac_opt_in_root(data_root.clone());
+    let connected = host
+        .handle(req(json!({"op":"connect","agent":"antigravity"})), |_| {})
+        .expect("connect agy 1.6.7");
+    let agy_state = &connected["agents"]["antigravity"];
+    assert_eq!(agy_state["connected"], true);
+    println!("CHECK 3 PASS: rebound & connected, version={}", agy_state["version"]);
+
+    // 4. Quota guard check BEFORE any prompt send (must allow Gemini, block Claude Opus 5.5).
+    let usage = read_agy_quota_json(&fresh_entry, || true).expect("read agy usage");
+    let gemini_quota = check_agy_quota_value(&usage, "gemini-4-hydrogen").expect("gemini quota allowed");
+    let claude_err = check_agy_quota_value(&usage, "claude-opus-5-5").expect_err("claude 0% must block");
+    println!("CHECK 4 PASS: quota guard OK | gemini={gemini_quota} | claude_blocked={claude_err}");
+
+    // 5. Open session, inspect dynamic models/efforts/modes, select cheapest Gemini + low effort.
+    let opened = host
+        .handle(req(json!({"op":"new","agent":"antigravity"})), |_| {})
+        .expect("new session");
+    let sid = opened["sessions"]
+        .as_array()
+        .and_then(|arr| arr.last())
+        .and_then(|s| s["id"].as_str())
+        .expect("session id")
+        .to_owned();
+    let catalog = &opened["agents"]["antigravity"]["catalog"];
+    let models = catalog["models"].as_array().expect("models");
+    let chosen_model = models
+        .iter()
+        .find_map(|m| m["value"].as_str().filter(|v| *v == "gemini-4-hydrogen"))
+        .or_else(|| models.iter().find_map(|m| m["value"].as_str().filter(|v| *v == "gemini-4-neon")))
+        .expect("gemini model")
+        .to_owned();
+    let has_modes = catalog["modes"].as_array().is_some_and(|m| !m.is_empty());
+    let has_claude = models.iter().any(|m| m["value"].as_str() == Some("claude-opus-5-5"));
+    assert!(has_claude, "expected claude-opus-5-5 in dynamic model catalog");
+    assert!(has_modes, "expected native modes in dynamic catalog");
+    let sel_m = host
+        .handle(req(json!({"op":"select","agent":"antigravity","id":sid,"key":"model","value":chosen_model})), |_| {})
+        .expect("select model");
+    let effort_key = sel_m["sessions"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["config"]["effortConfigId"].as_str())
+        .unwrap_or("thought_level")
+        .to_owned();
+    let _ = host
+        .handle(req(json!({"op":"select","agent":"antigravity","id":sid,"key":effort_key,"value":"low"})), |_| {})
+        .expect("select low effort");
+    let status = host.handle(req(json!({"op":"status"})), |_| {}).unwrap();
+    let next1 = status["agents"]["antigravity"]["next"].as_str().expect("next request id").to_owned();
+    let modes_summary: Vec<&str> = catalog["modes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| m["value"].as_str())
+        .collect();
+    println!("CHECK 5 PASS: session={sid} model={chosen_model} effort=low modes={modes_summary:?} models_count={}", models.len());
+
+    // 6. Real Turn 1 with streaming capture.
+    let stream_events = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let cap = stream_events.clone();
+    let turn1 = host
+        .handle(
+            req(json!({
+                "op":"send","agent":"antigravity","id":sid,"request":next1,
+                "text":"Reply with only the exact token LIBRAVION_LIVE_OK_731 and nothing else.",
+                "selection":{"model":chosen_model,"effort":"low"}
+            })),
+            |ev| cap.lock().unwrap().push(ev),
+        )
+        .expect("turn 1 send");
+    let t1_turn = turn1["sessions"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["history"].as_array())
+        .and_then(|ts| ts.last());
+    let t1_text = t1_turn
+        .and_then(|t| t["outcome"]["text"].as_str())
+        .unwrap_or("");
+    let t1_stop = t1_turn
+        .and_then(|t| t["outcome"]["stopReason"].as_str())
+        .unwrap_or("");
+    let t1_state = t1_turn
+        .and_then(|t| t["state"].as_str())
+        .unwrap_or("");
+    let captured = stream_events.lock().unwrap();
+    let stream_count = captured.len();
+    let stream_kinds: Vec<String> = captured
+        .iter()
+        .map(|ev| ev["kind"].as_str().unwrap_or("?").to_owned())
+        .collect();
+    let has_reasoning_activity = captured.iter().any(|ev| ev.get("reasoningChunks").is_some());
+    drop(captured);
+    assert!(
+        t1_text.contains("LIBRAVION_LIVE_OK_731"),
+        "unexpected turn1 state={t1_state:?} stop={t1_stop:?} reply={t1_text:?} stream_kinds={stream_kinds:?}"
+    );
+    println!("CHECK 6 PASS: turn1 state={t1_state} stop={t1_stop} streaming_events={stream_count} reasoning_activity={has_reasoning_activity} kinds={stream_kinds:?} reply={t1_text:?}");
+
+    // 7. Same-session continuous Turn 2.
+    let next2 = turn1["agents"]["antigravity"]["next"].as_str().expect("next2 request id").to_owned();
+    let turn2 = host
+        .handle(
+            req(json!({
+                "op":"send","agent":"antigravity","id":sid,"request":next2,
+                "text":"Repeat only the exact token you just sent.",
+                "selection":{"model":chosen_model,"effort":"low"}
+            })),
+            |_| {},
+        )
+        .expect("turn 2 send");
+    let t2_turn = turn2["sessions"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["history"].as_array())
+        .and_then(|ts| ts.last());
+    let t2_text = t2_turn
+        .and_then(|t| t["outcome"]["text"].as_str())
+        .unwrap_or("");
+    let t2_stop = t2_turn
+        .and_then(|t| t["outcome"]["stopReason"].as_str())
+        .unwrap_or("");
+    assert!(t2_text.contains("LIBRAVION_LIVE_OK_731"), "unexpected turn2 stop={t2_stop:?} reply={t2_text:?}");
+    println!("CHECK 7 PASS: turn2 stop={t2_stop} reply={t2_text:?}");
+
+    // 8. Disconnect, verify clean exit, reopen fresh Host and verify saved history.
+    let disc = host
+        .handle(req(json!({"op":"disconnect","agent":"antigravity"})), |_| {})
+        .expect("disconnect");
+    assert_eq!(disc["agents"]["antigravity"]["connected"], false);
+    assert!(host.close());
+    assert!(!marker_exists(&preview_root, PreviewAgent::Antigravity));
+    drop(host);
+
+    let reopened_host = Host::new(preview_root.clone()).with_mac_opt_in_root(data_root.clone());
+    let reopened = reopened_host.handle(req(json!({"op":"status"})), |_| {}).unwrap();
+    let saved_turns = reopened["sessions"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["history"].as_array())
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(saved_turns.len(), 2, "expected 2 persisted turns after reopen");
+    println!("CHECK 8 PASS: reopened fresh Host, persisted_turns={}", saved_turns.len());
+
+    // 9. Real cancellation check + clean exit.
+    let rc = reopened_host
+        .handle(req(json!({"op":"connect","agent":"antigravity"})), |_| {})
+        .expect("reconnect");
+    let new_sid = reopened_host
+        .handle(req(json!({"op":"new","agent":"antigravity"})), |_| {})
+        .expect("new cancel session")["sessions"]
+        .as_array()
+        .and_then(|arr| arr.last())
+        .and_then(|s| s["id"].as_str())
+        .unwrap()
+        .to_owned();
+    let _ = reopened_host.handle(req(json!({"op":"select","agent":"antigravity","id":new_sid,"key":"model","value":chosen_model})), |_| {}).unwrap();
+    let _ = reopened_host.handle(req(json!({"op":"select","agent":"antigravity","id":new_sid,"key":effort_key,"value":"low"})), |_| {}).unwrap();
+    let next3 = reopened_host.handle(req(json!({"op":"status"})), |_| {}).unwrap()["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
+    let _ = rc;
+    let host_arc = Arc::new(reopened_host);
+    let sender = host_arc.clone();
+    let sid_c = new_sid.clone();
+    let req_c = next3.clone();
+    let model_c = chosen_model.clone();
+    let worker = std::thread::spawn(move || {
+        sender.handle(
+            serde_json::from_value::<Request>(json!({
+                "op":"send","agent":"antigravity","id":sid_c,"request":req_c,
+                "text":"Count slowly from 1 to 100, writing one number per line with a short word after each number.",
+                "selection":{"model":model_c,"effort":"low"}
+            })).unwrap(),
+            |_| {},
+        )
+    });
+    std::thread::sleep(Duration::from_millis(800));
+    let cancel_res = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":new_sid,"request":next3})), |_| {});
+    let send_res = worker.join().unwrap();
+    let cancel_outcome = send_res.as_ref().ok().and_then(|v| {
+        v["sessions"]
+            .as_array()
+            .and_then(|arr| arr.iter().find(|s| s["id"] == new_sid))
+            .and_then(|s| s["history"].as_array())
+            .and_then(|ts| ts.last())
+            .map(|t| (t["state"].as_str().unwrap_or("").to_owned(), t["outcome"]["stopReason"].as_str().unwrap_or("").to_owned()))
+    });
+    println!("CHECK 9 INFO: cancel_rpc_ok={} send_ok={} outcome={cancel_outcome:?}", cancel_res.is_ok(), send_res.is_ok());
+    let _ = host_arc.handle(req(json!({"op":"disconnect","agent":"antigravity"})), |_| {});
+    assert!(host_arc.close());
+    assert!(!marker_exists(&preview_root, PreviewAgent::Antigravity));
+    println!("CHECK 9 PASS: clean disconnect after cancel, no orphan exit marker");
 }

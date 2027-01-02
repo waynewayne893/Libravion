@@ -15,6 +15,7 @@ use tauri::Manager;
 
 pub(crate) use crate::provider_driver::Provider as LocalAgent;
 pub(crate) mod antigravity;
+pub(crate) mod onboarding;
 pub(crate) mod status;
 mod discovery;
 

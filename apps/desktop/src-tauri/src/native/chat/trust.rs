@@ -239,13 +239,30 @@ pub(crate) fn standalone_publisher_identity(
     path: &Path,
     requirement: &'static str,
 ) -> Result<(String, String)> {
+    standalone_publisher_identity_for_home(path, requirement, release::home())
+}
+
+#[cfg(test)]
+pub(crate) fn standalone_publisher_identity_for_home_test(
+    path: &Path,
+    requirement: &'static str,
+    standalone_home: Option<&Path>,
+) -> Result<(String, String)> {
+    standalone_publisher_identity_for_home(path, requirement, standalone_home)
+}
+
+fn standalone_publisher_identity_for_home(
+    path: &Path,
+    requirement: &'static str,
+    standalone_home: Option<&Path>,
+) -> Result<(String, String)> {
     if !path.is_absolute() || path.canonicalize()?.as_os_str() != path.as_os_str() {
         return Err("需要规范绝对路径".into());
     }
     let verify_dirs = || -> Result<Vec<(u64, u64)>> {
         let mut chain = Vec::new();
         for dir in path.ancestors().skip(1) {
-            let f = checked_entry(dir, release::home(), &mut || {})?;
+            let f = checked_entry(dir, standalone_home, &mut || {})?;
             let metadata = f.metadata()?;
             if !metadata.is_dir() {
                 return Err("安装位置已变更".into());

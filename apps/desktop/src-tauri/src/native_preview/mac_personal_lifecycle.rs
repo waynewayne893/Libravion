@@ -66,6 +66,7 @@ impl Host {
         let transport = PreviewTransport::MacPersonal {
             inner: Box::new(observed),
             filtered,
+            expected_config_echo: None,
         };
         let mut client = AcpClient::new_for_runtime(&runtime_id, transport);
         let fail_mac =
@@ -121,7 +122,9 @@ impl Host {
                 || !crate::mac_environment::antigravity::matches_bound_version(
                     &opt.pinned_fingerprint,
                     &hello.agent_version,
-                ))
+                )
+                || !hello.session_close
+                || !client.supports_agent_auth("oauth-personal"))
         {
             return Err(fail_mac(
                 client,

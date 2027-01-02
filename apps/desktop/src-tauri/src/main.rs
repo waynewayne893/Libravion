@@ -943,6 +943,8 @@ fn main() {
             #[cfg(target_os = "macos")]
             mac_environment::status::check_client,
             #[cfg(target_os = "macos")]
+            mac_environment::onboarding::agent_onboarding_status,
+            #[cfg(target_os = "macos")]
             native_preview::mac_personal_acp::mac_agent_runtime_status,
             #[cfg(target_os = "macos")]
             native_preview::mac_personal_acp::enable_mac_agent_runtime,

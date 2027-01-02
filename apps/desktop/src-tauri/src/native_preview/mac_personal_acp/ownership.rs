@@ -549,4 +549,52 @@ mod tests {
         assert!(!root.join("attempted").exists());
         assert!(fs::read(marker_path(root, AGENT)).unwrap().is_empty());
     }
+
+    #[test]
+    fn drop_unlock_preserves_cross_process_mutual_exclusion() {
+        let dir = dir();
+        let root = dir.path();
+        let marker = marker_path(root, AGENT);
+        let (session, input, _out, _err) = ObserveOnlySession::spawn_guarded(
+            Path::new("/bin/sh"),
+            &["-c", "read line"],
+            &[],
+            root,
+            |_| Ok(()),
+        )
+        .unwrap();
+        let mut owner = None;
+        let _ = session;
+        drop(input);
+        let (s2, i2, _o2, _e2) = ObserveOnlySession::spawn_guarded(
+            Path::new("/bin/sh"),
+            &["-c", "read line"],
+            &[],
+            root,
+            |child| {
+                owner = Some(Claim::arm(root, AGENT, child)?);
+                Ok(())
+            },
+        )
+        .unwrap();
+        let guard = owner.unwrap();
+        // A failed second Claim::open() must NOT release the true owner's lock on Drop.
+        assert!(Claim::open(root, marker.clone()).is_err());
+        // Independent OS process must observe EWOULDBLOCK while `guard` is alive.
+        let status = std::process::Command::new("/usr/bin/python3")
+            .args([
+                "-c",
+                "import fcntl, os, sys; fd=os.open(sys.argv[1], os.O_RDONLY); fcntl.flock(fd, fcntl.LOCK_EX|fcntl.LOCK_NB)",
+                marker.to_str().unwrap(),
+            ])
+            .status()
+            .unwrap();
+        assert!(!status.success(), "foreign process must not acquire flock while Claim is held");
+        // Dropping the true owner releases the lock so a fresh open succeeds.
+        drop(guard);
+        drop(i2);
+        let _ = s2.close_and_observe(Duration::from_secs(1), Duration::from_secs(1), false);
+        let reopened = Claim::open(root, marker);
+        assert!(reopened.is_ok(), "fresh Claim::open() must succeed after true owner drops");
+    }
 }
