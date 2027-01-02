@@ -1113,57 +1113,17 @@ export function Desktop() {
     if (working.current || folderPicking || imagePreview()) return
     setFolderPicking(true)
     setError('')
-    const createdJustNow = draftProjectId === null
-    let projectId = draftProjectId
-    let projectName = draftProjectName
-    let archiveRevision = draftArchiveRevision
     try {
-      if (projectId === null) {
-        const placeholder = name.trim() || '新建本地项目'
-        const revision = projectNavigationVersion.current
-        const created = await queueSelection(() => {
-          if (revision !== projectNavigationVersion.current) throw new Error('选择已更改，请重新确认。')
-          return read({ kind: 'project', name: placeholder })
-        })
-        if (revision !== projectNavigationVersion.current || created.project === null) return
-        setData(created)
-        projectId = created.project
-        projectName = placeholder
-        archiveRevision = created.projects.find(item => item.id === projectId)?.archiveRevision ?? 0
-        setDraftProjectId(projectId)
-        setDraftProjectName(projectName)
-        setDraftArchiveRevision(archiveRevision)
-      }
-      const value = await invoke<unknown>('pick_project_folder', { projectId })
-      const canonicalPath = value && typeof value === 'object'
-        ? (value as { canonicalPath?: unknown }).canonicalPath
-        : undefined
-      if (typeof canonicalPath !== 'string' || !canonicalPath.trim()) {
-        if (createdJustNow && projectId !== null) {
-          await discardNewProjectDraft({
-            projectId,
-            projectName,
-            archiveRevision,
-            hasFolder: false,
-          }).catch(() => {
-            setError('已取消选择文件夹，但未能清理草稿项目，请手动归档。')
-          })
-        }
-        return
-      }
+      // Prefer stateless pick_folder_path so cancelling never leaves a placeholder project in SQLite.
+      const canonicalPath = draftProjectId === null
+        ? await invoke<string | null>('pick_folder_path')
+        : ((await invoke<{ canonicalPath?: unknown } | null>('pick_project_folder', { projectId: draftProjectId }))?.canonicalPath ?? null)
+      if (typeof canonicalPath !== 'string' || !canonicalPath.trim()) return
       const resolved = resolveProjectNameFromFolder(name, autoProjectName, canonicalPath)
       setName(resolved.name)
       setAutoProjectName(resolved.autoName)
       setDraftFolder({ canonicalPath, name: folderBasename(canonicalPath) })
     } catch {
-      if (createdJustNow && projectId !== null) {
-        await discardNewProjectDraft({
-          projectId,
-          projectName,
-          archiveRevision,
-          hasFolder: false,
-        }).catch(() => {})
-      }
       setError('未能选择本地文件夹，请稍后重试。')
     } finally {
       setFolderPicking(false)
@@ -1174,7 +1134,32 @@ export function Desktop() {
     const finalName = (name.trim() || draftFolder?.name || '').trim()
     if (!finalName || working.current || folderPicking) return
     if (draftProjectId === null) {
-      void save({ kind: 'project', name: finalName })
+      if (!draftFolder) {
+        void save({ kind: 'project', name: finalName })
+        return
+      }
+      const folderPath = draftFolder.canonicalPath
+      void run('正在创建项目', async () => {
+        const revision = projectNavigationVersion.current
+        const next = await queueSelection(() => {
+          if (revision !== projectNavigationVersion.current) throw new Error('选择已更改，请重新确认。')
+          return read({ kind: 'project', name: finalName })
+        })
+        if (revision !== projectNavigationVersion.current || next.project === null) return
+        const createdId = next.project
+        try {
+          await invoke('bind_project_folder_path', { projectId: createdId, path: folderPath })
+        } catch {
+          setError('项目已创建，但绑定所选文件夹失败，请在项目设置中重新绑定。')
+        }
+        setData(next)
+        resetNewProjectDraft()
+        setActivePreview(null)
+        setNavigationError('')
+        const location = { view: 'project', projectId: createdId } as const
+        setDestination(location)
+        rememberLocation(location)
+      })
       return
     }
     void run('正在创建项目', async () => {
@@ -1678,6 +1663,13 @@ export function Desktop() {
     if (previewStreaming && preview.stream?.permissionDenied) return '本轮已拒绝工具权限请求。'
     if (previewStreaming && preview.stream?.plan && !preview.stream.cancelRegistered) {
       return '本轮计划 · ' + previewPlanLabel(preview.stream.plan)
+    }
+    if (previewStreaming && preview.stream?.toolEvents?.length && !preview.stream.cancelRegistered) {
+      const latest = preview.stream.toolEvents.at(-1)!
+      return '工具活动 · ' + latest.title + ' · ' + latest.status
+    }
+    if (previewStreaming && (preview.stream?.reasoningChunks ?? 0) > 0 && !preview.stream?.cancelRegistered) {
+      return '思考中 · ' + preview.stream!.reasoningChunks + ' 段'
     }
     if (preview.busy) return previewAgentName + ' 正在执行另一轮，请等待其完成。'
     if (!previewControls.select || !previewState?.next) return '暂时无法发送，请检查连接和模型设置。'

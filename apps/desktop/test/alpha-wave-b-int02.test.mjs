@@ -71,7 +71,7 @@ test('INT-02: Constellation manual draft exposes de-jargonized labels and calls 
 
     const goalBox = draft.findByProps({ 'aria-label': '草稿协作目标' })
     act(() => { goalBox.props.onChange({ target: { value: '完成季度核对并输出依据' } }) })
-    act(() => { buttonByText(draft, '确认并执行').props.onClick() })
+    act(() => { buttonByText(draft, '生成协作草稿').props.onClick() })
     assert.equal(proposals.length, 1)
     assert.equal(proposals[0].layout.planets.length, 2)
     assert.equal(proposals[0].layout.routes.length, 1)

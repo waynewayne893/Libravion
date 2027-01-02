@@ -46,6 +46,7 @@ import { confirmedPreviewDisconnect, type ReconnectResult } from './accountRecon
 import { GoogleAccount, unsupportedNativeHost } from './GoogleAccount'
 import type { GoogleIdentityControls } from './googleIdentity'
 import { MacEnvironment, chooseMacCli, installationLabel, revealCodexInstaller, useMacEnvironment, type MacInspection } from './MacEnvironment'
+import { onboardingActionLabel, parseAgentOnboardingSnapshot, type AgentOnboardingItem } from './agentOnboarding'
 import type { MacActivation } from './MacConnection'
 import './agentAccount.css'
 
@@ -448,11 +449,21 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
     }
   }, [focus?.nonce])
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [onboarding, setOnboarding] = useState<AgentOnboardingItem[]>([])
 
   const offline = hostUnavailable(props, authSnapshot) || props.macEnvironment?.report?.offline === true
   const mac = props.macHost === true
   const fallback = useMacEnvironment(mac && !props.macEnvironment, offline)
   const local = props.macEnvironment ?? fallback
+  async function refreshOnboardingStatus() {
+    if (!mac || offline) { setOnboarding([]); return }
+    try {
+      const raw = await invoke<unknown>('agent_onboarding_status')
+      setOnboarding(parseAgentOnboardingSnapshot(raw))
+    } catch {
+      setOnboarding([])
+    }
+  }
   const unsupportedHost = mac || unsupportedNativeHost()
   const b1 = props.macB1Chat === true && props.codexDiscovered === true
   const unsupported = unsupportedHost && !b1
@@ -888,6 +899,29 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
     return (
       <section className="alpha2-settings-section agent-account mac-agent-account" aria-label="Agent 连接管理">
         {!offline && <MacEnvironment {...local} activation={props.macActivation} busy={!!macTask} />}
+        {!offline && (
+          <div className="alpha2-card" role="region" aria-label="本机 Agent 接入四态总览">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: onboarding.length > 0 ? 8 : 0 }}>
+              <small>本机 Agent 接入四态（安装 / 登录 / 协议 / 连接）</small>
+              <button tabIndex={0} type="button" className="control-button" disabled={!!macTask} onClick={() => { void refreshOnboardingStatus() }}>
+                {onboarding.length > 0 ? '刷新四态' : '检测接入四态'}
+              </button>
+            </div>
+            {onboarding.length > 0 && (
+              <div className="alpha2-diag-grid">
+                {onboarding.map(item => (
+                  <div key={item.agent} className="alpha2-diag-box">
+                    <small>{item.agent}{item.version ? ' · v' + item.version : ''}</small>
+                    <span>{onboardingActionLabel(item.nextAction)}</span>
+                    <span className="agent-account-detail">
+                      安装:{item.installed ? '已安装' : '未安装'} · 登录:{item.authenticated === true ? '已登录' : item.authenticated === false ? '未登录' : STATUS.pending} · 协议:{item.protocolCompatible === true ? '兼容' : item.protocolCompatible === false ? '不兼容' : STATUS.pending} · 连接:{item.connected ? STATUS.connected : STATUS.disconnected}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {installation}
         {offline && <p className="alpha2-settings-note" role="status">
           {props.noProviderMode === null ? '正在确认本机权限，连接与登录暂不可用。' : NO_PROVIDER_REASON}

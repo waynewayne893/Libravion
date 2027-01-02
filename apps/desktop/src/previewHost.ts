@@ -27,7 +27,10 @@ import {
   matchesPreviewTurn,
   previewPermissionDenied,
   previewPlan,
+  previewReasoningChunks,
+  previewToolEvents,
   type PreviewPlan,
+  type PreviewToolEvent,
   resolveCancelReceipt,
   type PreviewAgent,
   type PreviewSession,
@@ -62,6 +65,8 @@ export type PreviewStream = {
   contextUsage?: ContextUsage | null
   permissionDenied?: boolean
   plan?: PreviewPlan | null
+  reasoningChunks?: number | undefined
+  toolEvents?: PreviewToolEvent[] | undefined
   agent: PreviewAgent
   runtime: string
   nativeSession: string
@@ -264,6 +269,9 @@ export function usePreviewHost(
             if (previewStreamDisablesCancel(frame.kind)) cancelAvailable.current = false
             const denied = previewPermissionDenied(frame)
             const plan = previewPlan(frame)
+            const reasoningChunks = previewReasoningChunks(frame)
+            const toolEvents = previewToolEvents(frame)
+            const metaOnly = denied || plan !== undefined || reasoningChunks !== undefined || toolEvents !== undefined
             setStream(current =>
               current &&
               current.agent === operation.agent &&
@@ -275,8 +283,10 @@ export function usePreviewHost(
                     text: current.text + (frame.kind === 'delta' && typeof frame.payload === 'string' ? frame.payload : ''),
                     permissionDenied: denied || current.permissionDenied === true,
                     plan: plan === undefined ? current.plan ?? null : plan,
-                    phase: denied ? '已拒绝工具权限请求' : plan !== undefined ? current.phase : previewStreamPhase(frame.kind),
-                    observedStage: denied || plan !== undefined ? current.observedStage :
+                    reasoningChunks: reasoningChunks === undefined ? current.reasoningChunks : reasoningChunks,
+                    toolEvents: toolEvents === undefined ? current.toolEvents : toolEvents,
+                    phase: denied ? '已拒绝工具权限请求' : (plan !== undefined || reasoningChunks !== undefined || toolEvents !== undefined) ? current.phase : previewStreamPhase(frame.kind),
+                    observedStage: metaOnly ? current.observedStage :
                       previewStreamObservedStage(frame.kind, frame.payload) ?? current.observedStage,
                     cancelRegistered:
                       current.cancelRegistered || frame.kind === 'cancelRegistered',

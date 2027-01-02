@@ -175,6 +175,85 @@ fn unbind_project_folder(window: tauri::WebviewWindow, core: State<'_, Core>, pr
 }
 
 #[tauri::command]
+async fn pick_folder_path(window: tauri::WebviewWindow) -> Ipc<Option<String>> {
+    only_main_window(&window)?;
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        Err("当前仅支持 Windows 和 macOS 文件夹选择器".into())
+    }
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        #[cfg(target_os = "macos")]
+        mac_desktop::installed_only()?;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static PICKING: AtomicBool = AtomicBool::new(false);
+        struct PickerLease;
+        impl Drop for PickerLease {
+            fn drop(&mut self) { PICKING.store(false, Ordering::Release); }
+        }
+        if PICKING.swap(true, Ordering::AcqRel) {
+            return Err("已有文件夹选择器打开".into());
+        }
+        let lease = PickerLease;
+        #[cfg(target_os = "macos")]
+        {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            window
+                .run_on_main_thread(move || {
+                    let choice = project_folder::pick_folder(0)
+                        .and_then(|p| p.map(|p| project_folder::validated_folder(&p)).transpose());
+                    let _ = sender.send(choice);
+                })
+                .map_err(|_| "无法打开文件夹选择器".to_string())?;
+            let (chosen, _lease) = tauri::async_runtime::spawn_blocking(move || {
+                let choice = receiver
+                    .recv()
+                    .map_err(|_| "文件夹选择器未能完成".to_string())
+                    .and_then(|chosen| chosen);
+                (choice, lease)
+            })
+            .await
+            .map_err(|_| "文件夹选择器未能完成".to_string())?;
+            chosen
+        }
+        #[cfg(windows)]
+        {
+            let owner = window.hwnd().map_err(|_| "主窗口不可用")?.0 as isize;
+            let (chosen, _lease) = tauri::async_runtime::spawn_blocking(move || {
+                let choice = project_folder::pick_folder(owner)
+                    .and_then(|p| p.map(|p| project_folder::validated_folder(&p)).transpose());
+                (choice, lease)
+            })
+            .await
+            .map_err(|_| "文件夹选择器未能完成".to_string())?;
+            chosen
+        }
+    }
+}
+
+#[tauri::command]
+fn bind_project_folder_path(
+    window: tauri::WebviewWindow,
+    core: State<'_, Core>,
+    project_id: i64,
+    path: String,
+) -> Ipc<Option<project_folder::ProjectFolder>> {
+    only_main_window(&window)?;
+    #[cfg(target_os = "macos")]
+    mac_desktop::installed_only()?;
+    let canonical = project_folder::validated_folder(std::path::Path::new(&path))?;
+    let bench = window.state::<engineering::Workbench>();
+    let _binding = bench.binding_guard(project_id)?;
+    let mut db = core.db()?;
+    db.require_project(project_id).map_err(|e| e.to_string())?;
+    engineering::check_rebind(&db, project_id)?;
+    project_context::revoke_for_binding(&db, &window.state::<native_preview::Host>(), project_id)
+        .map_err(|e| e.to_string())?;
+    db.bind_project_folder(project_id, &canonical).map_err(|e| e.to_string())?;
+    project_folder::read_binding(&db, project_id)
+}
+
+#[tauri::command]
 async fn pick_project_folder(
     window: tauri::WebviewWindow,
     project_id: i64,
@@ -972,6 +1051,8 @@ fn main() {
             workflow::workflow_request,
             workflow::interlock::workflow_safety,
             workspace,
+            pick_folder_path,
+            bind_project_folder_path,
             pick_project_folder,
             read_project_folder,
             unbind_project_folder,

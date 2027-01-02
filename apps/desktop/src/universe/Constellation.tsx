@@ -692,7 +692,7 @@ export function Constellation({
             className="uni-button is-primary"
             onClick={submitManualDraft}
           >
-            确认并执行
+            生成协作草稿
           </button>
         </section>
       )}

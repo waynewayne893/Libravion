@@ -169,6 +169,13 @@ export function currentPreviewCatalog(snapshot: PreviewSnapshot | null, agent: P
   return candidates?.length === 1 ? candidates[0]?.config ?? null : null
 }
 
+export type PreviewToolEvent = {
+  id: string
+  kind: string
+  title: string
+  status: string
+}
+
 export type PreviewStreamEvent = {
   agent: PreviewAgent
   runtime: string
@@ -182,6 +189,37 @@ export type PreviewStreamEvent = {
   message: string | null
   permissionDenied?: true
   planCounts?: unknown
+  reasoningChunks?: unknown
+  toolEvents?: unknown
+}
+
+export function previewReasoningChunks(frame: PreviewStreamEvent): number | undefined {
+  if (frame.kind !== 'delta' || frame.payload !== '' || frame.message !== null ||
+      frame.permissionDenied || !Object.hasOwn(frame, 'reasoningChunks')) return undefined
+  const value = frame.reasoningChunks
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 100000
+    ? value
+    : undefined
+}
+
+export function previewToolEvents(frame: PreviewStreamEvent): PreviewToolEvent[] | undefined {
+  if (frame.kind !== 'delta' || frame.payload !== '' || frame.message !== null ||
+      frame.permissionDenied || !Object.hasOwn(frame, 'toolEvents')) return undefined
+  const raw = frame.toolEvents
+  if (!Array.isArray(raw) || raw.length > 32) return undefined
+  const items: PreviewToolEvent[] = []
+  for (const row of raw) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return undefined
+    const { id, kind, title, status } = row as Partial<PreviewToolEvent>
+    if (
+      typeof id !== 'string' || !id || id.length > 64 ||
+      typeof kind !== 'string' || !kind || kind.length > 32 ||
+      typeof title !== 'string' || !title || title.length > 64 ||
+      typeof status !== 'string' || !status || status.length > 32
+    ) return undefined
+    items.push({ id, kind, title, status })
+  }
+  return items
 }
 
 export type PreviewPlan = { pending: number; inProgress: number; completed: number }
