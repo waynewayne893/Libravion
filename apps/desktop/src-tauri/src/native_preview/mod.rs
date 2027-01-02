@@ -3830,12 +3830,33 @@ impl Host {
         emit: &mut dyn FnMut(Value),
         mut admission: Option<&mut crate::workflow::Admission>,
     ) -> Result<(), String> {
+        let key = agent.key().to_string();
+        // Register the active cancellation slot at the VERY entry of `send`
+        // (before `check_mac_consent` / `codesign` / `agy usage --json` preflight)
+        // so clicking Stop immediately after Send never hits a registration gap.
+        let _active_guard = {
+            let mut slot = self.active.lock().map_err(|_| UNKNOWN)?;
+            if slot.is_some() {
+                return Err("已有一个 Preview 轮次正在运行，请等待或取消".into());
+            }
+            *slot = Some(Active {
+                workflow: admission.is_some(),
+                agent: key.clone(),
+                id: id.to_string(),
+                request: request.to_string(),
+                cancel: false,
+            });
+            ActiveGuard(&self.active)
+        };
         #[cfg(target_os = "macos")]
         if let Some(conn) = inner.connections.get(agent.key()) {
             if matches!(conn.job, OwnedProcess::MacObserved { .. }) {
                 mac_personal_acp::prompt_billing_guard(agent)?;
             }
             self.check_mac_consent(agent, conn)?;
+            if self.is_active_cancelled(&key, id, request) {
+                return Err("已取消；消息未发出".into());
+            }
             if agent == PreviewAgent::Antigravity && matches!(conn.job, OwnedProcess::MacObserved { .. })
                 && !self.personal_quota_allowed(conn) {
                 return Err("隔离连接不能使用个人账户额度，已阻止发送。".into());
@@ -3847,7 +3868,6 @@ impl Host {
         let handoff = self.check_context_dispatch(
             inner, agent, id, &selection.model, selection.effort.as_deref(), text,
         )?;
-        let key = agent.key().to_string();
         if let Some(error) = &inner.store_error {
             return Err(format!("本地 Preview 记录不可用，已保留原文件：{error}"));
         }
@@ -3970,23 +3990,9 @@ impl Host {
         if request != expected {
             return Err("请求身份与当前快照不一致，未发送".into());
         }
-        // Register the active cancellation slot BEFORE any synchronous preflight
-        // (e.g. `agy usage --json`) so cancelling during preflight aborts immediately
-        // without mutating workflow state or dispatching `session/prompt`.
-        let _active_guard = {
-            let mut slot = self.active.lock().map_err(|_| UNKNOWN)?;
-            if slot.is_some() {
-                return Err("已有一个 Preview 轮次正在运行，请等待或取消".into());
-            }
-            *slot = Some(Active {
-                workflow: admission.is_some(),
-                agent: key.clone(),
-                id: id.to_string(),
-                request: request.to_string(),
-                cancel: false,
-            });
-            ActiveGuard(&self.active)
-        };
+        if self.is_active_cancelled(&key, id, request) {
+            return Err("已取消；消息未发出".into());
+        }
         #[cfg(test)]
         if let Some(hook) = &self.preflight_hook {
             hook(&key, id, request)?;

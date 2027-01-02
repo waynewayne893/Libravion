@@ -1921,3 +1921,125 @@ fn live_agy_1_6_7_gemini_end_to_end_validation() {
     assert!(!marker_exists(&preview_root, PreviewAgent::Antigravity));
     println!("CHECK 9C PASS: clean disconnect after cancel, no orphan exit marker");
 }
+
+#[cfg(test)]
+#[test]
+#[ignore = "Requires live local Google-signed agy 1.6.7 and existing Gemini OAuth subscription"]
+fn live_agy_1_6_7_cancel_9a_9b_only() {
+    use crate::native_preview::{Host, Request};
+    use std::sync::Arc;
+
+    let req = |v: Value| serde_json::from_value::<Request>(v).expect("valid Request JSON");
+    let temp = tempfile::tempdir_in(Path::new("/private/tmp").canonicalize().unwrap()).unwrap();
+    let data_root = temp.path().join("data");
+    let preview_root = temp.path().join("native-preview");
+    fs::create_dir_all(&data_root).unwrap();
+
+    let (digest, _) = verify_runtime(PreviewAgent::Antigravity).expect("verify agy 1.6.7");
+    let fresh_entry = OptInEntry {
+        enabled: true,
+        mode: "personal".into(),
+        pinned_fingerprint: digest,
+        authorized_at: now_secs(),
+    };
+    write_opt_in(&data_root, &OptInLedger {
+        schema: 1,
+        agents: BTreeMap::from([("antigravity".into(), fresh_entry)]),
+    }).unwrap();
+
+    let host_arc = Arc::new(Host::new(preview_root.clone()).with_mac_opt_in_root(data_root));
+    let connected = host_arc.handle(req(json!({"op":"connect","agent":"antigravity"})), |_| {}).expect("connect");
+    let version = connected["agents"]["antigravity"]["version"].as_str().expect("version");
+    assert!(!version.is_empty() && version != "unknown");
+    let opened = host_arc.handle(req(json!({"op":"new","agent":"antigravity"})), |_| {}).expect("new");
+    let sid = opened["sessions"].as_array().and_then(|a| a.last()).and_then(|s| s["id"].as_str()).unwrap().to_owned();
+    let chosen_model = opened["agents"]["antigravity"]["catalog"]["models"].as_array().unwrap()
+        .iter().find_map(|m| m["value"].as_str().filter(|v| *v == "gemini-4-hydrogen"))
+        .unwrap_or("gemini-4-hydrogen").to_owned();
+    let sel_m = host_arc.handle(req(json!({"op":"select","agent":"antigravity","id":sid,"key":"model","value":chosen_model})), |_| {}).unwrap();
+    let effort_key = sel_m["sessions"].as_array().and_then(|a| a.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["config"]["effortConfigId"].as_str()).unwrap_or("thought_level").to_owned();
+    let _ = host_arc.handle(req(json!({"op":"select","agent":"antigravity","id":sid,"key":effort_key,"value":"low"})), |_| {}).unwrap();
+
+    // 9A: cancel immediately during consent/codesign/quota preflight.
+    let next_pre = host_arc.handle(req(json!({"op":"status"})), |_| {}).unwrap()["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
+    let pre_sender = host_arc.clone();
+    let pre_sid = sid.clone();
+    let pre_req = next_pre.clone();
+    let pre_model = chosen_model.clone();
+    let pre_worker = std::thread::spawn(move || {
+        pre_sender.handle_ipc(
+            serde_json::from_value::<Request>(json!({
+                "op":"send","agent":"antigravity","id":pre_sid,"request":pre_req,
+                "text":"PREFLIGHT_CANCEL_MUST_NOT_DISPATCH",
+                "selection":{"model":pre_model,"effort":"low"}
+            })).unwrap(),
+            |_| {},
+        )
+    });
+    std::thread::sleep(Duration::from_millis(120));
+    let pre_cancel = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":sid,"request":next_pre})), |_| {});
+    let pre_send = pre_worker.join().unwrap();
+    let pre_receipt_ok = pre_send.as_ref().ok().is_some_and(|v| v.get("notSent").is_some())
+        || pre_send.as_ref().err().is_some_and(|e| e.contains("已取消"));
+    let pre_history_len = host_arc.handle(req(json!({"op":"status"})), |_| {}).unwrap()["sessions"]
+        .as_array().and_then(|a| a.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["history"].as_array()).map(|h| h.len()).unwrap_or(99);
+    assert!(pre_cancel.is_ok(), "CHECK 9A cancel RPC failed: {pre_cancel:?}");
+    assert!(pre_receipt_ok, "CHECK 9A unexpected receipt: {pre_send:?}");
+    assert_eq!(pre_history_len, 0, "CHECK 9A must not persist or dispatch cancelled preflight turn");
+    println!("CHECK 9A PASS: version={version} cancel_rpc_ok=true receipt=notSent history_len=0");
+
+    // 9B: real in-flight provider cancel after "registered".
+    let next3 = host_arc.handle(req(json!({"op":"status"})), |_| {}).unwrap()["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
+    let (reg_tx, reg_rx) = std::sync::mpsc::channel::<String>();
+    let sender = host_arc.clone();
+    let sid_c = sid.clone();
+    let req_c = next3.clone();
+    let model_c = chosen_model.clone();
+    let worker = std::thread::spawn(move || {
+        sender.handle(
+            serde_json::from_value::<Request>(json!({
+                "op":"send","agent":"antigravity","id":sid_c,"request":req_c,
+                "text":"Count slowly from 1 to 100, writing one number per line with a short word after each number.",
+                "selection":{"model":model_c,"effort":"low"}
+            })).unwrap(),
+            |ev| {
+                if let Some(k) = ev["kind"].as_str() {
+                    let _ = reg_tx.send(k.to_owned());
+                }
+            },
+        )
+    });
+    let mut saw_registered = false;
+    while let Ok(k) = reg_rx.recv_timeout(Duration::from_secs(30)) {
+        if k == "registered" {
+            saw_registered = true;
+            break;
+        }
+    }
+    assert!(saw_registered, "CHECK 9B did not observe registered event");
+    std::thread::sleep(Duration::from_millis(300));
+    let cancel_res = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":sid,"request":next3})), |_| {});
+    let dup_cancel = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":sid,"request":next3})), |_| {});
+    let send_res = worker.join().unwrap();
+    let cancel_outcome = send_res.as_ref().ok().and_then(|v| {
+        v["sessions"].as_array().and_then(|a| a.iter().find(|s| s["id"] == sid))
+            .and_then(|s| s["history"].as_array()).and_then(|ts| ts.last())
+            .map(|t| (
+                t["state"].as_str().unwrap_or("").to_owned(),
+                t["cancelRegistered"].as_bool().unwrap_or(false),
+                t["outcome"]["stopReason"].as_str().unwrap_or("").to_owned(),
+                t["outcome"]["businessResult"].as_str().unwrap_or("").to_owned(),
+                t["outcome"]["stopConfirmed"].as_bool().unwrap_or(false),
+            ))
+    });
+    assert!(cancel_res.is_ok(), "CHECK 9B cancel RPC failed: {cancel_res:?}");
+    assert!(dup_cancel.is_err(), "CHECK 9B duplicate cancel must fail");
+    println!("CHECK 9B PASS: cancel_rpc_ok=true dup_rejected=true send_ok={} outcome={cancel_outcome:?}", send_res.is_ok());
+
+    let _ = host_arc.handle(req(json!({"op":"disconnect","agent":"antigravity"})), |_| {});
+    assert!(host_arc.close());
+    assert!(!marker_exists(&preview_root, PreviewAgent::Antigravity));
+    println!("CHECK 9C PASS: clean disconnect after cancel, no orphan exit marker");
+}
