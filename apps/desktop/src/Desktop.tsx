@@ -57,6 +57,7 @@ import { destinations, historyOnly, resolveDispatch } from './workflow/destinati
 import { energyFrame } from './workflow/energy'
 import type { SendSelection, WorkflowBinding } from './workflow/contract'
 import {
+  cleanupDraftProject,
   CreateLocalProjectForm,
   folderBasename,
   ProjectFolderCard,
@@ -290,6 +291,8 @@ export function Desktop() {
   const [text, setText] = useState('')
   const [draftProjectId, setDraftProjectId] = useState<number | null>(null)
   const [draftProjectName, setDraftProjectName] = useState('')
+  const [draftArchiveRevision, setDraftArchiveRevision] = useState(0)
+  const preCreateProjectId = useRef<number | null>(null)
   const [draftFolder, setDraftFolder] = useState<{ canonicalPath: string; name: string } | null>(null)
   const [autoProjectName, setAutoProjectName] = useState('')
   const [folderPicking, setFolderPicking] = useState(false)
@@ -1016,8 +1019,10 @@ export function Desktop() {
     setName(initial)
     setText('')
     if (kind === 'project') {
+      preCreateProjectId.current = data?.project ?? null
       setDraftProjectId(null)
       setDraftProjectName('')
+      setDraftArchiveRevision(0)
       setDraftFolder(null)
       setAutoProjectName('')
       setFolderPicking(false)
@@ -1045,12 +1050,74 @@ export function Desktop() {
     return ok
   }
 
+  function resetNewProjectDraft() {
+    setDraftProjectId(null)
+    setDraftProjectName('')
+    setDraftArchiveRevision(0)
+    setDraftFolder(null)
+    setAutoProjectName('')
+  }
+
+  async function restoreAfterDraftCleanup() {
+    const previous = preCreateProjectId.current
+    try {
+      const next = await queueSelection(() =>
+        previous !== null ? read({ kind: 'select', project: previous, session: null }) : read(),
+      )
+      setData(next)
+    } catch {
+      try {
+        setData(await queueSelection(() => read()))
+      } catch {
+        // Keep current view state if workspace refresh fails after archive.
+      }
+    }
+  }
+
+  async function discardNewProjectDraft(target: {
+    projectId: number
+    projectName: string
+    archiveRevision: number
+    hasFolder: boolean
+  }) {
+    await cleanupDraftProject({
+      projectId: target.projectId,
+      projectName: target.projectName,
+      archiveRevision: target.archiveRevision,
+      hasFolder: target.hasFolder,
+      invoke: (command, args) => invoke(command, args),
+    })
+    await restoreAfterDraftCleanup()
+    resetNewProjectDraft()
+  }
+
+  function cancelNewProjectModal() {
+    if (working.current || folderPicking) return
+    if (draftProjectId === null) {
+      resetNewProjectDraft()
+      setModal(undefined)
+      return
+    }
+    const target = {
+      projectId: draftProjectId,
+      projectName: draftProjectName,
+      archiveRevision: draftArchiveRevision,
+      hasFolder: draftFolder !== null,
+    }
+    void run('正在取消', async () => {
+      await discardNewProjectDraft(target)
+    })
+  }
+
   async function pickFolderForNewProject() {
     if (working.current || folderPicking || imagePreview()) return
     setFolderPicking(true)
     setError('')
+    const createdJustNow = draftProjectId === null
+    let projectId = draftProjectId
+    let projectName = draftProjectName
+    let archiveRevision = draftArchiveRevision
     try {
-      let projectId = draftProjectId
       if (projectId === null) {
         const placeholder = name.trim() || '新建本地项目'
         const revision = projectNavigationVersion.current
@@ -1061,18 +1128,42 @@ export function Desktop() {
         if (revision !== projectNavigationVersion.current || created.project === null) return
         setData(created)
         projectId = created.project
+        projectName = placeholder
+        archiveRevision = created.projects.find(item => item.id === projectId)?.archiveRevision ?? 0
         setDraftProjectId(projectId)
-        setDraftProjectName(placeholder)
+        setDraftProjectName(projectName)
+        setDraftArchiveRevision(archiveRevision)
       }
       const value = await invoke<unknown>('pick_project_folder', { projectId })
-      if (!value || typeof value !== 'object') return
-      const canonicalPath = (value as { canonicalPath?: unknown }).canonicalPath
-      if (typeof canonicalPath !== 'string' || !canonicalPath.trim()) return
+      const canonicalPath = value && typeof value === 'object'
+        ? (value as { canonicalPath?: unknown }).canonicalPath
+        : undefined
+      if (typeof canonicalPath !== 'string' || !canonicalPath.trim()) {
+        if (createdJustNow && projectId !== null) {
+          await discardNewProjectDraft({
+            projectId,
+            projectName,
+            archiveRevision,
+            hasFolder: false,
+          }).catch(() => {
+            setError('已取消选择文件夹，但未能清理草稿项目，请手动归档。')
+          })
+        }
+        return
+      }
       const resolved = resolveProjectNameFromFolder(name, autoProjectName, canonicalPath)
       setName(resolved.name)
       setAutoProjectName(resolved.autoName)
       setDraftFolder({ canonicalPath, name: folderBasename(canonicalPath) })
     } catch {
+      if (createdJustNow && projectId !== null) {
+        await discardNewProjectDraft({
+          projectId,
+          projectName,
+          archiveRevision,
+          hasFolder: false,
+        }).catch(() => {})
+      }
       setError('未能选择本地文件夹，请稍后重试。')
     } finally {
       setFolderPicking(false)
@@ -1097,6 +1188,7 @@ export function Desktop() {
         if (revision !== projectNavigationVersion.current) return
         setData(next)
       }
+      resetNewProjectDraft()
       setActivePreview(null)
       setNavigationError('')
       const location = { view: 'project', projectId: targetId } as const
@@ -3016,6 +3108,10 @@ export function Desktop() {
         <Dialog
           title={titles[modal]}
           close={() => {
+            if (modal === 'project') {
+              cancelNewProjectModal()
+              return
+            }
             if (!busy && !folderPicking) setModal(undefined)
           }}
         >
@@ -3030,6 +3126,7 @@ export function Desktop() {
               previewOnly={imagePreview()}
               onPickFolder={pickFolderForNewProject}
               onSubmit={submitNewProject}
+              onCancel={cancelNewProjectModal}
             />
           ) : (
           <form

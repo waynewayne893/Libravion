@@ -23,7 +23,7 @@ globalThis.document = {
   removeEventListener: globalThis.removeEventListener,
 }
 
-const { CreateLocalProjectForm, folderBasename, resolveProjectNameFromFolder } = await loadDesktopModule('/src/ProjectFolderCard.tsx')
+const { cleanupDraftProject, CreateLocalProjectForm, folderBasename, resolveProjectNameFromFolder } = await loadDesktopModule('/src/ProjectFolderCard.tsx')
 const { Alpha2App } = await loadDesktopModule('/src/Alpha2App.tsx')
 after(closeComponentServer)
 
@@ -146,6 +146,119 @@ test('FE-03: project settings drawer hides engineering configs by default and to
     const closeBtn = renderer.root.findByProps({ 'aria-label': '关闭项目设置' })
     act(() => { closeBtn.props.onClick() })
     assert.equal(textOf(renderer.root).includes('project-advanced-settings'), false)
+  } finally {
+    act(() => renderer.unmount())
+  }
+})
+
+test('FE-03: cleanupDraftProject unbinds folder when bound and archives uncommitted draft without leaving orphans', async () => {
+  const calls = []
+  const fakeInvoke = async (command, args) => {
+    calls.push({ command, args })
+    return null
+  }
+
+  assert.equal(
+    await cleanupDraftProject({
+      projectId: null,
+      projectName: '新建本地项目',
+      archiveRevision: 0,
+      hasFolder: false,
+      invoke: fakeInvoke,
+    }),
+    false,
+  )
+  assert.equal(calls.length, 0)
+
+  assert.equal(
+    await cleanupDraftProject({
+      projectId: 42,
+      projectName: '新建本地项目',
+      archiveRevision: 2,
+      hasFolder: false,
+      invoke: fakeInvoke,
+    }),
+    true,
+  )
+  assert.deepEqual(calls, [
+    {
+      command: 'workspace',
+      args: {
+        edit: {
+          kind: 'projectArchive',
+          id: 42,
+          expectedName: '新建本地项目',
+          expectedRevision: 2,
+          archived: true,
+        },
+      },
+    },
+  ])
+
+  calls.length = 0
+  assert.equal(
+    await cleanupDraftProject({
+      projectId: 43,
+      projectName: '临时项目',
+      archiveRevision: 0,
+      hasFolder: true,
+      invoke: fakeInvoke,
+    }),
+    true,
+  )
+  assert.deepEqual(calls, [
+    { command: 'unbind_project_folder', args: { projectId: 43 } },
+    {
+      command: 'workspace',
+      args: {
+        edit: {
+          kind: 'projectArchive',
+          id: 43,
+          expectedName: '临时项目',
+          expectedRevision: 0,
+          archived: true,
+        },
+      },
+    },
+  ])
+
+  // Even if unbind throws, the draft must still be archived.
+  const fallbackCalls = []
+  await cleanupDraftProject({
+    projectId: 44,
+    projectName: '临时项目2',
+    archiveRevision: 0,
+    hasFolder: true,
+    invoke: async (command, args) => {
+      fallbackCalls.push(command)
+      if (command === 'unbind_project_folder') throw new Error('unbind failed')
+      return args
+    },
+  })
+  assert.deepEqual(fallbackCalls, ['unbind_project_folder', 'workspace'])
+})
+
+test('FE-03: CreateLocalProjectForm renders cancel button and fires onCancel', () => {
+  let cancelled = 0
+  let renderer
+  act(() => {
+    renderer = TestRenderer.create(React.createElement(CreateLocalProjectForm, {
+      name: '临时项目',
+      onNameChange() {},
+      folder: null,
+      picking: false,
+      busy: false,
+      error: '',
+      onPickFolder() {},
+      onSubmit() {},
+      onCancel: () => { cancelled++ },
+    }))
+  })
+  try {
+    const cancelBtn = buttonByText(renderer.root, '取消')
+    assert.equal(cancelBtn.props.disabled, false)
+    act(() => { cancelBtn.props.onClick() })
+    assert.equal(cancelled, 1)
   } finally {
     act(() => renderer.unmount())
   }

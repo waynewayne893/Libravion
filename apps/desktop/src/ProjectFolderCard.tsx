@@ -98,6 +98,41 @@ export function resolveProjectNameFromFolder(
   return { name: currentName, autoName: lastAutoName }
 }
 
+export type CleanupDraftProjectOptions = {
+  projectId: number | null
+  projectName: string
+  archiveRevision?: number
+  hasFolder: boolean
+  invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>
+}
+
+export async function cleanupDraftProject({
+  projectId,
+  projectName,
+  archiveRevision = 0,
+  hasFolder,
+  invoke: call,
+}: CleanupDraftProjectOptions): Promise<boolean> {
+  if (projectId === null) return false
+  if (hasFolder) {
+    try {
+      await call('unbind_project_folder', { projectId })
+    } catch {
+      // Best-effort cleanup: still archive the uncommitted placeholder draft.
+    }
+  }
+  await call('workspace', {
+    edit: {
+      kind: 'projectArchive',
+      id: projectId,
+      expectedName: projectName,
+      expectedRevision: archiveRevision,
+      archived: true,
+    },
+  })
+  return true
+}
+
 export type CreateLocalProjectFormProps = {
   name: string
   onNameChange: (value: string) => void
@@ -108,6 +143,7 @@ export type CreateLocalProjectFormProps = {
   previewOnly?: boolean
   onPickFolder: () => void | Promise<void>
   onSubmit: () => void
+  onCancel?: () => void
 }
 
 export function CreateLocalProjectForm({
@@ -120,6 +156,7 @@ export function CreateLocalProjectForm({
   previewOnly = false,
   onPickFolder,
   onSubmit,
+  onCancel,
 }: CreateLocalProjectFormProps) {
   const canSubmit = !busy && !picking && (name.trim().length > 0 || folder !== null)
   return (
@@ -169,9 +206,20 @@ export function CreateLocalProjectForm({
         )}
       </div>
       {error && <div role="alert">{error}</div>}
-      <button tabIndex={0} type="submit" className="primary" disabled={!canSubmit}>
-        {busy ? busy : '创建并开始'}
-      </button>
+      {onCancel ? (
+        <div className="alpha2-activity-actions">
+          <button tabIndex={0} type="submit" className="primary" disabled={!canSubmit}>
+            {busy ? '正在创建…' : '创建并开始'}
+          </button>
+          <button tabIndex={0} type="button" className="control-chip" disabled={busy || picking} onClick={onCancel}>
+            取消
+          </button>
+        </div>
+      ) : (
+        <button tabIndex={0} type="submit" className="primary" disabled={!canSubmit}>
+          {busy ? '正在创建…' : '创建并开始'}
+        </button>
+      )}
     </form>
   )
 }
