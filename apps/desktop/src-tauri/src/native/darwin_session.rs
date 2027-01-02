@@ -825,6 +825,7 @@ fn spawn_session_before_exec(
 
     let parent_pid = unsafe { getpid() };
     let parent_uid = unsafe { geteuid() };
+    let max_fd = (unsafe { libc::getdtablesize() }).clamp(256, 4096);
 
     let pid = unsafe { fork() };
     if pid < 0 {
@@ -863,7 +864,7 @@ fn spawn_session_before_exec(
             }
             // Close any non-CLOEXEC fds inherited from the parent (e.g. flock handles)
             // before execve so grandchildren cannot accidentally pin ledger locks.
-            for fd in 3..256 {
+            for fd in 3..max_fd {
                 if fd != rdy[1] && fd != go[0] {
                     let _ = close(fd);
                 }

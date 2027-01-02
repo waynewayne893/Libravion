@@ -61,6 +61,15 @@ pub(in crate::native_preview) struct Claim {
     stamp: Stamp,
 }
 
+impl Drop for Claim {
+    fn drop(&mut self) {
+        // Release our BSD flock on the open file description before closing
+        // the fd so a concurrent fork() in another thread cannot briefly keep
+        // an expired owner lock alive before the child finishes closing fds.
+        let _ = self.file.unlock();
+    }
+}
+
 impl Claim {
     pub(in crate::native_preview) fn arm(
         root: &Path,
