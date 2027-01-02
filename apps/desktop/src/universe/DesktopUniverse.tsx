@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as host from '../workflow/host'
 import type { CollaborationTemplate } from '../workflow/collaboration'
-import { type Agent, type EventPage, type Flow, type WorkflowPanelProps } from '../workflow/contract'
+import { type Agent, type EventPage, type Flow, type Proposal, type WorkflowPanelProps } from '../workflow/contract'
 import type { LayoutReview, ProposedLayout } from '../workflow/layout'
 import { Editor, type Draft } from '../workflow/Editor'
 import { Run } from '../workflow/Run'
@@ -196,6 +196,17 @@ export default function DesktopUniverse({ projectId, projectName, sessions, open
         setPage({ view: 'edit', scope, draft: { ...draft, prior: null } })
     })
   }
+  function onApplyMethodProposal(proposal: Proposal, scope: WorkflowScope) {
+    if (projectId === null || !alive.current || latest.current.panel?.projectId !== projectId) return
+    setPage({ view: 'edit', scope, draft: { ...proposal, prior: null } })
+  }
+  function onOpenWorkflowId(flowId: number, scope: WorkflowScope) {
+    void perform(scope, async (project, current) => {
+      const flow = await host.read(project, flowId)
+      if (current() && latest.current.panel?.projectId === project)
+        setPage({ view: 'run', scope, flow })
+    })
+  }
   async function onPrepareRejection(planetId: string, reason: string, scope: WorkflowScope) {
     if (projectId === null || !alive.current || latest.current.panel?.projectId !== projectId) {
       throw new Error(expired)
@@ -229,7 +240,7 @@ export default function DesktopUniverse({ projectId, projectName, sessions, open
         adapter={reader} narrow={narrow} covered={!!page && !!panel}
         energy={panel?.energy}
         panelObservation={panelObservation}
-        {...(panel ? { onRequestAction, onRequestControl, onTakeOverNode, onOpenWorkflow, onProposeGoal, onCaptureTemplate, onProposeTemplate, onProposeLayout, onPrepareRejection, onLoadEarlierEvents } : {})}
+        {...(panel ? { onRequestAction, onRequestControl, onTakeOverNode, onOpenWorkflow, onProposeGoal, onCaptureTemplate, onProposeTemplate, onProposeLayout, onApplyMethodProposal, onOpenWorkflowId, onPrepareRejection, onLoadEarlierEvents } : {})}
         sessionAction={(node, scope) => {
           const id = scope.space.planets.find(planet => planet.nodeId === node.id)?.id
           if (!id || !workflowSession(sessions, projectId, node.agent, node.sessionId)) return

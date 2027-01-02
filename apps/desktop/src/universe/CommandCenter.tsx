@@ -26,7 +26,7 @@ import {
   groupCommandCenterItems,
   type CommandCenterItem,
 } from './commandCenterItems.ts'
-import { SharedContext } from './SharedContext.tsx'
+import { SharedContext, type SharedPublicationRecord, type SharedPublicationSummary } from './SharedContext.tsx'
 import type { PlanetStatus, RouteStatus, Space } from './model.ts'
 import type { SharedContextProjection } from './sharedContext.ts'
 import type { ProductivityGate } from './adapters/workflow.ts'
@@ -440,7 +440,23 @@ export function CommandCenter({
             共享上下文
             <small>只读</small>
           </h4>
-          <SharedContext context={context} />
+          <SharedContext
+            context={context}
+            publications={Object.values(nodes).flatMap((node): SharedPublicationRecord[] => {
+              const observed = node as WorkflowNodeProjection & {
+                publicationSummary?: SharedPublicationSummary | undefined
+                localFileCount?: number | undefined
+                citationSources?: readonly { sourceId: string; sourceAttempt: number }[] | undefined
+              }
+              if (!observed.publicationSummary) return []
+              return [{
+                nodeTitle: observed.title,
+                summary: observed.publicationSummary,
+                localFileCount: observed.localFileCount,
+                citationSources: observed.citationSources,
+              }]
+            })}
+          />
         </section>
       )}
     </aside>

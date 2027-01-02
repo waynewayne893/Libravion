@@ -28,6 +28,7 @@ import {
 import { productForDisplay } from '../productAgents.ts'
 import { ConfirmAction } from './ConfirmAction.tsx'
 import { EnergyCard, type EnergyEvidence } from './EnergyCard.tsx'
+import type { SharedPublicationSummary } from './SharedContext.tsx'
 import {
   branchOptions,
   canReconcileResult,
@@ -91,6 +92,10 @@ type TracedNode = WorkflowNodeProjection & {
   continuedFrom?: unknown
   decision?: { kind: string; reason?: string | undefined } | null | undefined
   rejectionReason?: string | null | undefined
+  publicationSummary?: SharedPublicationSummary | undefined
+  localFileCount?: number | undefined
+  citationSources?: readonly { sourceId: string; sourceAttempt: number }[] | undefined
+  delivery?: { sourceId: string; sourceAttempt: number; files: readonly { name: string; bytes: number; sha256: string }[] } | undefined
 }
 
 export type PreparedRejection = {
@@ -834,8 +839,13 @@ export function Inspector({
 
 
 
-            {((status as PodStatus) === 'done' || extended.publicationCount !== undefined) && (
-              <section className="uni-detail-block uni-excerpt">
+            {((status as PodStatus) === 'done' ||
+              extended.publicationCount !== undefined ||
+              extended.publicationSummary !== undefined ||
+              typeof extended.localFileCount === 'number' ||
+              Boolean(extended.citationSources?.length) ||
+              Boolean(extended.delivery?.files?.length)) && (
+              <section className="uni-detail-block uni-excerpt" aria-label="成果摘录与核验">
                 <h4>成果摘录</h4>
                 <div className="uni-review-excerpt">
                   {excerpt.length > 0 ? (
@@ -864,15 +874,71 @@ export function Inspector({
                     {citation.citing.length > 0 ? citation.citing.join('、') : UNKNOWN}
                   </p>
                 )}
+                {extended.citationSources && extended.citationSources.length > 0 && (
+                  <p className="uni-citation" aria-label="多 Agent 引用来源">
+                    引用来源：
+                    {extended.citationSources
+                      .map((src) => src.sourceId + '（第 ' + src.sourceAttempt + ' 次）')
+                      .join('、')}
+                  </p>
+                )}
+                {typeof extended.localFileCount === 'number' && extended.localFileCount > 0 && (
+                  <p className="uni-detail-muted">
+                    <span className="uni-chip is-badge">
+                      本地文件核验 · {extended.localFileCount} 份
+                    </span>
+                  </p>
+                )}
+                {extended.delivery && extended.delivery.files.length > 0 && (
+                  <div className="uni-review-evidence" aria-label="交付文件摘要">
+                    {extended.delivery.files.map((file) => (
+                      <span className="uni-chip" key={file.name + '-' + file.sha256}>
+                        {file.name} · {file.bytes}B · {file.sha256.slice(0, 10)}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <p className="uni-detail-muted">
                   <span className="uni-chip is-badge">
                     状态 {podStatusLabel({ status: status as PodStatus })}
                   </span>
-                  {typeof extended.publicationCount === 'number' && (
-                    <span className="uni-chip is-badge">已发布摘录 {extended.publicationCount} 份</span>
+                  {extended.publicationSummary ? (
+                    <>
+                      <span className="uni-chip is-badge">
+                        {extended.publicationSummary.sourceState === 'accepted' ? '来源已验收' : '来源已失效'}
+                      </span>
+                      <span className="uni-chip is-badge" data-pub-state="current">
+                        当前 {extended.publicationSummary.count}
+                      </span>
+                      <span className="uni-chip is-badge" data-pub-state="superseded">
+                        已修订 {extended.publicationSummary.supersededCount}
+                      </span>
+                      <span className="uni-chip is-badge" data-pub-state="withdrawn">
+                        已撤回 {extended.publicationSummary.withdrawnCount}
+                      </span>
+                      <span className="uni-chip is-badge">
+                        {extended.publicationSummary.canWithdraw ? '可撤回' : '不可撤回'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      {typeof extended.publicationCount === 'number' && (
+                        <span className="uni-chip is-badge">已发布摘录 {extended.publicationCount} 份</span>
+                      )}
+                      <span className="uni-chip is-badge">权限/撤回状态：宿主未报告</span>
+                    </>
                   )}
-                  <span className="uni-chip is-badge">权限/撤回状态：宿主未报告</span>
                 </p>
+                {extended.publicationSummary && extended.publicationSummary.items.length > 0 && (
+                  <div className="uni-review-evidence" aria-label="摘录版本清单">
+                    {extended.publicationSummary.items.map((item) => (
+                      <span className="uni-chip" key={item.entryId} data-pub-state={item.state}>
+                        {item.entryId.slice(0, 8)} · v{item.version} ·{' '}
+                        {item.state === 'current' ? '当前' : item.state === 'superseded' ? '已修订' : '已撤回'}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {(canPublish || canRevoke) && (
                   <span className="uni-detail-actions">
                     {canPublish && (

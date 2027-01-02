@@ -3206,5 +3206,69 @@ button.uni-gate-chip:disabled {
   font-size: var(--lr-type-11);
 }
 
+.uni-energy-alert,
+.uni-energy-signal-warn {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: var(--lr-type-11);
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-inset);
+  color: var(--lr-text-secondary);
+}
+
+.uni-energy-alert[data-signal='restricted'],
+.uni-energy-signal-warn[data-signal='restricted'] {
+  border-color: var(--lr-status-error);
+  color: var(--lr-status-error);
+}
+
+.uni-energy-alert[data-signal='stale'],
+.uni-energy-signal-warn[data-signal='stale'] {
+  border-color: var(--lr-status-warning);
+  color: var(--lr-status-warning);
+}
+
+.uni-energy-signal {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--lr-type-11);
+  border: 1px solid var(--lr-border-default);
+  color: var(--lr-text-secondary);
+}
+
+.uni-energy-signal[data-signal='available'] {
+  color: var(--lr-status-ok);
+  border-color: var(--lr-status-ok);
+}
+
+.uni-energy-signal[data-signal='stale'] {
+  color: var(--lr-status-warning);
+  border-color: var(--lr-status-warning);
+}
+
+.uni-energy-signal[data-signal='restricted'] {
+  color: var(--lr-status-error);
+  border-color: var(--lr-status-error);
+}
+
+.uni-chip[data-pub-state='current'] {
+  border-color: var(--lr-status-ok);
+  color: var(--lr-status-ok);
+}
+
+.uni-chip[data-pub-state='superseded'] {
+  border-color: var(--lr-status-warning);
+  color: var(--lr-status-warning);
+}
+
+.uni-chip[data-pub-state='withdrawn'] {
+  border-color: var(--lr-status-error);
+  color: var(--lr-status-error);
+}
+
+
 
 

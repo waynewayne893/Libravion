@@ -12,8 +12,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { productAgentIds } from '../productAgents.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
-import { roleNames, type Agent, type Role } from '../workflow/contract.ts'
+import { roleNames, type Agent, type Proposal, type Role } from '../workflow/contract.ts'
 import type { LayoutReview, ProposedLayout } from '../workflow/layout.ts'
+import { MethodLibrary } from '../workflow/MethodLibrary'
 import {
   builtinConstellations,
   parseConstellationProposal,
@@ -48,6 +49,10 @@ export type ConstellationProps = CollaborationActions & {
   // De-jargonized manual draft orchestration wired to workflow/host.ts proposeLayout().
   onProposeLayout?: ((layout: ProposedLayout, review: LayoutReview) => void) | undefined
   onAddAgent?: ((agent: Agent) => void) | undefined
+  // Collaboration template library reuse wrapper (MethodLibrary).
+  projectId?: number | null | undefined
+  onApplyMethodProposal?: ((proposal: Proposal) => void) | undefined
+  onOpenWorkflowId?: ((flowId: number) => void) | undefined
 }
 
 // A sample proposal, so the flow can be read without an agent behind it.
@@ -472,6 +477,9 @@ export function Constellation({
   onProposalChange,
   onProposeLayout,
   onAddAgent,
+  projectId = null,
+  onApplyMethodProposal,
+  onOpenWorkflowId,
   onDraft,
   onCapture,
   captureKey,
@@ -591,6 +599,19 @@ export function Constellation({
   }
   return (
     <aside className="universe-inspector uni-tpl" aria-label="星座模板">
+      {projectId !== null && onApplyMethodProposal && onOpenWorkflowId && (
+        <section className="uni-tpl-group uni-tpl-method-library" aria-label="协作模板库">
+          <h4>协作模板（Constellation）</h4>
+          <p className="uni-tpl-boundary">
+            不继承原项目私人文件与凭证；复用时可在草稿中为每个步骤独立重选 Agent、原生模型与推理强度。
+          </p>
+          <MethodLibrary
+            projectId={projectId}
+            choose={onApplyMethodProposal}
+            open={onOpenWorkflowId}
+          />
+        </section>
+      )}
       {onProposeLayout && (
         <section className="uni-tpl-group" aria-label="手动编排星图草稿">
           <h4>手动编排星图草稿</h4>

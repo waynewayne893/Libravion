@@ -9,6 +9,13 @@
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
 import type { Agent } from '../workflow/contract.ts'
 import {
+  currentSlot,
+  signal as energySignals,
+  status as sampleStatus,
+  type EnergySlot as WorkflowEnergySlot,
+  type Sample as WorkflowSample,
+} from '../workflow/energy.ts'
+import {
   budgetPreviewHint,
   budgetSummary,
   slotQuotaGroups,
@@ -86,6 +93,77 @@ function Row({ label, value }: { label: string; value: string }) {
   )
 }
 
+export type SlotSignalCode = 'available' | 'stale' | 'restricted' | 'unknown'
+export type SlotSignalEvaluation = {
+  code: SlotSignalCode
+  label: string
+  warning: string | null
+}
+
+// Evaluates a host slot strictly through workflow/energy.ts without inventing
+// resets, balances or fallback grants. Unbound or unready slots stay unknown.
+export function evaluateSlotSignal(
+  slot: (EnergySlot & Partial<Pick<WorkflowEnergySlot, 'runtimeId' | 'catalogEpoch' | 'subscriptionCheckedAt'>>) | null | undefined,
+  now = Date.now(),
+): SlotSignalEvaluation {
+  if (!slot || !slot.ready || (Object.hasOwn(slot, 'runtimeId') && !slot.runtimeId)) {
+    return {
+      code: 'unknown',
+      label: energySignals.unknown,
+      warning: '未绑定作用域或运行时未就绪，禁止作为放行凭据。',
+    }
+  }
+  const checked = slot.agent && Object.hasOwn(slot, 'runtimeId')
+    ? currentSlot(slot as WorkflowEnergySlot, now)
+    : slot
+  if (!checked.ready) {
+    return {
+      code: 'stale',
+      label: energySignals.stale,
+      warning: '订阅核验已过期，请刷新账号与额度状态。',
+    }
+  }
+  const samples = Array.isArray(checked.samples) ? checked.samples : []
+  if (samples.length === 0) {
+    return {
+      code: 'unknown',
+      label: energySignals.unknown,
+      warning: '额度未知，发送前须核对套餐。',
+    }
+  }
+  const states = samples.map((sample) => {
+    const s = sample as Partial<WorkflowSample>
+    if (!Array.isArray(s.windows)) return 'unknown'
+    return sampleStatus(s as WorkflowSample, now)
+  })
+  if (states.includes('restricted')) {
+    return {
+      code: 'restricted',
+      label: energySignals.restricted,
+      warning: '额度受限或已用尽，请切换其他 Agent 或核对套餐。',
+    }
+  }
+  if (states.includes('stale')) {
+    return {
+      code: 'stale',
+      label: energySignals.stale,
+      warning: '额度读数已过期或时钟异常，请刷新后再核对。',
+    }
+  }
+  if (states.includes('available')) {
+    return {
+      code: 'available',
+      label: energySignals.available,
+      warning: null,
+    }
+  }
+  return {
+    code: 'unknown',
+    label: energySignals.unknown,
+    warning: '额度未知，发送前须核对套餐。',
+  }
+}
+
 export function EnergyCard({
   agent,
   model,
@@ -109,12 +187,26 @@ export function EnergyCard({
   if (typeof stats?.submitted === 'number') statsParts.push('待验收 ' + stats.submitted)
   if (typeof stats?.accepted === 'number') statsParts.push('已验收 ' + stats.accepted)
   const statsText = statsParts.length > 0 ? statsParts.join(' · ') : UNKNOWN
+  const unboundWarning = !agent && (!slots || slots.length === 0)
+  const quotaAlert =
+    quotaState.includes('过期') || quotaState.includes('时钟')
+      ? { code: 'stale' as const, text: '额度读数已过期或时钟异常，请刷新后再核对。' }
+      : quotaState.includes('受限') || quotaState.includes('用尽')
+        ? { code: 'restricted' as const, text: '额度受限或已用尽，请切换其他 Agent 或核对套餐。' }
+        : quotaState === '未知'
+          ? { code: 'unknown' as const, text: unboundWarning ? '未绑定作用域，额度未知。' : '额度未知，发送前须核对套餐。' }
+          : null
   return (
     <section className="uni-energy" aria-label="算力与额度证据">
       <header className="uni-energy-head">
         <span>算力证据</span>
         <small>只读</small>
       </header>
+      {quotaAlert && (
+        <p className="uni-energy-alert" data-signal={quotaAlert.code} role="status">
+          {quotaAlert.text}
+        </p>
+      )}
       <div className="uni-energy-rows">
         <Row label="Agent" value={agent ? AGENT_DISPLAY_NAMES[agent] : UNKNOWN} />
         <Row label="模型" value={model?.trim() ? model.trim() : UNKNOWN} />
@@ -138,15 +230,24 @@ export function EnergyCard({
       {slots && slots.length > 0 && (
         <div className="uni-energy-slots">
           {slots.map((slot, index) => {
-            const agent = slot.agent as Agent | undefined
+            const slotAgent = slot.agent as Agent | undefined
             const windows = slotWindows(slot)
             const groups = slotQuotaGroups(slot)
+            const sig = evaluateSlotSignal(slot)
             return (
-              <div className="uni-energy-slot" key={agent ?? index}>
+              <div className="uni-energy-slot" key={slotAgent ?? index}>
                 <div className="uni-energy-slot-head">
-                  <strong>{agent ? AGENT_DISPLAY_NAMES[agent] : UNKNOWN}</strong>
+                  <strong>{slotAgent ? AGENT_DISPLAY_NAMES[slotAgent] : UNKNOWN}</strong>
                   <span>{slotSummary(slot)}</span>
+                  <span className="uni-energy-signal" data-signal={sig.code}>
+                    {sig.label}
+                  </span>
                 </div>
+                {sig.warning && (
+                  <p className="uni-energy-signal-warn" data-signal={sig.code} role="status">
+                    {sig.warning}
+                  </p>
+                )}
                 {(groups.length > 0 || windows.length > 0) && (
                   <div className="uni-energy-windows">
                     {[...groups, ...windows].map((line) => (

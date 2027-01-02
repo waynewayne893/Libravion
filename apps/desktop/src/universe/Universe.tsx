@@ -11,7 +11,7 @@ import type { CollaborationTemplate } from '../workflow/collaboration.ts'
 import type { EnergyFrame } from '../workflow/energy.ts'
 import type { LayoutReview, ProposedLayout } from '../workflow/layout.ts'
 import type { WorkflowScope } from './workflowScope.ts'
-import type { Agent, EventPage } from '../workflow/contract.ts'
+import type { Agent, EventPage, Proposal } from '../workflow/contract.ts'
 import type { PreparedRejection } from './Inspector'
 import { frameAt, replayCursor, withEarlierEvents, type LedgerTimeline, type ReplayCursor } from './adapters/replay.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
@@ -35,6 +35,7 @@ import {
   timelineStatusAt,
 } from './podView.ts'
 import {
+  evaluateSlotSignal,
   followAfterGesture,
   xrayCapability,
   xrayKeyIntent,
@@ -98,6 +99,8 @@ export type UniverseViewProps = {
   onRequestControl?: (control: string, scope: WorkflowScope) => void
   onTakeOverNode?: (planetId: string, scope: WorkflowScope) => void
   onProposeLayout?: (layout: ProposedLayout, review: LayoutReview, scope: WorkflowScope) => void
+  onApplyMethodProposal?: (proposal: Proposal, scope: WorkflowScope) => void
+  onOpenWorkflowId?: (flowId: number, scope: WorkflowScope) => void
   onPrepareRejection?: (planetId: string, reason: string, scope: WorkflowScope) => Promise<PreparedRejection>
   onLoadEarlierEvents?: (before: number, scope: WorkflowScope) => Promise<EventPage>
   onOpenWorkflow?: (scope: WorkflowScope, handoffFrom?: string) => void
@@ -147,6 +150,8 @@ export function UniverseView({
   onRequestControl,
   onTakeOverNode,
   onProposeLayout,
+  onApplyMethodProposal,
+  onOpenWorkflowId,
   onPrepareRejection,
   onLoadEarlierEvents,
   onProposeGoal,
@@ -296,15 +301,22 @@ export function UniverseView({
       const evidence = nodeEnergy !== undefined
         ? readEnergyEvidence(node)
         : detail?.energy ?? null
+      const frameSlot = energy?.slots.find((slot) => slot.agent === planet.agent)
+      const directWindow = xrayWindow(evidence)
+      const windowText = directWindow !== '宿主未报告'
+        ? directWindow
+        : frameSlot
+          ? evaluateSlotSignal(frameSlot).label
+          : directWindow
       out[planet.id] = {
         capability: xrayCapability(evidence),
-        window: xrayWindow(evidence),
+        window: windowText,
         suggestion: xraySuggestion(evidence),
         budget: budget || '算力/预算：宿主未报告',
       }
     }
     return out
-  }, [details, nodes, projectBudget, space?.planets])
+  }, [details, energy, nodes, projectBudget, space?.planets])
 
   // The templates of the local store. They are shapes, never a run.
   useEffect(() => {
@@ -1494,6 +1506,11 @@ export function UniverseView({
               (doc, goal) => onProposeTemplate(doc, goal, scope) : undefined}
             onProposeLayout={scope && onProposeLayout && !replaying ?
               (layoutDraft, review) => onProposeLayout(layoutDraft, review, scope) : undefined}
+            projectId={projectId}
+            onApplyMethodProposal={scope && onApplyMethodProposal && !replaying ?
+              (proposal) => onApplyMethodProposal(proposal, scope) : undefined}
+            onOpenWorkflowId={scope && onOpenWorkflowId && !replaying ?
+              (flowId) => onOpenWorkflowId(flowId, scope) : undefined}
             onAddAgent={!replaying ? addInstance : undefined}
             templates={templates}
             onSaveTemplate={saveTemplate}
