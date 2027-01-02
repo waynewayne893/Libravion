@@ -505,6 +505,11 @@ pub trait AcpTransport: Send {
     // Some preview peers echo their selection change before the RPC reply.
     // No other transport gets an exception to topology checks.
     fn preview_config_echo(&self) -> bool { false }
+    /// Whether this transport opts into projecting read-only tool call summaries
+    /// (`tool_call` / `tool_call_update`) instead of failing closed as unsupported.
+    /// Default `false`: DSH Live, plain Preview, and MacAntigravity chat-only
+    /// transports continue rejecting tool updates and locking the turn.
+    fn project_readonly_tool_events(&self) -> bool { false }
     fn before_control(&mut self) -> Result<(), AcpError> { Ok(()) }
     fn submit(&mut self, frame: &Value, check: &mut dyn FnMut() -> Result<(), AcpError>, submitted: &mut bool) -> Result<(), AcpError> {
         check()?;
@@ -766,6 +771,8 @@ pub struct AcpInitialize {
     pub agent_version: String,
     pub session_list: bool,
     pub session_resume: bool,
+    #[serde(default)]
+    pub load_session: bool,
     pub session_close: bool,
     #[serde(default)]
     pub auth_methods: Vec<String>,
@@ -780,6 +787,12 @@ pub struct AcpConfigCatalog {
     pub efforts: Vec<AcpEffortOption>,
     pub current_model: Option<String>,
     pub current_effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode_config_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<AcpModeOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_mode: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -800,6 +813,14 @@ pub struct AcpEffortOption {
     pub description: Option<String>,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpModeOption {
+    pub value: String,
+    pub name: String,
+    pub description: Option<String>,
+}
+
 // DSH Preview may recompute the effort selector on a model change. Keep
 // the exact model list (including provider groups) and explicit selection.
 // Strict live ACP and effort-only changes still require full equality.
@@ -808,6 +829,9 @@ fn preview_model_refresh(expected: &AcpConfigCatalog, got: &AcpConfigCatalog) ->
         || got.current_model != expected.current_model
         || got.models != expected.models
         || got.models.iter().filter(|m| Some(&m.value) == got.current_model.as_ref()).count() != 1
+        || got.mode_config_id != expected.mode_config_id
+        || got.current_mode != expected.current_mode
+        || got.modes != expected.modes
     {
         return false;
     }
@@ -836,6 +860,9 @@ impl AcpConfigCatalog {
             let id = option.get("id").and_then(Value::as_str).unwrap_or("");
             let category = option.get("category").and_then(Value::as_str).unwrap_or("");
             if category == "model" || id == "model" {
+                if out.model_config_id.is_some() {
+                    return Err(AcpError::Protocol("duplicate model selector".into()));
+                }
                 out.model_config_id = Some(id.to_string());
                 out.current_model = opt_str(option, "currentValue");
                 if let Some(choices) = option.get("options").and_then(Value::as_array) {
@@ -872,20 +899,70 @@ impl AcpConfigCatalog {
                     }
                 }
             } else if category == "thought_level" || matches!(id, "reasoning_effort" | "thought_level" | "thinkingEffort") {
+                if out.effort_config_id.is_some() {
+                    return Err(AcpError::Protocol("duplicate reasoning selector".into()));
+                }
                 out.effort_config_id = Some(id.to_string());
                 out.current_effort = opt_str(option, "currentValue");
+                let mut seen = BTreeSet::new();
+                let mut add = |item: &Value| -> Result<(), AcpError> {
+                    let value = required_str(item, "value", "thought level")?;
+                    if item.get("options").is_some() || !seen.insert(value.clone()) {
+                        return Err(AcpError::Protocol("ambiguous thought level".into()));
+                    }
+                    out.efforts.push(AcpEffortOption {
+                        value,
+                        name: opt_str(item, "name").unwrap_or_default(),
+                        description: opt_str(item, "description"),
+                    });
+                    Ok(())
+                };
                 if let Some(choices) = option.get("options").and_then(Value::as_array) {
-                    for child in choices {
-                        if let Some(value) = opt_str(child, "value") {
-                            out.efforts.push(AcpEffortOption {
-                                value,
-                                name: opt_str(child, "name").unwrap_or_default(),
-                                description: opt_str(child, "description"),
-                            });
+                    for choice in choices {
+                        if let Some(items) = choice.get("options") {
+                            if choice.get("value").is_some() || !choice["group"].is_string() {
+                                return Err(AcpError::Protocol("invalid thought level group".into()));
+                            }
+                            for item in items.as_array().ok_or_else(|| AcpError::Protocol("invalid effort options".into()))? {
+                                add(item)?;
+                            }
+                        } else {
+                            add(choice)?;
                         }
                     }
                 }
+            } else if category == "mode" || id == "mode" {
+                if out.mode_config_id.is_some() {
+                    return Err(AcpError::Protocol("duplicate mode selector".into()));
+                }
+                out.mode_config_id = Some(id.to_string());
+                out.current_mode = opt_str(option, "currentValue");
+                let mut seen = BTreeSet::new();
+                if let Some(choices) = option.get("options").and_then(Value::as_array) {
+                    for choice in choices {
+                        if choice.get("options").is_some() || choice.get("group").is_some() {
+                            return Err(AcpError::Protocol("invalid mode option".into()));
+                        }
+                        let value = required_str(choice, "value", "mode option")?;
+                        if !seen.insert(value.clone()) {
+                            return Err(AcpError::Protocol("ambiguous mode option".into()));
+                        }
+                        out.modes.push(AcpModeOption {
+                            value,
+                            name: opt_str(choice, "name").unwrap_or_default(),
+                            description: opt_str(choice, "description"),
+                        });
+                    }
+                }
             }
+        }
+        if out.model_config_id.is_some() && out.model_config_id == out.effort_config_id {
+            return Err(AcpError::Protocol("collision between model and reasoning selectors".into()));
+        }
+        if out.mode_config_id.is_some()
+            && (out.mode_config_id == out.model_config_id || out.mode_config_id == out.effort_config_id)
+        {
+            return Err(AcpError::Protocol("collision between mode and model/reasoning selectors".into()));
         }
         Ok(out)
     }
@@ -895,6 +972,9 @@ impl AcpConfigCatalog {
     }
     pub fn effort_value_allowed(&self, value: &str) -> bool {
         self.efforts.iter().any(|e| e.value == value)
+    }
+    pub fn mode_value_allowed(&self, value: &str) -> bool {
+        self.modes.iter().any(|m| m.value == value)
     }
 }
 
@@ -986,6 +1066,50 @@ impl AcpPlanCounts {
     }
 }
 
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
+/// Sanitized, bounded read-only projection of a native ACP tool/command/file event.
+/// Never carries raw arguments, file contents, diffs, stdout, or execution authority.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpToolEventSummary {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub status: String,
+}
+
+fn sanitize_tool_label(raw: &str, max_chars: usize) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '<' | '>'))
+        .take(max_chars)
+        .collect();
+    cleaned.trim().to_owned()
+}
+
+fn map_tool_kind(raw: &str) -> &'static str {
+    match raw {
+        "execute" | "command" | "bash" | "shell" | "terminal" => "command",
+        "edit" | "write" | "patch" | "delete" | "move" | "file" | "file_change" => "file_change",
+        "read" | "search" | "fetch" | "think" | "tool" => "tool",
+        _ => "other",
+    }
+}
+
+fn map_tool_status(raw: &str) -> &'static str {
+    match raw {
+        "pending" => "pending",
+        "in_progress" | "running" => "in_progress",
+        "completed" | "done" | "ok" => "completed",
+        "failed" | "error" => "failed",
+        "cancelled" | "canceled" => "cancelled",
+        _ => "pending",
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpPromptProgress {
@@ -1002,19 +1126,26 @@ pub struct AcpPromptProgress {
     pub message_id: Option<String>,
     pub usage_updates: Vec<AcpUsageUpdate>,
     pub text_chunks: usize,
+    /// Count of private `agent_thought_chunk` frames received during this turn.
+    /// Raw thought text is still discarded immediately at receipt and never retained.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub reasoning_chunks: u32,
+    /// Bounded, sanitized read-only summary of native tool/command/file events.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tool_events: Vec<AcpToolEventSummary>,
 }
 
 impl AcpPromptProgress {
-    fn observe_update(&mut self, msg: &Value, expected_session: &str) -> Result<(), AcpError> {
+    fn observe_update(&mut self, msg: &Value, expected_session: &str, allow_tool_events: bool) -> Result<(), AcpError> {
         if self.invalid {
             return Err(AcpError::Protocol("turn already invalidated".into()));
         }
-        let result = self.apply_update(msg, expected_session);
+        let result = self.apply_update(msg, expected_session, allow_tool_events);
         if result.is_err() { self.invalid = true; }
         result
     }
 
-    fn apply_update(&mut self, msg: &Value, expected_session: &str) -> Result<(), AcpError> {
+    fn apply_update(&mut self, msg: &Value, expected_session: &str, allow_tool_events: bool) -> Result<(), AcpError> {
         if msg.get("method").and_then(Value::as_str) != Some("session/update") {
             return Err(AcpError::Protocol("unexpected notification during prompt".into()));
         }
@@ -1044,8 +1175,53 @@ impl AcpPromptProgress {
             }
             // This branch deliberately does not read or clone the content. The raw
             // notification Value is dropped at receipt and no thought text enters
-            // progress, recovery state, errors, logs or snapshots.
-            "agent_thought_chunk" => {}
+            // progress, recovery state, errors, logs or snapshots. Only the bounded
+            // activity count is surfaced so the UI can show reasoning activity.
+            "agent_thought_chunk" => {
+                self.reasoning_chunks = self.reasoning_chunks.saturating_add(1);
+            }
+            "tool_call" | "tool_call_update" if allow_tool_events => {
+                let id = update
+                    .get("toolCallId")
+                    .or_else(|| update.get("id"))
+                    .and_then(Value::as_str)
+                    .map(|s| sanitize_tool_label(s, 64))
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| format!("event-{}", self.tool_events.len() + 1));
+                let kind = update
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .map(map_tool_kind)
+                    .map(str::to_owned);
+                let title = update
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(|s| sanitize_tool_label(s, 64))
+                    .filter(|s| !s.is_empty());
+                let status = update
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .map(map_tool_status)
+                    .map(str::to_owned);
+                if let Some(existing) = self.tool_events.iter_mut().find(|e| e.id == id) {
+                    if let Some(k) = kind {
+                        existing.kind = k;
+                    }
+                    if let Some(t) = title {
+                        existing.title = t;
+                    }
+                    if let Some(s) = status {
+                        existing.status = s;
+                    }
+                } else if self.tool_events.len() < 32 {
+                    self.tool_events.push(AcpToolEventSummary {
+                        id,
+                        kind: kind.unwrap_or_else(|| "tool".to_owned()),
+                        title: title.unwrap_or_else(|| "工具调用".to_owned()),
+                        status: status.unwrap_or_else(|| "pending".to_owned()),
+                    });
+                }
+            }
             "plan" if update["entries"].is_array() => {
                 self.plan = update["entries"].as_array().and_then(|rows| AcpPlanCounts::snapshot(rows));
             }
@@ -1338,8 +1514,10 @@ impl<T: AcpTransport> AcpClient<T> {
                                     // A response already captured this turn's terminal on
                                     // the same stream. Later updates are duplicate/late
                                     // traffic and must not invalidate the captured reply.
-                                    if let Err(error) = turn.progress.observe_update(&msg, sid) {
-                                        if self.transport.live() { return Err(error); }
+                                    let allow_tool_events = self.transport.project_readonly_tool_events();
+                                    let is_live = self.transport.live();
+                                    if let Err(error) = turn.progress.observe_update(&msg, sid, allow_tool_events) {
+                                        if is_live { return Err(error); }
                                         turn.reason = error.to_string();
                                     }
                                 }
@@ -1409,7 +1587,8 @@ impl<T: AcpTransport> AcpClient<T> {
                             if self.detached_turns.contains(&turn.json_rpc_id) {
                                 turn.progress.invalid = true;
                             } else if turn.late_reply.is_none() {
-                                if let Err(error) = turn.progress.observe_update(&msg, sid) {
+                                let allow_tool_events = self.transport.project_readonly_tool_events();
+                                if let Err(error) = turn.progress.observe_update(&msg, sid, allow_tool_events) {
                                     turn.reason = error.to_string();
                                 }
                             }
@@ -1465,6 +1644,12 @@ impl<T: AcpTransport> AcpClient<T> {
             if msg.get("method").is_some() {
                 if msg.get("id").is_some() {
                     self.reject_server_request(&msg)?;
+                }
+                if method == "session/load" && msg["method"] == "session/update"
+                    && (msg["jsonrpc"] != "2.0" || msg.get("id").is_some() || msg["params"]["sessionId"] != params["sessionId"]
+                        || !msg["params"]["update"]["sessionUpdate"].is_string())
+                {
+                    return Err(AcpError::Protocol("unexpected session/load replay".into()));
                 }
                 if method == "session/set_config_option" && self.transport.preview_config_echo()
                     && !self.transport.live() && msg["jsonrpc"] == "2.0"
@@ -1539,6 +1724,7 @@ impl<T: AcpTransport> AcpClient<T> {
             agent_version: agent.get("version").and_then(Value::as_str).unwrap_or("unknown").to_string(),
             session_list: session_caps.and_then(|c| c.get("list")).map(|v| v.is_object()).unwrap_or(false),
             session_resume: session_caps.and_then(|c| c.get("resume")).map(|v| v.is_object()).unwrap_or(false),
+            load_session: caps.get("loadSession").and_then(Value::as_bool) == Some(true),
             session_close: session_caps.and_then(|c| c.get("close")).map(|v| v.is_object()).unwrap_or(false),
             auth_methods,
         };
@@ -1644,6 +1830,25 @@ impl<T: AcpTransport> AcpClient<T> {
         self.sessions.remove(session_id);
     }
 
+    // Prefer resume. With load-only peers history is replayed as notifications.
+    // The local journal already owns that history. Never stream it as a new turn,
+    // retry a failed restore with another method, or silently accept stale options.
+    fn restore_session_request(&mut self, sid: &str, cwd: &str, timeout: Duration) -> Result<Value, AcpError> {
+        let method = match &self.initialize {
+            Some(caps) if caps.session_resume => "session/resume",
+            Some(caps) if caps.load_session => "session/load",
+            _ => return Err(AcpError::Invalid("native session restoration unavailable".into())),
+        };
+        let reply = self.request(method, json!({"sessionId": sid, "cwd": cwd, "mcpServers": []}), timeout)?;
+        if !reply.is_object() || reply.get("sessionId").is_some_and(|id| id != sid) {
+            return Err(AcpError::Protocol("invalid session restoration identity".into()));
+        }
+        if method == "session/load" && reply.get("configOptions").is_none() {
+            return Err(AcpError::Protocol("session/load lacks fresh configOptions".into()));
+        }
+        Ok(reply)
+    }
+
     /// Native Preview only: resumes a session and requires fresh `configOptions`
     /// from the peer (no cached fallback catalog), returning both the parsed
     /// catalog and raw JSON options for fail-closed host checks.
@@ -1661,7 +1866,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(AcpError::Invalid("session/resume cwd differs from the native session binding".into()));
             }
         }
-        let result = match self.request("session/resume", json!({"sessionId": session_id, "cwd": cwd, "mcpServers": []}), timeout) {
+        let result = match self.restore_session_request(session_id, cwd, timeout) {
             Ok(result) => result,
             Err(error) => {
                 self.mark_needs_reconcile(session_id);
@@ -1742,7 +1947,7 @@ impl<T: AcpTransport> AcpClient<T> {
                 return Err(AcpError::Invalid("session/resume cwd differs from the native session binding".into()));
             }
         }
-        let result = match self.request("session/resume", json!({"sessionId": session_id, "cwd": cwd, "mcpServers": []}), timeout) {
+        let result = match self.restore_session_request(session_id, cwd, timeout) {
             Ok(result) => result,
             Err(error) => {
                 self.mark_needs_reconcile(session_id);
@@ -2118,7 +2323,8 @@ impl<T: AcpTransport> AcpClient<T> {
             if method != "session/update" {
                 return Err(AcpError::Protocol("unexpected notification during prompt".into()));
             }
-            progress.observe_update(&msg, session_id)?;
+            let allow_tool_events = self.transport.project_readonly_tool_events();
+            progress.observe_update(&msg, session_id, allow_tool_events)?;
             return Ok(PromptFrame::Continue);
         }
         let response_id = msg.get("id").and_then(Value::as_u64);
@@ -2475,6 +2681,16 @@ impl AcpConfigCatalog {
                 return Err(AcpError::Protocol("configOptions current reasoning_effort is not among its discovered options".into()));
             }
         }
+        if let Some(mode_id) = self.mode_config_id.as_deref() {
+            if mode_id.trim().is_empty() {
+                return Err(AcpError::Protocol("configOptions has an empty mode selector".into()));
+            }
+            let current_mode = self.current_mode.as_deref()
+                .ok_or_else(|| AcpError::Protocol("configOptions lacks a current mode value".into()))?;
+            if !self.mode_value_allowed(current_mode) {
+                return Err(AcpError::Protocol("configOptions current mode is not among its discovered options".into()));
+            }
+        }
         Ok(())
     }
 }
@@ -2786,6 +3002,115 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn grouped_efforts_stay_bound_to_advertised_selectors() {
+        let mut options = fixture_options();
+        let effort = options.as_array_mut().unwrap().iter_mut()
+            .find(|o| o["id"] == "reasoning_effort").unwrap();
+        let children = effort["options"].take();
+        effort["options"] = json!([{"group":"supported","name":"Supported","options":children}]);
+        let cfg = AcpConfigCatalog::from_config_options(&options).unwrap();
+        cfg.validate_for_binding().unwrap();
+        assert!(cfg.effort_value_allowed("high"));
+        assert!(!cfg.effort_value_allowed("invented"));
+        // Strict account-only mode independently requires its pinned wire shape.
+        assert!(AcpConfigCatalog::live_options(&options).is_err());
+        let mut ambiguous = options.clone();
+        let cloned = options[1].clone();
+        ambiguous.as_array_mut().unwrap().push(cloned);
+        assert!(AcpConfigCatalog::from_config_options(&ambiguous).is_err());
+        options[1]["options"][0]["options"] = json!([{"value":"high"},{"value":"high"}]);
+        assert!(AcpConfigCatalog::from_config_options(&options).is_err());
+    }
+
+    #[test]
+    fn agy_1_6_7_config_options_discover_modes_and_stay_backwards_compatible() {
+        let agy_options = json!([
+            {
+                "id": "model",
+                "name": "Model",
+                "category": "model",
+                "type": "select",
+                "currentValue": "gemini-4-neon",
+                "options": [
+                    { "value": "gemini-4-neon", "name": "Gemini Neon" },
+                    { "value": "claude-opus-5-5", "name": "Claude Opus 5.5" },
+                    { "value": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5" }
+                ]
+            },
+            {
+                "id": "thought_level",
+                "name": "Thinking Level",
+                "category": "thought_level",
+                "type": "select",
+                "currentValue": "high",
+                "options": [
+                    { "value": "low", "name": "Low" },
+                    { "value": "medium", "name": "Medium" },
+                    { "value": "high", "name": "High" },
+                    { "value": "xhigh", "name": "Extra" }
+                ]
+            },
+            {
+                "id": "mode",
+                "name": "Mode",
+                "category": "mode",
+                "type": "select",
+                "currentValue": "default",
+                "options": [
+                    { "value": "default", "name": "Default", "description": "Ask before edits and commands, per your permission settings." },
+                    { "value": "accept-edits", "name": "Accept edits", "description": "Approve file edits in the workspace without asking." },
+                    { "value": "auto", "name": "Auto", "description": "Approve edits and safe commands; ask before irreversible actions." },
+                    { "value": "plan", "name": "Plan", "description": "Plan carefully before executing a task." }
+                ]
+            }
+        ]);
+        let cfg = AcpConfigCatalog::from_config_options(&agy_options).unwrap();
+        cfg.validate_for_binding().unwrap();
+        assert_eq!(cfg.models.len(), 3);
+        assert!(cfg.model_value_allowed("claude-opus-5-5"));
+        assert_eq!(cfg.efforts.len(), 4);
+        assert_eq!(cfg.mode_config_id.as_deref(), Some("mode"));
+        assert_eq!(cfg.current_mode.as_deref(), Some("default"));
+        assert_eq!(cfg.modes.len(), 4);
+        assert!(cfg.mode_value_allowed("accept-edits"));
+        assert!(cfg.mode_value_allowed("auto"));
+        assert!(cfg.mode_value_allowed("plan"));
+        assert!(!cfg.mode_value_allowed("invented-mode"));
+        // Strict DSH live_options must continue rejecting mode selectors.
+        assert!(AcpConfigCatalog::live_options(&agy_options).is_err());
+
+        // Duplicate mode selector rejected.
+        let mut dup = agy_options.clone();
+        let mode_opt = agy_options[2].clone();
+        dup.as_array_mut().unwrap().push(mode_opt);
+        assert!(AcpConfigCatalog::from_config_options(&dup).is_err());
+
+        // Unknown current mode rejected at binding validation.
+        let mut bad_current = agy_options.clone();
+        bad_current[2]["currentValue"] = json!("yolo");
+        let bad_cfg = AcpConfigCatalog::from_config_options(&bad_current).unwrap();
+        assert!(bad_cfg.validate_for_binding().is_err());
+
+        // Backwards compatibility: legacy catalog JSON without mode fields.
+        let legacy_json = json!({
+            "modelConfigId": "model",
+            "effortConfigId": "reasoning_effort",
+            "models": [],
+            "efforts": [],
+            "currentModel": null,
+            "currentEffort": null
+        });
+        let legacy: AcpConfigCatalog = serde_json::from_value(legacy_json).unwrap();
+        assert_eq!(legacy.mode_config_id, None);
+        assert!(legacy.modes.is_empty());
+        assert_eq!(legacy.current_mode, None);
+        let serialized = serde_json::to_value(&legacy).unwrap();
+        assert!(serialized.get("modeConfigId").is_none());
+        assert!(serialized.get("modes").is_none());
+        assert!(serialized.get("currentMode").is_none());
+    }
+
+    #[test]
     fn session_new_discovers_dynamic_models_and_reasoning_efforts() {
         let mut client = initialized_transport(vec![Ok(response(2, json!({"sessionId":"native-s1","configOptions":fixture_options()})))]);
         let opened = client.new_session("C:\\fixture\\workspace", Duration::from_secs(1)).unwrap();
@@ -2835,13 +3160,13 @@ pub(crate) mod tests {
             json!([]), json!([{"content":"PRIVATE"}]), json!([item, {"status":"pending"}]),
             json!([{"content":"PRIVATE","priority":"low","status":"fake"}]), json!(vec![item.clone();257]),
         ] {
-            p.observe_update(&plan(json!([item])), "s1").unwrap();
+            p.observe_update(&plan(json!([item])), "s1", false).unwrap();
             assert_eq!(p.plan.unwrap().completed, 1);
             assert!(!serde_json::to_string(&p).unwrap().contains("plan"));
-            p.observe_update(&plan(invalid), "s1").unwrap();
+            p.observe_update(&plan(invalid), "s1", false).unwrap();
             assert_eq!(p, AcpPromptProgress::default());
         }
-        assert!(p.observe_update(&plan(json!([item])), "other").is_err());
+        assert!(p.observe_update(&plan(json!([item])), "other", false).is_err());
         assert!(p.invalid && p.plan.is_none());
         assert!(!serde_json::to_string(&p).unwrap().contains("PRIVATE"));
     }
@@ -2871,6 +3196,48 @@ pub(crate) mod tests {
         let prompt_frames: Vec<_> = client.transport().sent.iter().filter(|m| m["method"] == "session/prompt").collect();
         assert_eq!(prompt_frames.len(), 1);
         assert_eq!(prompt_frames[0]["params"]["prompt"][0]["text"], "hello");
+    }
+
+    #[test]
+    fn live_progress_projects_reasoning_activity_and_tool_events_without_leaking_thoughts() {
+        let mut p = AcpPromptProgress::default();
+        p.observe_update(
+            &update("s1", json!({"sessionUpdate":"agent_thought_chunk","messageId":"m1","content":{"type":"text","text":"PRIVATE_THOUGHT_MUST_NOT_LEAK"}})),
+            "s1",
+            true,
+        ).unwrap();
+        p.observe_update(
+            &update("s1", json!({"sessionUpdate":"tool_call","toolCallId":"tc-1","kind":"execute","title":"Run cargo test <secret>","status":"in_progress","rawInput":{"cmd":"SECRET_CMD"}})),
+            "s1",
+            true,
+        ).unwrap();
+        p.observe_update(
+            &update("s1", json!({"sessionUpdate":"tool_call_update","toolCallId":"tc-1","status":"completed","content":"RAW_STDOUT_MUST_NOT_LEAK"})),
+            "s1",
+            true,
+        ).unwrap();
+        assert_eq!(p.reasoning_chunks, 1);
+        assert_eq!(p.tool_events.len(), 1);
+        assert_eq!(p.tool_events[0].id, "tc-1");
+        assert_eq!(p.tool_events[0].kind, "command");
+        assert_eq!(p.tool_events[0].status, "completed");
+        let serialized = serde_json::to_string(&p).unwrap();
+        assert!(!serialized.contains("PRIVATE_THOUGHT_MUST_NOT_LEAK"));
+        assert!(!serialized.contains("SECRET_CMD"));
+        assert!(!serialized.contains("RAW_STDOUT_MUST_NOT_LEAK"));
+        assert!(!serialized.contains('<'));
+        assert!(!serialized.contains('>'));
+
+        // Strict chat-only transports (allow_tool_events == false) must still fail closed.
+        let mut strict = AcpPromptProgress::default();
+        assert!(matches!(
+            strict.observe_update(
+                &update("s1", json!({"sessionUpdate":"tool_call","toolCallId":"tc-2","kind":"execute","title":"Blocked"})),
+                "s1",
+                false,
+            ),
+            Err(AcpError::Protocol(_))
+        ));
     }
 
     #[test]
@@ -2927,6 +3294,45 @@ pub(crate) mod tests {
         assert!(matches!(disconnected.initialize(Duration::from_secs(1)), Err(AcpError::Disconnected(_))));
         let mut out_of_order = AcpClient::new(FakeTransport::from_ok(vec![response(2, init_result()), response(1, init_result())]));
         assert!(matches!(out_of_order.initialize(Duration::from_secs(1)), Err(AcpError::Protocol(_))));
+    }
+
+    #[test]
+    fn load_never_reuses_stale_settings_or_retries_unknown_results() {
+        let mut init = init_result();
+        init["agentCapabilities"] = json!({"loadSession": true, "sessionCapabilities":{"list":{}}});
+        for reply in [json!({}), json!({"sessionId":"other","configOptions":fixture_options()})] {
+            let mut client = AcpClient::new(FakeTransport::from_ok(vec![
+                response(1, init.clone()), response(2, reply),
+            ]));
+            let wait = Duration::from_secs(1);
+            client.initialize(wait).unwrap();
+            let cached = AcpConfigCatalog::from_config_options(&fixture_options()).unwrap();
+            assert!(client.resume_session_with_catalog("prior", "/work", wait, cached).is_err());
+            assert_eq!(client.transport().sent.len(), 2);
+            assert!(client.sessions.is_empty());
+        }
+    }
+
+    #[test]
+    fn load_only_peer_restores_once_and_discards_replayed_chunks() {
+        let mut init = init_result();
+        init["agentCapabilities"] = json!({"loadSession":true,"sessionCapabilities":{"list":{}}});
+        let mut client = AcpClient::new(FakeTransport::from_ok(vec![
+            response(1, init),
+            update("prior", json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"REPLAY_PRIVATE"}})),
+            response(2, json!({"configOptions":fixture_options()})),
+            update("other", json!({"sessionUpdate":"user_message_chunk"})),
+        ]));
+        let wait = Duration::from_secs(1);
+        let hello = client.initialize(wait).unwrap();
+        assert!(hello.load_session && !hello.session_resume);
+        let (catalog, _) = client.resume_session_raw("prior", "/work", wait).unwrap();
+        assert_eq!(catalog.current_effort.as_deref(), Some("high"));
+        assert_eq!(client.transport().sent[1]["method"], "session/load");
+        assert_eq!(client.transport().sent[1]["params"], json!({"sessionId":"prior","cwd":"/work","mcpServers":[]}));
+        assert!(client.resume_session("prior", "/wrong", wait).is_err());
+        assert!(client.resume_session("prior", "/work", wait).is_err());
+        assert_eq!(client.transport().sent.len(), 3);
     }
 
     #[test]

@@ -1,0 +1,3274 @@
+/* Universe 2.5D — the collaboration space.
+ *
+ * The visual language of Wave 2: a spatial pod floating over a deep space.
+ * A pod is a card of frosted glass with a rim of light at its top; the
+ * colour of that rim is the colour of the agent inside. The canvas is a
+ * drawing board of dots, not a sheet of paper, and a relation is a line of
+ * light between two cards.
+ */
+
+.universe {
+  /* The dot of the drawing board. It is the only colour the canvas owns. */
+  --uni-dot: rgba(148, 163, 184, 0.3);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  color: var(--lr-text-primary);
+  font-size: var(--lr-font-size-body);
+  background: var(--lr-surface-canvas);
+}
+
+:root[data-theme='light'] .universe {
+  --uni-dot: rgba(51, 65, 85, 0.2);
+}
+
+.universe.is-demo {
+  --uni-demo-tint: var(--lr-color-brass);
+}
+
+/* The bar is one row: the space switcher on the left, the view switch
+   and the state of the space in the middle, the state of the surface and the
+   drawer on the right. */
+.universe-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-3);
+  flex-wrap: nowrap;
+  height: 44px;
+  padding: 0 var(--lr-space-3);
+  border-bottom: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-panel);
+}
+
+.universe-bar-center,
+.universe-bar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  min-width: 0;
+}
+
+.universe-bar-center {
+  flex: 1;
+  justify-content: center;
+}
+
+.universe-bar-right {
+  justify-content: flex-end;
+}
+
+/* The switch between the two views. */
+.uni-segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+}
+
+.uni-segmented button {
+  padding: 2px 10px;
+  border-radius: var(--lr-radius-sm);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-secondary);
+  white-space: nowrap;
+}
+
+.uni-segmented button[aria-pressed='true'] {
+  color: var(--lr-text-on-brand);
+  background: var(--lr-color-brand-blue);
+}
+
+/* The state of the space, in one short capsule. */
+.uni-status-capsule {
+  max-width: 340px;
+  padding: 2px var(--lr-space-3);
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-font-size-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The space switcher and the list under it. */
+.uni-space-switcher {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.uni-space-trigger {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  max-width: 220px;
+  padding: 2px var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  color: var(--lr-text-primary);
+  line-height: 1.25;
+}
+
+.uni-space-trigger:hover,
+.uni-space-trigger[aria-expanded='true'] {
+  background: var(--lr-surface-row-hover, var(--lr-surface-elevated));
+}
+
+/* The name and the arrow that says the list opens. */
+.uni-space-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.uni-space-caret {
+  flex: none;
+  font-size: var(--lr-type-10);
+  line-height: 1;
+  color: var(--lr-text-muted);
+}
+
+.uni-space-current {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.uni-space-trigger small {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+  white-space: nowrap;
+}
+
+.uni-space-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: min(440px, calc(100vw - 32px));
+  max-height: 60vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-1);
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-elevated, var(--lr-surface-panel));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.34);
+}
+
+.uni-space-pop .uni-space-search {
+  width: 100%;
+  font: inherit;
+  color: var(--lr-text-primary);
+  padding: var(--lr-space-1) var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  margin-bottom: var(--lr-space-1);
+}
+
+/* The canvas with the floating island under it. */
+.universe-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+/* The floating island. */
+.uni-dock {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  padding: var(--lr-space-1);
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-default);
+  background: color-mix(in srgb, var(--lr-surface-elevated, var(--lr-surface-panel)) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+}
+
+.uni-dock .uni-button {
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.uni-dock-menu {
+  position: relative;
+}
+
+.uni-dock-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  min-width: 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--lr-space-1);
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-elevated, var(--lr-surface-panel));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.34);
+}
+
+.uni-dock-pop.is-wide {
+  min-width: 260px;
+}
+
+.uni-dock-pop button {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  padding: var(--lr-space-1) var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  color: var(--lr-text-primary);
+  text-align: left;
+}
+
+.uni-dock-pop button:hover,
+.uni-dock-pop button:focus-visible {
+  background: var(--lr-surface-row-hover, var(--lr-surface-panel));
+}
+
+.uni-dock-pop button[aria-pressed='true'] {
+  background: var(--lr-color-brand-blue-soft);
+  color: var(--lr-color-brand-blue);
+}
+
+.uni-dock-pop strong {
+  font-weight: 600;
+}
+
+.uni-dock-pop small {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+  white-space: normal;
+}
+
+.uni-dock-pop.is-wide button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+/* The right side of the canvas is a drawer. */
+.universe-drawer {
+  position: relative;
+  flex: 0 0 360px;
+  max-width: 42vw;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  border-left: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-panel);
+}
+
+.universe-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  padding: var(--lr-space-2) var(--lr-space-3);
+  border-bottom: 1px solid var(--lr-border-subtle);
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-font-size-caption);
+}
+
+/* What is not part of the selection steps back. */
+.uni-planet.is-dimmed,
+.uni-route.is-dimmed {
+  opacity: 0.32;
+  transition: opacity 180ms ease;
+}
+
+.universe.is-reduced-motion .uni-planet.is-dimmed,
+.universe.is-reduced-motion .uni-route.is-dimmed {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uni-planet.is-dimmed,
+  .uni-route.is-dimmed {
+    transition: none;
+  }
+}
+
+.universe-spaces {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.uni-space {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  padding: var(--lr-space-1) var(--lr-space-2);
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-space.is-active {
+  border-color: var(--lr-color-brand-blue-soft-border);
+  background: var(--lr-color-brand-blue-soft);
+}
+
+.uni-space.is-archived {
+  opacity: 0.6;
+}
+
+.uni-space-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0 var(--lr-space-1);
+  cursor: pointer;
+  text-align: left;
+}
+
+.uni-space-name small {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-space-input {
+  width: 10em;
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 2px 4px;
+}
+
+.uni-space-actions {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+
+.uni-space-actions button {
+  border: 0;
+  background: transparent;
+  color: var(--lr-text-muted);
+  font: inherit;
+  font-size: var(--lr-font-size-caption);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: var(--lr-radius-xs);
+}
+
+.uni-space-actions button:hover {
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-row-hover, var(--lr-surface-elevated));
+}
+
+.universe-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.universe-label {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+}
+
+/* The save state of the local layout store. */
+.universe-save {
+  padding: 0 var(--lr-space-2);
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+  white-space: nowrap;
+}
+
+.universe-save[data-state='saved'] {
+  color: var(--lr-status-success-fg);
+}
+
+.universe-save[data-state='failed'] {
+  color: var(--lr-status-danger-fg);
+}
+
+.universe-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--lr-border-subtle);
+  margin: 0 var(--lr-space-2);
+}
+
+.uni-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+  color: var(--lr-text-secondary);
+  font: inherit;
+  font-size: var(--lr-font-size-caption);
+  min-height: 26px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.uni-button:hover:not(:disabled) {
+  color: var(--lr-text-primary);
+  border-color: var(--lr-border-default);
+}
+
+.uni-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.uni-button.is-primary {
+  color: var(--lr-text-on-brand);
+  background: var(--lr-color-brand-blue);
+  border-color: var(--lr-color-brand-blue);
+}
+
+.uni-button.is-toggle[aria-pressed='true'] {
+  color: var(--lr-color-brand-blue);
+  background: var(--lr-color-brand-blue-soft);
+  border-color: var(--lr-color-brand-blue-soft-border);
+}
+
+/* A message of the surface. It is a thin strip, not a band. */
+.universe-notice,
+.universe-note {
+  margin: 0;
+  padding: 4px var(--lr-space-4);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-secondary);
+  background: var(--lr-surface-inset);
+  border-bottom: 1px solid var(--lr-border-subtle);
+}
+
+.universe-note {
+  color: var(--lr-text-brass);
+  background: color-mix(in srgb, var(--lr-color-brass-soft) 55%, transparent);
+}
+
+/* The sample data of the demonstration: a small chip in the corner of the
+   canvas, never a band that cuts the bar from the drawing board. */
+.uni-demo-chip {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-color-brass-soft-border);
+  background: color-mix(in srgb, var(--lr-color-brass-soft) 72%, transparent);
+  backdrop-filter: blur(10px) saturate(1.1);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  color: var(--lr-text-brass);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.uni-demo-chip::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--lr-color-brass);
+}
+
+/* The pill of attention: the instances that wait for a human, or that
+   failed. It floats in the middle of the top edge of the canvas. */
+.uni-attention {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--lr-type-11);
+  line-height: 18px;
+  color: var(--lr-status-warning-fg);
+  background: color-mix(in srgb, var(--lr-status-warning-bg) 74%, transparent);
+  backdrop-filter: blur(10px) saturate(1.1);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  border: 1px solid var(--lr-status-warning-border);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.uni-attention:hover {
+  color: var(--lr-status-warning-fg);
+  border-color: var(--lr-status-warning-fg);
+}
+
+.uni-attention[data-tone='failed'] {
+  color: var(--lr-status-danger-fg);
+  background: color-mix(in srgb, var(--lr-status-danger-bg) 74%, transparent);
+  border-color: var(--lr-status-danger-border);
+}
+
+.uni-attention-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.universe-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.universe-empty {
+  align-items: center;
+  justify-content: center;
+  gap: var(--lr-space-3);
+}
+
+/* The canvas ------------------------------------------------------- */
+
+/* The drawer takes the right side of the canvas; the drawing area steps
+   back so that nothing ends up under it. The origin of the canvas does
+   not move: the view the reader chose is never rewritten, and a card that
+   sat against the edge of the window stays inside it. */
+.universe.is-drawer-open .uni-canvas {
+  padding-right: 24px;
+}
+
+/* The deep space: midnight blue black with two quiet halos of cobalt and
+   indigo, and a precise dot of a drawing board. */
+.uni-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background:
+    radial-gradient(880px 520px at 14% -12%, rgba(59, 91, 219, 0.17), transparent 60%),
+    radial-gradient(760px 460px at 86% 110%, rgba(116, 96, 245, 0.15), transparent 58%),
+    radial-gradient(1100px 680px at 50% 44%, transparent 46%, rgba(0, 0, 0, 0.36) 100%),
+    #090C14;
+}
+
+:root[data-theme='light'] .uni-canvas {
+  background:
+    radial-gradient(880px 520px at 14% -12%, rgba(59, 91, 219, 0.11), transparent 60%),
+    radial-gradient(760px 460px at 86% 110%, rgba(116, 96, 245, 0.09), transparent 58%),
+    radial-gradient(1100px 680px at 50% 44%, transparent 52%, rgba(15, 23, 42, 0.05) 100%),
+    #F5F7FB;
+}
+
+.uni-canvas .react-flow__attribution {
+  display: none;
+}
+
+.uni-markers {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* An ephemeris marker ------------------------------------------------- */
+
+/* The tokens of the star chart. A dark room is a night sky, a light room
+   is a printed sheet of an ephemeris. */
+.universe {
+  --uni-core-1: #222b52;
+  --uni-core-2: #0e1324;
+  --uni-core-stroke: rgba(154, 163, 184, 0.34);
+  --uni-tick: rgba(154, 163, 184, 0.38);
+  --uni-tick-major: rgba(230, 233, 242, 0.72);
+  --uni-rail: rgba(154, 163, 184, 0.34);
+  --uni-plate: rgba(9, 12, 20, 0.86);
+  --uni-gold: #f2b84b;
+  --uni-gold-text: #f2b84b;
+  --uni-cobalt: #5c7cfa;
+  --uni-violet: #7460f5;
+  --uni-red: #ff6b6b;
+  --uni-unknown: #8a93a6;
+  --uni-done: #69db7c;
+  --uni-grid: rgba(116, 140, 255, 0.075);
+  --uni-equator: rgba(116, 140, 255, 0.14);
+  --uni-star-dot: rgba(214, 222, 255, 0.9);
+  --uni-star-codex: #66d9e8;
+  --uni-star-antigravity: #e9ecef;
+  --uni-star-deepseek: #38d9a9;
+  --uni-star-minimax: #f783ac;
+  --uni-star-grok: #c0eb75;
+}
+
+:root[data-theme='light'] .universe {
+  --uni-core-1: #ffffff;
+  --uni-core-2: #f8fafe;
+  --uni-core-stroke: rgba(18, 26, 46, 0.22);
+  --uni-tick: rgba(18, 26, 46, 0.28);
+  --uni-tick-major: rgba(18, 26, 46, 0.72);
+  --uni-rail: rgba(18, 26, 46, 0.28);
+  --uni-plate: rgba(255, 255, 255, 0.94);
+  --uni-gold: #b7791f;
+  --uni-gold-text: #8f5a0a;
+  --uni-cobalt: #3b5bdb;
+  --uni-red: #c92a2a;
+  --uni-unknown: #868e96;
+  --uni-done: #2b8a3e;
+  --uni-grid: rgba(59, 91, 219, 0.085);
+  --uni-equator: rgba(59, 91, 219, 0.18);
+  --uni-star-codex: #0b7285;
+  --uni-star-antigravity: #343a40;
+  --uni-star-deepseek: #087f5b;
+  --uni-star-minimax: #a61e4d;
+  --uni-star-grok: #5c940d;
+}
+
+/* The galaxy switcher: every space is a small sky of its own. */
+.uni-space-map {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 52px;
+  margin-right: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  overflow: hidden;
+}
+
+.uni-space-state {
+  color: var(--lr-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.uni-minimap-light {
+  stroke-width: 1.6;
+}
+
+.uni-minimap-light.is-running {
+  stroke: var(--lr-status-running-fg);
+}
+
+.uni-minimap-light.is-submitted {
+  stroke: var(--uni-gold);
+}
+
+.uni-minimap-light.is-awaiting {
+  stroke: var(--uni-cobalt);
+}
+
+.uni-minimap-light.is-failed {
+  stroke: var(--uni-red);
+}
+
+.uni-minimap-light.is-done {
+  stroke: var(--lr-status-success-fg);
+}
+
+.uni-minimap-light.is-unknown {
+  stroke: var(--uni-unknown);
+}
+
+/* The deep space ---------------------------------------------------- */
+
+/* The graticule of the sky, one static equator, a field of very small
+   stars that follows the drag at a quarter of its speed, and a halo so
+   faint in the corners that it is only a deep blue. The paper theme keeps
+   the ink lines only. */
+.uni-canvas {
+  background-image:
+    radial-gradient(130% 100% at 0% 0%, rgba(30, 58, 138, 0.08), transparent 62%),
+    radial-gradient(130% 100% at 100% 100%, rgba(30, 58, 138, 0.08), transparent 62%);
+}
+
+:root[data-theme='light'] .uni-canvas {
+  background-image: none;
+}
+
+.uni-deep-space {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The field of stars. Its place is written, its size is painted: the
+   room around it never moves, so nothing ever leaves the window. */
+.uni-stars {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+}
+
+:root[data-theme='light'] .uni-stars {
+  display: none;
+}
+
+.uni-equator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The marker itself. There is no card: the core stands at the left of the
+   box and the plate hangs on a rail over the space. */
+.uni-planet {
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+  color: var(--lr-text-primary);
+  font-size: var(--lr-font-size-body);
+}
+
+.uni-planet.is-dimmed {
+  opacity: 0.42;
+}
+
+/* The core: a star of the agent, a ring of the state and a ring of ticks
+   of the role around it. */
+.uni-star-core {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 64px;
+  height: 64px;
+  cursor: pointer;
+  transform-origin: 32px 32px;
+  transition: transform 180ms var(--lr-ease-standard);
+}
+
+.uni-planet:hover .uni-star-core {
+  transform: scale(1.05);
+}
+
+.uni-planet.is-selected .uni-star-core {
+  transform: scale(1.08);
+}
+
+/* The disc of the core is a flat plane of night. An instance without a
+   session wears a dashed rim: nothing is bound to it yet. */
+.uni-star-disc {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--uni-core-stroke);
+  background: radial-gradient(circle at 38% 32%, var(--uni-core-1), var(--uni-core-2) 72%);
+}
+
+.uni-star-disc[data-bound='no'] {
+  border-style: dashed;
+}
+
+.uni-star-disc-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* The tick ring: 24 marks, and the main marks of the role on it. */
+.uni-star-ticks {
+  stroke: var(--uni-tick);
+}
+
+.uni-star-role-ticks line {
+  stroke: var(--uni-tick-major);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+}
+
+/* The star of the agent. Every provider has its own. */
+.uni-star-glyph {
+  color: var(--uni-star);
+}
+
+.uni-planet[data-agent='codex'] {
+  --uni-star: var(--uni-star-codex);
+}
+
+.uni-planet[data-agent='antigravity'] {
+  --uni-star: var(--uni-star-antigravity);
+}
+
+.uni-planet[data-agent='deepseek-harness'] {
+  --uni-star: var(--uni-star-deepseek);
+}
+
+.uni-planet[data-agent='minimax-code'] {
+  --uni-star: var(--uni-star-minimax);
+}
+
+.uni-planet[data-agent='grok-build'] {
+  --uni-star: var(--uni-star-grok);
+}
+
+/* A state the host never reported is not a state: its star is only half
+   there. */
+.uni-planet[data-status='unknown'] .uni-star-glyph {
+  opacity: 0.45;
+}
+
+/* The arc of a run that executes turns on its own layer, so the core
+   itself never repaints. */
+.uni-star-spin {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.uni-star-spin svg {
+  transform-origin: 32px 32px;
+}
+
+.uni-planet.is-running .uni-star-spin {
+  display: block;
+}
+
+.uni-planet.is-running .uni-star-spin svg {
+  animation: uni-star-spin 2.8s linear infinite;
+}
+
+/* A run the host only registered is not a run that executes: its arc
+   does not turn yet. */
+.uni-planet[data-phase='dispatched'] .uni-star-spin svg {
+  animation: none;
+}
+
+@keyframes uni-star-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* The four corner brackets of a result that waits for a human breathe. */
+.uni-star-locks {
+  animation: uni-star-breath 2.4s ease-in-out infinite;
+}
+
+@keyframes uni-star-breath {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.48; }
+}
+
+/* The motion of the core is stopped when the reader asked for less of it,
+   and when the space is read from far away. */
+.universe.is-reduced-motion .uni-star-spin svg,
+.universe.is-reduced-motion .uni-star-locks,
+.uni-canvas[data-zoom='far'] .uni-star-spin svg,
+.uni-canvas[data-zoom='far'] .uni-star-locks {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uni-star-spin svg,
+  .uni-star-locks {
+    animation: none;
+  }
+}
+
+/* The anchor of a relation floats on the rim of the core while the reader
+   is over it: the centre of a star is no place to drag a line from. */
+.uni-star-port {
+  position: absolute;
+  right: -3px;
+  top: 27px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--uni-cobalt);
+  background: var(--lr-surface-canvas);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms var(--lr-ease-standard);
+}
+
+.uni-planet:hover .uni-star-port {
+  opacity: 0.95;
+}
+
+/* A pinned marker stands above its neighbours, so the plate of a
+   reader never lies under another star. React Flow keeps the depth on the
+   wrapper of the node, so the lift is written there. */
+.react-flow__node:has(.uni-planet[data-pinned='true']) {
+  z-index: 1200 !important;
+}
+
+/* The number of the instance in the catalogue of its agent. */
+.uni-star-cat {
+  position: absolute;
+  left: 0;
+  top: 78px;
+  width: 64px;
+  padding: 1px 2px;
+  border-radius: 2px;
+  background: var(--uni-plate);
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: var(--lr-text-muted);
+  pointer-events: none;
+}
+
+/* The number and the role each keep their own line: the column of the
+   core is 64px wide, and the plate of the instance begins at 70px. */
+.uni-star-cat-id,
+.uni-star-cat-role {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+
+/* The line that carries the words out of the core, and the rail it hangs
+   on. The rail grows while the plate is open. */
+.uni-star-leader {
+  position: absolute;
+  left: 54px;
+  top: 40px;
+  width: 14px;
+  height: 1px;
+  background: var(--uni-rail);
+}
+
+.uni-star-rail {
+  position: absolute;
+  left: 68px;
+  top: 24px;
+  width: 1px;
+  height: 32px;
+  background: var(--uni-rail);
+  transition: top 160ms var(--lr-ease-standard), height 160ms var(--lr-ease-standard);
+}
+
+.uni-planet:hover .uni-star-rail {
+  top: 14px;
+  height: 66px;
+}
+
+.uni-planet[data-pinned='true'] .uni-star-rail {
+  top: 14px;
+  height: 106px;
+}
+
+/* The plate: no frame, no shadow, only the words over the space. */
+.uni-star-plate {
+  position: absolute;
+  left: 72px;
+  top: 12px;
+  width: 174px;
+  padding: 2px 6px 4px;
+  border-radius: 2px;
+  background: var(--uni-plate);
+  cursor: pointer;
+}
+
+.uni-pod-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  line-height: 1.3;
+}
+
+.uni-planet-label {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lr-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uni-pod-status {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.uni-pod-status-text {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--lr-text-secondary);
+}
+
+.uni-pod-status[data-status='submitted'] .uni-pod-status-text {
+  color: var(--uni-gold-text);
+}
+
+.uni-pod-status[data-status='running'] .uni-pod-status-text,
+.uni-pod-status[data-status='awaiting'] .uni-pod-status-text {
+  color: var(--uni-cobalt);
+}
+
+.uni-pod-status[data-status='failed'] .uni-pod-status-text {
+  color: var(--uni-red);
+}
+
+.uni-pod-status[data-status='unknown'] .uni-pod-status-text {
+  color: var(--uni-unknown);
+}
+
+.uni-pod-status[data-status='done'] .uni-pod-status-text {
+  color: var(--uni-done);
+}
+
+.uni-star-caret {
+  flex: none;
+  margin-left: 2px;
+  font-size: 10px;
+  color: var(--lr-text-muted);
+  transition: transform 150ms var(--lr-ease-standard);
+}
+
+.uni-planet[data-pinned='true'] .uni-star-caret {
+  transform: rotate(180deg);
+  color: var(--uni-cobalt);
+}
+
+/* The rest of the plate waits: the reader peeks at it, or pins it open. */
+.uni-pod-body {
+  display: none;
+  margin-top: 5px;
+}
+
+.uni-planet:hover .uni-pod-body,
+.uni-planet.is-selected .uni-pod-body,
+.uni-planet[data-pinned='true'] .uni-pod-body {
+  display: block;
+}
+
+.uni-pod-summary {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--lr-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uni-planet[data-pinned='true'] .uni-pod-summary {
+  white-space: normal;
+}
+
+/* The small facts of the instance: the model it runs on and the session it
+   is bound to. */
+.uni-pod-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  min-height: 18px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.uni-pod-model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
+/* Whether the instance is bound to a session. */
+.uni-pod-bound {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
+.uni-pod-bound-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--lr-border-strong);
+}
+
+.uni-pod-bound[data-bound='yes'] {
+  color: var(--lr-status-success-fg);
+}
+
+.uni-pod-bound[data-bound='yes'] .uni-pod-bound-dot {
+  background: currentColor;
+}
+
+/* The bar of the plate: the session and the handover. */
+.uni-pod-actions {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.uni-pod-action {
+  font: inherit;
+  font-size: var(--lr-type-10);
+  line-height: 18px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--lr-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.uni-pod-action:hover:not(:disabled) {
+  color: var(--lr-text-primary);
+  border-color: rgba(148, 163, 184, 0.44);
+}
+
+.uni-pod-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* The menu of the handover: five agents to choose from. */
+.uni-pod-agents {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 9;
+  min-width: 138px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-elevated);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.44);
+}
+
+.uni-pod-agent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: var(--lr-type-10);
+  line-height: 18px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--lr-radius-xs);
+  background: transparent;
+  color: var(--lr-text-secondary);
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.uni-pod-agent:hover {
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-row-hover, var(--lr-surface-panel));
+}
+
+.uni-pod-agent .agent-logo {
+  width: 14px;
+  height: 14px;
+}
+
+/* The four anchors sit on the rim of the core. */
+.uni-planet .uni-handle {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-elevated);
+  opacity: 0;
+  z-index: 4;
+}
+
+.uni-planet:hover .uni-handle:not(.uni-handle-target),
+.uni-planet.is-selected .uni-handle:not(.uni-handle-target) {
+  opacity: 1;
+}
+
+/* The target side of an anchor is there for the drop, not for the eye: it
+   only shows while a relation is being drawn. */
+.uni-planet .uni-handle-target {
+  opacity: 0;
+}
+
+.react-flow__handle.connectingto.uni-handle-target {
+  opacity: 1;
+}
+
+/* The run view observes the space: no anchor is shown there. */
+.universe.is-run .uni-handle {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Semantic zoom: the space shows less the further away it is read. */
+.uni-canvas[data-zoom='far'] .uni-star-plate,
+.uni-canvas[data-zoom='far'] .uni-star-leader,
+.uni-canvas[data-zoom='far'] .uni-star-rail,
+.uni-canvas[data-zoom='far'] .uni-pod-body,
+.uni-canvas[data-zoom='far'] .uni-pod-actions,
+.uni-canvas[data-zoom='far'] .uni-pod-foot,
+.uni-canvas[data-zoom='far'] .uni-pod-status-text,
+.uni-canvas[data-zoom='far'] .uni-star-caret,
+.uni-canvas[data-zoom='far'] .uni-xray {
+  display: none;
+}
+
+.uni-canvas[data-zoom='far'] .uni-star-core {
+  transform: scale(1.8);
+}
+
+/* The far view is a still picture of the board: even a plate the reader
+   pinned open is read from far away, and the far view wins. The pin is
+   kept, so the plate opens again when the reader comes closer. */
+.uni-canvas[data-zoom='far'] .uni-planet[data-pinned='true'] .uni-pod-body,
+.uni-canvas[data-zoom='far'] .uni-planet[data-pinned='true'] .uni-pod-foot,
+.uni-canvas[data-zoom='far'] .uni-planet[data-pinned='true'] .uni-pod-actions {
+  display: none;
+}
+
+/* The far view keeps the rings and drops the ticks: a board read from
+   far away has stars and states, not a scale. */
+.uni-canvas[data-zoom='far'] .uni-star-ticks,
+.uni-canvas[data-zoom='far'] .uni-star-role-ticks {
+  display: none;
+}
+
+.uni-canvas[data-zoom='far'] .uni-star-ring {
+  stroke-width: 2.5;
+}
+
+/* The flag of the far view: only a result that waits and a failure keep
+   it. */
+.uni-star-flag {
+  position: absolute;
+  left: 68px;
+  top: 24px;
+  display: none;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border-left: 2.5px solid currentColor;
+  background: var(--uni-plate);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.uni-canvas[data-zoom='far'] .uni-star-flag {
+  display: block;
+}
+
+.uni-planet[data-status='submitted'] .uni-star-flag {
+  color: var(--uni-gold-text);
+}
+
+.uni-planet[data-status='failed'] .uni-star-flag {
+  color: var(--uni-red);
+}
+
+/* The head of a relation stands in the middle of its arc. */
+.uni-route-head {
+  pointer-events: none;
+}
+
+/* A route ----------------------------------------------------------- */
+
+/* The type is the shape of the line and of its arrow, the state is the
+   colour: a relation never looks like an execution. */
+.uni-route {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.uni-route.is-dependency {
+  stroke-width: 2.2;
+}
+
+.uni-route.is-delegation {
+  stroke-width: 2;
+}
+
+.uni-route.is-handoff {
+  stroke-dasharray: 7 5;
+}
+
+.uni-route.is-delivery {
+  stroke-width: 2;
+}
+
+.uni-route.is-parallel {
+  stroke-dasharray: 1.5 5;
+  stroke-width: 1.6;
+}
+
+.uni-route.is-branch {
+  stroke-dasharray: 11 4 2 4;
+  stroke-width: 1.8;
+}
+
+.uni-route.is-gate {
+  stroke-dasharray: 3 3;
+  stroke-width: 2;
+}
+
+.uni-route.is-planned {
+  color: var(--lr-border-strong);
+}
+
+.uni-route.is-waiting {
+  color: var(--lr-status-neutral-fg);
+}
+
+.uni-route.is-active.is-runtime {
+  color: var(--lr-status-running-fg);
+  filter: drop-shadow(0 0 6px currentColor);
+}
+
+.uni-route.is-done {
+  color: var(--lr-status-success-fg);
+}
+
+.uni-route.is-blocked {
+  color: var(--lr-status-danger-fg);
+}
+
+.uni-route.is-unknown {
+  color: var(--lr-status-unknown-fg);
+}
+
+/* A relation that is alive carries a light that travels along it. */
+.uni-route.is-active.is-runtime.is-dependency,
+.uni-route.is-active.is-runtime.is-delegation,
+.uni-route.is-active.is-runtime.is-handoff,
+.uni-route.is-active.is-runtime.is-delivery {
+  stroke-dasharray: 12 8;
+  animation: uni-flow-20 1.25s linear infinite;
+}
+
+.uni-route.is-active.is-runtime.is-parallel,
+.uni-route.is-active.is-runtime.is-branch {
+  stroke-dasharray: 3 6;
+  animation: uni-flow-9 1.25s linear infinite;
+}
+
+.uni-route.is-selected {
+  stroke-width: 2.8;
+}
+
+/* A line that only shows where an instance stands never carries the run:
+   it stays a quiet dashed line, and it never shows the light of an active
+   route. */
+.uni-route.is-layout {
+  color: var(--lr-border-strong);
+  stroke-dasharray: 2 6;
+  stroke-width: 1.4;
+  opacity: 0.5;
+  /* A layout line never carries the run: no light travels along it, even
+     when the instance it points at happens to be running. */
+  animation: none;
+  filter: none;
+}
+
+.uni-route.is-layout.is-selected {
+  stroke-width: 1.8;
+}
+
+/* The label of a relation is a small frosted capsule. */
+.uni-route-label {
+  position: absolute;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  background: color-mix(in srgb, var(--lr-surface-panel) 68%, transparent);
+  backdrop-filter: blur(8px) saturate(1.1);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1);
+  border: 1px solid color-mix(in srgb, var(--lr-border-subtle) 62%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* The detail panel -------------------------------------------------- */
+
+.universe-inspector {
+  width: 320px;
+  flex: none;
+  overflow: auto;
+  padding: var(--lr-space-4);
+  border-left: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-panel);
+}
+
+.universe-inspector.is-empty {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-detail h3 {
+  margin: 0 0 var(--lr-space-3);
+  font-size: var(--lr-font-size-section-title);
+}
+
+.uni-detail dl {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: var(--lr-space-1) var(--lr-space-2);
+  margin: 0 0 var(--lr-space-3);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-detail dt {
+  color: var(--lr-text-muted);
+}
+
+.uni-detail dd {
+  margin: 0;
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.uni-detail-muted {
+  color: var(--lr-text-muted);
+}
+
+/* The cockpit of a node: the state in the head, the live facts on the
+   first screen, the settings that rarely change at the bottom. */
+.uni-cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-3);
+}
+
+.uni-cockpit-head {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+}
+
+.uni-cockpit-badge {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--lr-surface-inset);
+  border: 1px solid var(--lr-border-subtle);
+}
+
+.uni-cockpit-badge .agent-logo {
+  width: 20px;
+  height: 20px;
+}
+
+.uni-cockpit-ident {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.uni-cockpit-ident strong {
+  font-size: var(--lr-font-size-body);
+  color: var(--lr-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uni-cockpit-ident small {
+  font-size: var(--lr-type-11);
+  color: var(--lr-text-muted);
+}
+
+.uni-cockpit-status {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  background: var(--lr-surface-inset);
+  border: 1px solid var(--lr-border-subtle);
+  white-space: nowrap;
+}
+
+.uni-cockpit-status[data-status='running'] {
+  color: var(--lr-status-running-fg);
+  background: var(--lr-status-running-bg);
+  border-color: var(--lr-status-running-border);
+}
+
+.uni-cockpit-status[data-status='done'] {
+  color: var(--lr-status-success-fg);
+  background: var(--lr-status-success-bg);
+  border-color: var(--lr-status-success-border);
+}
+
+.uni-cockpit-status[data-status='failed'] {
+  color: var(--lr-status-danger-fg);
+  background: var(--lr-status-danger-bg);
+  border-color: var(--lr-status-danger-border);
+}
+
+.uni-cockpit-status[data-status='awaiting'] {
+  color: var(--lr-status-warning-fg);
+  background: var(--lr-status-warning-bg);
+  border-color: var(--lr-status-warning-border);
+}
+
+.uni-cockpit-status[data-status='waiting'] {
+  color: var(--lr-status-neutral-fg);
+  background: var(--lr-status-neutral-bg);
+  border-color: var(--lr-status-neutral-border);
+}
+
+.uni-cockpit-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  flex-wrap: wrap;
+}
+
+.uni-cockpit-session {
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.uni-cockpit-meta {
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-cockpit-blocks {
+  display: flex;
+  flex-direction: column;
+}
+
+.uni-cockpit-config {
+  border-top: 1px solid var(--lr-border-subtle);
+  padding-top: var(--lr-space-2);
+}
+
+.uni-cockpit-config-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font: inherit;
+  font-size: var(--lr-font-size-caption);
+  font-weight: 600;
+  color: var(--lr-text-secondary);
+  background: transparent;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.uni-cockpit-config-caret {
+  color: var(--lr-text-muted);
+}
+
+.uni-cockpit-config-body {
+  padding-top: var(--lr-space-1);
+}
+
+/* The shortcut menu of an instance. */
+.uni-context {
+  position: absolute;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  min-width: 116px;
+  padding: var(--lr-space-1);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+.uni-context button {
+  font: inherit;
+  text-align: left;
+  color: var(--lr-text-primary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--lr-radius-sm);
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.uni-context button:hover,
+.uni-context button:focus-visible {
+  background: var(--lr-surface-row-hover, var(--lr-surface-panel));
+}
+
+.universe-runbar {
+  margin: 0;
+  padding: var(--lr-space-2) var(--lr-space-4);
+  border-bottom: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-panel);
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-space-search {
+  width: 100%;
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 3px 6px;
+  margin-bottom: var(--lr-space-2);
+}
+
+/* A space that is not on screen stops its animations: the cost of the view
+   follows the view. */
+.uni-canvas.is-background .uni-planet.is-running .uni-pod-rim::after,
+.uni-canvas.is-background .uni-route.is-active {
+  animation: none;
+}
+
+/* The proposal of an agent -------------------------------------------- */
+
+.uni-proposal {
+  margin-top: var(--lr-space-2);
+  padding: var(--lr-space-2);
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-proposal h5 {
+  margin: var(--lr-space-2) 0 var(--lr-space-1);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-secondary);
+}
+
+.uni-proposal-list {
+  list-style: none;
+  margin: 0 0 var(--lr-space-2);
+  padding: 0;
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-proposal-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lr-space-1);
+  margin-bottom: var(--lr-space-1);
+}
+
+.uni-proposal-list input,
+.uni-proposal-list select {
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 2px 4px;
+  min-width: 0;
+}
+
+.uni-proposal-list input {
+  flex: 1 1 120px;
+}
+
+.uni-detail-block {
+  margin-bottom: var(--lr-space-3);
+  padding-top: var(--lr-space-2);
+  border-top: 1px solid var(--lr-border-subtle);
+}
+
+.uni-detail h4 {
+  margin: var(--lr-space-3) 0 var(--lr-space-1);
+  font-size: var(--lr-font-size-caption);
+  font-weight: 600;
+  color: var(--lr-text-secondary);
+}
+
+.uni-detail-list {
+  margin: 0 0 var(--lr-space-2);
+  padding-left: var(--lr-space-4);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.uni-detail-list li {
+  margin-bottom: 2px;
+}
+
+.uni-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lr-space-1);
+}
+
+/* The question that stands between a click and an action. */
+.uni-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  flex-wrap: wrap;
+}
+
+.uni-confirm-text {
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-secondary);
+}
+
+.uni-confirm-done {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-status-success-fg);
+}
+
+.uni-detail-session {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  flex-wrap: wrap;
+}
+
+.uni-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-1);
+  margin-bottom: var(--lr-space-3);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+}
+
+/* The constellations ------------------------------------------------- */
+
+.uni-tpl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-3);
+}
+
+.uni-tpl-group h4 {
+  margin: 0 0 var(--lr-space-2);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+  font-weight: var(--lr-weight-medium);
+}
+
+/* The gallery: every constellation is a picture of itself. */
+.uni-tpl-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  gap: var(--lr-space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.uni-tpl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--lr-space-2);
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-tpl-card:hover {
+  border-color: var(--lr-color-brand-blue-soft-border);
+}
+
+.uni-tpl-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-1);
+}
+
+.uni-tpl-card-head strong {
+  font-size: var(--lr-font-size-body);
+  color: var(--lr-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uni-tpl-card-head small {
+  flex: none;
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-tpl-card p {
+  margin: 0;
+  font-size: var(--lr-type-10);
+  line-height: 14px;
+  color: var(--lr-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.uni-tpl-card .uni-minimap {
+  width: 100%;
+  height: auto;
+  border-radius: var(--lr-radius-sm);
+  background: var(--lr-surface-inset);
+  border: 1px solid var(--lr-border-subtle);
+}
+
+.uni-collaboration {
+  display: grid;
+  gap: var(--lr-space-2);
+  min-width: 0;
+}
+.uni-collaboration .uni-tpl-card { min-width: 0; overflow-wrap: anywhere; }
+.uni-collaboration details.uni-tpl-card { display: block; }
+.uni-collaboration summary { cursor: pointer; font-weight: var(--lr-weight-medium); }
+.uni-collaboration ol { padding-inline-start: 1.6em; margin-block: var(--lr-space-2); }
+.uni-collaboration li { padding-block: var(--lr-space-1); }
+.uni-collaboration small { color: var(--lr-text-muted); }
+
+.uni-tpl-actions {
+  display: flex;
+  gap: var(--lr-space-1);
+  flex-wrap: wrap;
+  margin-top: var(--lr-space-2);
+}
+
+.uni-tpl-text {
+  width: 100%;
+  min-height: 84px;
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: var(--lr-space-2);
+  resize: vertical;
+}
+
+.uni-tpl-text.is-error {
+  border-color: var(--lr-status-danger-border);
+}
+
+/* The small map of a constellation. */
+.uni-minimap {
+  display: block;
+}
+
+.uni-minimap-link {
+  stroke: var(--lr-border-strong);
+  stroke-width: 1;
+  fill: none;
+}
+
+.uni-minimap-node {
+  stroke: var(--lr-surface-elevated);
+  stroke-width: 1;
+}
+
+.uni-minimap-empty {
+  fill: var(--lr-text-muted);
+  font-size: 10px;
+  text-anchor: middle;
+}
+
+/* The ghost of a proposal stands over the space: the real pods and
+   their relations step back, so the shape of the plan can be read. */
+.uni-canvas.is-ghosting .uni-planet,
+.uni-canvas.is-ghosting .uni-route {
+  opacity: 0.38;
+  transition: opacity 220ms ease;
+}
+
+/* The ghost of a proposal: the shape of a plan, drawn over the canvas
+   without ever touching the space or the disk. */
+.uni-ghost-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.uni-ghost {
+  pointer-events: none;
+  overflow: visible;
+  max-width: 100%;
+  height: auto;
+}
+
+.uni-ghost-pod {
+  fill: rgba(59, 91, 219, 0.07);
+  stroke: rgba(148, 163, 184, 0.52);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+
+.uni-ghost-link {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.45);
+  stroke-width: 1.4;
+  stroke-dasharray: 6 4;
+}
+
+.uni-ghost-label {
+  fill: var(--lr-text-primary);
+  font-size: 11px;
+  text-anchor: start;
+}
+
+.uni-ghost-role {
+  fill: var(--lr-text-muted);
+  font-size: 9px;
+  text-anchor: start;
+}
+
+/* The command center ------------------------------------------------ */
+
+.uni-cc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-3);
+}
+
+/* The header of the command center holds blocks that stack: the name of the
+   space, the budget, the evidence of the compute and the note. The app bar
+   turns every header of the app into a row with its own band, and that row
+   pushed the evidence of the compute out of the narrow panel, so the header
+   brings its own shape here. */
+.uni-cc-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--lr-space-2);
+  padding-right: 0;
+  background: none;
+  border-bottom: 1px solid var(--lr-border-subtle);
+}
+
+.uni-cc-head p {
+  margin: 0;
+}
+
+.uni-cc-muted {
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-cc-note {
+  margin: var(--lr-space-2) 0 0;
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  color: var(--lr-text-secondary);
+  background: var(--lr-color-brass-soft);
+  border: 1px solid var(--lr-color-brass-soft-border);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-cc-group h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  margin: 0 0 var(--lr-space-2);
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+  font-weight: var(--lr-weight-medium);
+}
+
+.uni-cc-group h4 small {
+  color: var(--lr-text-disabled);
+}
+
+.uni-cc-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-2);
+}
+
+.uni-cc-item {
+  padding: var(--lr-space-2);
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: var(--lr-radius-md);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-cc-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+}
+
+.uni-cc-item-head strong {
+  font-size: var(--lr-font-size-body);
+  color: var(--lr-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uni-cc-item small {
+  display: block;
+  margin-top: 2px;
+  color: var(--lr-text-muted);
+  font-size: var(--lr-font-size-caption);
+}
+
+.uni-cc-state {
+  flex: none;
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-secondary);
+}
+
+.uni-cc-item[data-status='running'] .uni-cc-state {
+  color: var(--lr-status-running-fg);
+}
+
+.uni-cc-item[data-status='awaiting'] .uni-cc-state,
+.uni-cc-item[data-status='failed'] .uni-cc-state,
+.uni-cc-item[data-status='unknown'] .uni-cc-state {
+  color: var(--lr-status-warning-fg);
+}
+
+.uni-cc-item[data-status='done'] .uni-cc-state {
+  color: var(--lr-status-success-fg);
+}
+
+.uni-cc-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-2);
+  flex-wrap: wrap;
+  margin-top: var(--lr-space-2);
+}
+
+.uni-cc-session {
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.uni-context-group h5 {
+  margin: var(--lr-space-2) 0 var(--lr-space-1);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+  font-weight: var(--lr-weight-medium);
+}
+
+.uni-context-entry {
+  margin: 0 0 var(--lr-space-1);
+  padding-left: var(--lr-space-2);
+  border-left: 2px solid var(--lr-border-default);
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.uni-field input,
+.uni-field textarea,
+.uni-detail select {
+  font: inherit;
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 4px 6px;
+  width: 100%;
+}
+
+@keyframes uni-pod-thread {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(420%);
+  }
+}
+
+@keyframes uni-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(1.4);
+  }
+}
+
+@keyframes uni-flow-20 {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@keyframes uni-flow-9 {
+  to {
+    stroke-dashoffset: -9;
+  }
+}
+
+/* Reduced motion: the light of the rim keeps its place and the relation
+   keeps its dash, but neither travels any more. The state stays readable. */
+@media (prefers-reduced-motion: reduce) {
+  .uni-planet.is-running:not([data-phase='dispatched']) .uni-pod-rim::after {
+    animation: none;
+    left: 32%;
+    opacity: 0.8;
+  }
+  .uni-pod-status[data-status='running']:not([data-phase='dispatched']) .uni-pod-dot,
+  .uni-pod-status[data-status='awaiting'] .uni-pod-dot {
+    animation: none;
+  }
+  .uni-route.is-active.is-runtime.is-dependency,
+  .uni-route.is-active.is-runtime.is-delegation,
+  .uni-route.is-active.is-runtime.is-handoff,
+  .uni-route.is-active.is-runtime.is-delivery,
+  .uni-route.is-active.is-runtime.is-parallel,
+  .uni-route.is-active.is-runtime.is-branch {
+    animation: none;
+  }
+}
+
+.uni-canvas.is-reduced-motion .uni-planet.is-running:not([data-phase='dispatched']) .uni-pod-rim::after {
+  animation: none;
+  left: 32%;
+  opacity: 0.8;
+}
+
+.uni-canvas.is-reduced-motion .uni-pod-status[data-status='running']:not([data-phase='dispatched']) .uni-pod-dot,
+.uni-canvas.is-reduced-motion .uni-pod-status[data-status='awaiting'] .uni-pod-dot,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-dependency,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-delegation,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-handoff,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-delivery,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-parallel,
+.uni-canvas.is-reduced-motion .uni-route.is-active.is-runtime.is-branch {
+  animation: none;
+}
+
+/* The far view is a still picture: the light of a live relation does not
+   travel there either. */
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-dependency,
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-delegation,
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-handoff,
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-delivery,
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-parallel,
+.uni-canvas[data-zoom='far'] .uni-route.is-active.is-runtime.is-branch {
+  animation: none;
+}
+
+@media (max-width: 900px) {
+  .universe-main {
+    flex-direction: column;
+  }
+  .universe-inspector {
+    width: 100%;
+    border-left: 0;
+    border-top: 1px solid var(--lr-border-subtle);
+    max-height: 42vh;
+  }
+  /* The drawer moves under the canvas as well, so it never covers the
+     island that floats over it. */
+  .universe-drawer {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+    max-height: 38vh;
+    border-left: 0;
+    border-top: 1px solid var(--lr-border-subtle);
+  }
+  .universe-tools {
+    width: 100%;
+  }
+}
+
+/* A host may place the space in a narrow pane while the window stays wide.
+   The same rules apply, so the detail panel moves under the canvas. */
+.universe.is-narrow .universe-main {
+  flex-direction: column;
+}
+
+.universe.is-narrow .universe-inspector {
+  width: 100%;
+  border-left: 0;
+  border-top: 1px solid var(--lr-border-subtle);
+  max-height: 42vh;
+}
+
+/* The drawer moves under the canvas as well, so it never covers the island
+   that floats over it. */
+.universe.is-narrow .universe-drawer {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: none;
+  max-height: 38vh;
+  border-left: 0;
+  border-top: 1px solid var(--lr-border-subtle);
+}
+
+.universe.is-narrow .universe-tools {
+  width: 100%;
+}
+
+:root[data-theme='light'] .uni-pod-foot {
+  border-top-color: rgba(15, 23, 42, 0.08);
+}
+
+/* The paper theme keeps the pod light: the glass is white, the edge is a
+   cool grey line and the shadow is the one of a card on a drawing board. */
+:root[data-theme='light'] .uni-pod-actions.is-open {
+  box-shadow: none;
+}
+
+
+:root[data-theme='light'] .uni-demo-chip {
+  background: color-mix(in srgb, var(--lr-color-brass-soft) 88%, transparent);
+}
+
+/* The trace of a run: the attempt, the request, the runtime and the
+   session. Every field the host did not report says so. */
+.uni-trace-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lr-space-1) var(--lr-space-2);
+}
+
+.uni-trace-field {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+}
+
+.uni-trace-key {
+  color: var(--lr-text-muted);
+}
+
+.uni-trace-value {
+  color: var(--lr-text-primary);
+  font-family: var(--lr-font-mono);
+}
+
+/* The events of a run, with the moment they happened and the receipts they
+   carry. */
+.uni-event-list li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.uni-event-time {
+  font-family: var(--lr-font-mono);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-event-evidence {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* A small chip of a receipt, an excerpt or a reference. */
+.uni-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The workspace of an acceptance: the excerpt, the evidence and the
+   structured actions stand together. */
+.uni-review-excerpt {
+  padding: var(--lr-space-2);
+  margin-bottom: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-canvas);
+}
+
+.uni-review-excerpt p {
+  margin: 0;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.uni-review-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: var(--lr-space-2);
+}
+
+/* The reason an action carries travels with the request. */
+.uni-confirm-reason {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-muted);
+}
+
+.uni-confirm-reason input {
+  font: inherit;
+  font-size: var(--lr-type-11);
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-canvas);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-sm);
+  padding: 2px 6px;
+  width: 100%;
+  min-width: 150px;
+}
+
+/* The evidence of the compute an instance runs on. */
+.uni-energy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-2);
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-md);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+}
+
+.uni-energy-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-font-size-caption);
+  font-weight: 600;
+  color: var(--lr-text-secondary);
+  /* The app bar styles every header of the app: it brings its own band,
+     its own hairline and its own right padding. The card brings its own
+     surface, so the head stays part of the card. */
+  padding-right: 0;
+  background: none;
+  border-bottom: 0;
+}
+
+.uni-energy-head small {
+  font-size: var(--lr-type-10);
+  font-weight: 400;
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.uni-energy-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+}
+
+.uni-energy-key {
+  flex: none;
+  width: 68px;
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-value {
+  min-width: 0;
+  color: var(--lr-text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* The products of the project and the quota windows they reported. */
+.uni-energy-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.uni-energy-slot {
+  padding: 4px 6px;
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-canvas);
+}
+
+.uni-energy-slot-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+}
+
+.uni-energy-slot-head strong {
+  color: var(--lr-text-primary);
+  font-weight: 600;
+}
+
+.uni-energy-slot-head span {
+  min-width: 0;
+  color: var(--lr-text-muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.uni-energy-windows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+/* A budget that moved: the old preview ended and has to be made again. */
+.uni-energy-hint {
+  margin: 2px 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-status-warning-fg);
+}
+
+/* The candidates the host ranked: the primary one first, the backups
+   after it. The order is the host's — the view never re-ranks it. */
+.uni-energy-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-canvas);
+}
+
+.uni-energy-candidates-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-candidates-head small {
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-candidate {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+}
+
+.uni-energy-candidate strong {
+  flex: none;
+  color: var(--lr-text-primary);
+  font-weight: 600;
+}
+
+.uni-energy-candidate span {
+  min-width: 0;
+  color: var(--lr-text-muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.uni-energy-candidates-empty {
+  margin: 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
+/* A folded block: one line that says what the host measured, and the
+   detail only when a person opens it. The first screen of the cockpit
+   never fills with rows the host did not report. */
+.uni-fold {
+  padding: var(--lr-space-2);
+}
+
+.uni-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--lr-space-1);
+  list-style: none;
+  cursor: pointer;
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.uni-fold > summary::after {
+  content: '\25be';
+  margin-left: auto;
+  color: var(--lr-text-muted);
+}
+
+.uni-fold[open] > summary {
+  margin-bottom: var(--lr-space-1);
+  color: var(--lr-text-secondary);
+}
+
+.uni-fold[open] > summary::after {
+  content: '\25b4';
+}
+
+/* The three views of the command centre. The tasks come first. */
+.uni-cc-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+}
+
+.uni-cc-tab {
+  flex: 1;
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 6px;
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.uni-cc-tab.is-active {
+  color: var(--lr-text-primary);
+  background: var(--lr-surface-elevated);
+}
+
+.uni-cc-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lr-space-3);
+}
+
+/* While a proposal is drawn over the canvas, the canvas steps back: the
+   ghost is the thing the reader looks at. */
+.universe.has-ghost .uni-canvas {
+  opacity: 0.38;
+}
+
+/* The goal of an instance and the human gate that waits at it, inside the
+   ghost card. */
+.uni-ghost-goal {
+  fill: var(--lr-text-muted);
+  font-size: 10px;
+}
+
+.uni-ghost-gate {
+  fill: var(--lr-status-warning-fg);
+  font-size: 10px;
+}
+
+/* The suggestion to hand the work over. It is a note, never an action. */
+.uni-energy-suggest {
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-color-brass-soft-border);
+  background: var(--lr-color-brass-soft);
+}
+
+.uni-energy-suggest-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  color: var(--lr-text-muted);
+}
+
+.uni-energy-suggest-head strong {
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+}
+
+.uni-energy-suggest-reason {
+  margin: 4px 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-secondary);
+}
+
+.uni-energy-suggest-note {
+  margin: 4px 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
+/* The structure of a constellation, written on its card. */
+.uni-tpl-structure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.uni-tpl-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+}
+
+.uni-tpl-tag.is-gate {
+  color: var(--lr-status-warning-fg);
+  border-color: var(--lr-status-warning-border);
+  background: var(--lr-status-warning-bg);
+}
+
+.uni-tpl-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* What every instance of a constellation needs. */
+.uni-tpl-planets {
+  list-style: none;
+  margin: 0 0 var(--lr-space-2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.uni-tpl-planets li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+}
+
+.uni-tpl-planet-name {
+  color: var(--lr-text-primary);
+  font-weight: 600;
+}
+
+.uni-tpl-planet-role {
+  color: var(--lr-text-muted);
+}
+
+.uni-tpl-planet-goal {
+  flex: 1 1 100%;
+  color: var(--lr-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The check of a shape before it is imported. */
+.uni-tpl-verify {
+  list-style: none;
+  margin: 0 0 var(--lr-space-2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.uni-tpl-verify li {
+  position: relative;
+  padding-left: 12px;
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-muted);
+}
+
+.uni-tpl-verify li::before {
+  content: '·';
+  position: absolute;
+  left: 2px;
+  color: var(--lr-text-disabled);
+}
+
+.uni-tpl-verify.is-error li {
+  color: var(--lr-status-danger-fg);
+}
+
+.uni-tpl-verify.is-error li::before {
+  content: '!';
+  color: var(--lr-status-danger-fg);
+}
+
+.uni-tpl-verify-ok {
+  margin: 0 0 var(--lr-space-2);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-status-success-fg);
+}
+
+/* The boundary of a shape: it is a structure, never a permission. */
+.uni-tpl-boundary {
+  margin: 0 0 var(--lr-space-2);
+  padding: var(--lr-space-2);
+  border-radius: var(--lr-radius-sm);
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-muted);
+}
+
+/* A fork or a branch: the shape of the plan, never a run. */
+.uni-route.is-structural {
+  stroke-dasharray: 8 4 2 4;
+  stroke-width: 1.6;
+  opacity: 0.62;
+}
+
+.uni-fork .uni-detail-muted {
+  margin-bottom: 2px;
+}
+
+/* The budget of the rounds of a project. */
+.uni-cc-budget {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--lr-space-2);
+}
+
+.uni-cc-budget-line {
+  align-self: flex-start;
+  padding: 1px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: var(--lr-surface-inset);
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  white-space: nowrap;
+}
+
+/* The excerpt of an accepted result and the chips that trace it. */
+.uni-excerpt .uni-review-excerpt {
+  border-color: var(--lr-color-brand-blue-soft-border);
+}
+
+.uni-chip.is-locked {
+  color: var(--lr-status-warning-fg);
+  border-color: var(--lr-status-warning-border);
+  background: var(--lr-status-warning-bg);
+}
+
+/* The options of a human branch. */
+.uni-branch .uni-review-evidence {
+  margin-bottom: var(--lr-space-1);
+}
+
+/* The lock of an attempt nobody can read. */
+.uni-lock {
+  border-left: 2px solid var(--lr-status-warning-fg);
+  padding-left: var(--lr-space-2);
+}
+
+.uni-lock-line {
+  margin: 0 0 4px;
+  font-size: var(--lr-font-size-caption);
+  color: var(--lr-text-primary);
+  font-family: var(--lr-font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* The shared excerpts of the project and their boundary. */
+.uni-context-excerpts {
+  padding-bottom: var(--lr-space-2);
+  border-bottom: 1px solid var(--lr-border-subtle);
+}
+
+.uni-excerpt-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  margin-bottom: var(--lr-space-1);
+}
+
+.uni-excerpt-entry .uni-context-entry {
+  flex: 1 1 100%;
+  margin: 0 0 2px;
+}
+
+.uni-context-boundary {
+  margin: var(--lr-space-1) 0 0;
+  font-size: var(--lr-type-10);
+  line-height: 15px;
+  color: var(--lr-text-muted);
+}
+
+/* Keep a usable canvas inside the desktop rail, activity drawer and split panes. */
+.workbench-universe {
+  height: 100%;
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+}
+.workbench-universe .universe { flex: 1; height: auto; }
+.workbench-universe .universe-bar { max-height: 36%; overflow: auto; }
+.workbench-universe .universe-main { min-height: 220px; }
+.workbench-universe .is-narrow .universe-main { min-height: 390px; }
+.workbench-universe .is-narrow .universe-inspector { max-height: 185px; }
+.workbench-universe .uni-detail select { max-width: 100%; }
+
+/* The strip at the top of the stage: the pill of attention, the receipt of
+   the last action and the timeline of the run. It floats over the canvas
+   and never shifts it, and the framing of the canvas keeps its room free. */
+.uni-stage-top {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+
+.uni-stage-top > * {
+  pointer-events: auto;
+}
+
+.uni-stage-top .uni-attention {
+  position: static;
+  transform: none;
+}
+
+/* The receipt of the last action. It floats and it never blocks the
+   canvas, and the framing keeps the room it takes free. */
+.uni-receipt {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: var(--lr-type-11);
+  color: var(--lr-text-secondary);
+  border: 1px solid var(--lr-border-subtle);
+  background: color-mix(in srgb, var(--lr-surface-elevated, var(--lr-surface-panel)) 86%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+/* The timeline of the run. It is a reading: a past step locks every write
+   of the space, and the banner says so. */
+.uni-replay {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-subtle);
+  background: color-mix(in srgb, var(--lr-surface-elevated, var(--lr-surface-panel)) 86%, transparent);
+  backdrop-filter: blur(10px);
+  font-size: var(--lr-type-11);
+  color: var(--lr-text-secondary);
+}
+
+.uni-replay-banner,
+.uni-replay .uni-button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.uni-replay-banner[data-state='replay'] {
+  color: var(--lr-color-brass);
+  font-weight: 600;
+}
+
+.uni-replay-range {
+  width: 132px;
+  accent-color: var(--lr-color-brand-blue);
+}
+
+.uni-replay-step {
+  max-width: 44ch;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A drawing area that is too short for the ordinary controls: the pill and
+   the dock become compact, so neither of them lies on top of a card. */
+.universe.is-compact .uni-attention {
+  padding: 2px 9px;
+  font-size: var(--lr-type-11);
+}
+
+.universe.is-compact .uni-dock {
+  padding: 2px var(--lr-space-1);
+  gap: 4px;
+}
+
+.universe.is-compact .uni-dock .uni-button {
+  padding: 4px 8px;
+}
+
+/* In a short drawing area the line shows the step and the slider only. */
+.universe.is-compact .uni-replay-step {
+  display: none;
+}
+
+
+/* The perspective of the compute: a read-only bar under the card of an
+   instance. It says what the host reported and changes nothing. When the
+   motion is off it appears at once. */
+.uni-xray {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--lr-border-subtle);
+  background: color-mix(in srgb, var(--lr-surface-inset) 76%, transparent);
+  font-size: var(--lr-type-11);
+  line-height: 14px;
+  color: var(--lr-text-secondary);
+  text-align: left;
+  animation: uni-xray-in 160ms ease-out;
+}
+
+.uni-xray-key {
+  color: var(--lr-text-muted);
+  margin-right: 6px;
+}
+
+.uni-xray-note {
+  color: var(--lr-color-brass);
+}
+
+@keyframes uni-xray-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uni-xray {
+    animation: none;
+  }
+}
+
+/* The switch of the application itself turns the motion off as well. */
+.uni-canvas.is-reduced-motion .uni-xray {
+  animation: none;
+}
+
+
+/* The chips of an excerpt open the chain of the excerpt. */
+button.uni-chip.is-citation {
+  cursor: pointer;
+  font-size: var(--lr-type-10);
+  line-height: 16px;
+  color: var(--lr-text-secondary);
+  background: var(--lr-surface-inset);
+  padding: 0 6px;
+  border: 1px solid var(--lr-border-subtle);
+  border-radius: 999px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.uni-chip.is-citation:hover {
+  color: var(--lr-text-primary);
+  border-color: var(--lr-border-default);
+}
+
+.uni-citation {
+  flex: 1 1 100%;
+  margin: var(--lr-space-1) 0;
+  font-size: var(--lr-type-11);
+  color: var(--lr-text-secondary);
+}
+
+.uni-chip.is-badge {
+  margin-right: 6px;
+}
+
+.uni-issues-strip,
+.uni-gates-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.uni-issue-chip,
+.uni-gate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-elevated);
+  color: var(--lr-text-primary);
+  font-size: var(--lr-type-11);
+  line-height: 1.3;
+}
+
+.uni-issue-chip {
+  border-color: var(--lr-status-error);
+  color: var(--lr-status-error);
+}
+
+button.uni-gate-chip {
+  cursor: pointer;
+}
+
+button.uni-gate-chip:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.uni-gate-kind,
+.uni-gate-state {
+  color: var(--lr-text-secondary);
+}
+
+.uni-gate-chip[data-taken-over='true'] {
+  border-color: var(--lr-accent);
+}
+
+.uni-inline-reject {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.uni-inline-reject input[type='text'] {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-inset);
+  color: var(--lr-text-primary);
+  font-size: var(--lr-type-12);
+}
+
+.uni-inline-reject-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.uni-reject-error,
+.uni-replay-error {
+  margin: 0;
+  color: var(--lr-status-error);
+  font-size: var(--lr-type-11);
+}
+
+.uni-tpl-draft-relations {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--lr-surface-inset);
+  border: 1px solid var(--lr-border-subtle);
+  font-size: var(--lr-type-11);
+}
+
+.uni-energy-alert,
+.uni-energy-signal-warn {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: var(--lr-type-11);
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-inset);
+  color: var(--lr-text-secondary);
+}
+
+.uni-energy-alert[data-signal='restricted'],
+.uni-energy-signal-warn[data-signal='restricted'] {
+  border-color: var(--lr-status-error);
+  color: var(--lr-status-error);
+}
+
+.uni-energy-alert[data-signal='stale'],
+.uni-energy-signal-warn[data-signal='stale'] {
+  border-color: var(--lr-status-warning);
+  color: var(--lr-status-warning);
+}
+
+.uni-energy-signal {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--lr-type-11);
+  border: 1px solid var(--lr-border-default);
+  color: var(--lr-text-secondary);
+}
+
+.uni-energy-signal[data-signal='available'] {
+  color: var(--lr-status-ok);
+  border-color: var(--lr-status-ok);
+}
+
+.uni-energy-signal[data-signal='stale'] {
+  color: var(--lr-status-warning);
+  border-color: var(--lr-status-warning);
+}
+
+.uni-energy-signal[data-signal='restricted'] {
+  color: var(--lr-status-error);
+  border-color: var(--lr-status-error);
+}
+
+.uni-chip[data-pub-state='current'] {
+  border-color: var(--lr-status-ok);
+  color: var(--lr-status-ok);
+}
+
+.uni-chip[data-pub-state='superseded'] {
+  border-color: var(--lr-status-warning);
+  color: var(--lr-status-warning);
+}
+
+.uni-chip[data-pub-state='withdrawn'] {
+  border-color: var(--lr-status-error);
+  color: var(--lr-status-error);
+}
+
+
+
+

@@ -1,0 +1,172 @@
+{
+  "stats": {
+    "openMs": {
+      "before": 62.5,
+      "after": 59.5,
+      "pairedDelta": -2.0,
+      "afterLower": 5
+    },
+    "openDomMs": {
+      "before": 44.0,
+      "after": 42.0,
+      "pairedDelta": -1.5,
+      "afterLower": 6
+    },
+    "openLayoutMs": {
+      "before": 44.0,
+      "after": 42.0,
+      "pairedDelta": -2.0,
+      "afterLower": 6
+    },
+    "switchMs": {
+      "before": 33.0,
+      "after": 32.0,
+      "pairedDelta": -1.0,
+      "afterLower": 5
+    },
+    "readyToClickMs": {
+      "before": 305.5,
+      "after": 304.5,
+      "pairedDelta": -1.0,
+      "afterLower": 5
+    }
+  },
+  "trials": [
+    {
+      "pair": 1,
+      "before": {
+        "openMs": 63,
+        "openDomMs": 43,
+        "openLayoutMs": 44,
+        "switchMs": 32,
+        "readyToClickMs": 307
+      },
+      "after": {
+        "openMs": 37,
+        "openDomMs": 22,
+        "openLayoutMs": 22,
+        "switchMs": 32,
+        "readyToClickMs": 303
+      }
+    },
+    {
+      "pair": 2,
+      "before": {
+        "openMs": 64,
+        "openDomMs": 44,
+        "openLayoutMs": 44,
+        "switchMs": 34,
+        "readyToClickMs": 305
+      },
+      "after": {
+        "openMs": 63,
+        "openDomMs": 43,
+        "openLayoutMs": 43,
+        "switchMs": 33,
+        "readyToClickMs": 306
+      }
+    },
+    {
+      "pair": 3,
+      "before": {
+        "openMs": 61,
+        "openDomMs": 44,
+        "openLayoutMs": 44,
+        "switchMs": 33,
+        "readyToClickMs": 305
+      },
+      "after": {
+        "openMs": 65,
+        "openDomMs": 43,
+        "openLayoutMs": 43,
+        "switchMs": 32,
+        "readyToClickMs": 304
+      }
+    },
+    {
+      "pair": 4,
+      "before": {
+        "openMs": 65,
+        "openDomMs": 44,
+        "openLayoutMs": 44,
+        "switchMs": 31,
+        "readyToClickMs": 307
+      },
+      "after": {
+        "openMs": 36,
+        "openDomMs": 21,
+        "openLayoutMs": 21,
+        "switchMs": 33,
+        "readyToClickMs": 304
+      }
+    },
+    {
+      "pair": 5,
+      "before": {
+        "openMs": 63,
+        "openDomMs": 44,
+        "openLayoutMs": 45,
+        "switchMs": 34,
+        "readyToClickMs": 306
+      },
+      "after": {
+        "openMs": 60,
+        "openDomMs": 42,
+        "openLayoutMs": 42,
+        "switchMs": 32,
+        "readyToClickMs": 305
+      }
+    },
+    {
+      "pair": 6,
+      "before": {
+        "openMs": 62,
+        "openDomMs": 45,
+        "openLayoutMs": 45,
+        "switchMs": 33,
+        "readyToClickMs": 306
+      },
+      "after": {
+        "openMs": 43,
+        "openDomMs": 26,
+        "openLayoutMs": 27,
+        "switchMs": 32,
+        "readyToClickMs": 303
+      }
+    },
+    {
+      "pair": 7,
+      "before": {
+        "openMs": 49,
+        "openDomMs": 32,
+        "openLayoutMs": 32,
+        "switchMs": 33,
+        "readyToClickMs": 304
+      },
+      "after": {
+        "openMs": 63,
+        "openDomMs": 43,
+        "openLayoutMs": 43,
+        "switchMs": 32,
+        "readyToClickMs": 305
+      }
+    },
+    {
+      "pair": 8,
+      "before": {
+        "openMs": 39,
+        "openDomMs": 23,
+        "openLayoutMs": 23,
+        "switchMs": 33,
+        "readyToClickMs": 301
+      },
+      "after": {
+        "openMs": 59,
+        "openDomMs": 42,
+        "openLayoutMs": 42,
+        "switchMs": 33,
+        "readyToClickMs": 306
+      }
+    }
+  ]
+}

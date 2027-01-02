@@ -55,6 +55,7 @@ impl Flow {
             role: Some(Role::Executor),
             fallback: None,
             blind_peer: None,
+            outputs: vec![],
             project_notes: vec![],
             depends_on: vec![source.id.clone()],
             goal: task.goal,
@@ -138,16 +139,7 @@ impl Flow {
         }
         routing::independent(&next, &routing::history(db, self.id)?)?;
         let child = next.nodes.last().ok_or(ledger::STALE)?;
-        self.data.nodes.push(Node {
-            id: child.id.clone(),
-            state: State::Pending,
-            detail: "等待确认".into(),
-            attempt: 0,
-            result: String::new(),
-            evidence: vec![],
-            session_id: None,
-            request_id: None,
-        });
+        self.data.nodes.push(Node::pending(&child.id, "等待确认"));
         self.data.definition = next;
         self.data.nodes[j].state = State::Blocked;
         self.data.nodes[j].detail = "等待补充任务交付".into();
@@ -234,6 +226,9 @@ impl Flow {
             self.record(Some(i), "人工退回整改，原结果已留档");
             let n = &mut self.data.nodes[i];
             n.state = State::Pending;
+            n.handoff = None;
+            n.citations.clear();
+            n.local_files.clear();
             n.session_id = None;
             n.request_id = None;
             n.evidence.clear();

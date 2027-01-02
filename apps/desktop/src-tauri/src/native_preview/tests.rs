@@ -9,10 +9,42 @@ use std::sync::Arc;
 #[path = "mac_antigravity_tests.rs"]
 mod mac_antigravity_tests;
 
+#[cfg(target_os = "macos")]
+#[path = "mac_onboarding_checks.rs"]
+mod mac_onboarding_checks;
+
 #[path = "book_tests.rs"]
 mod book_tests;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
+
+#[cfg(target_os = "macos")]
+#[test]
+fn update_probe_distinguishes_contention_from_connections_and_recovers() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = Host::new(dir.path().join("native-preview"))
+        .with_mac_opt_in_root(dir.path().to_owned());
+    for _ in 0..10 {
+        let guard = host.inner.lock().unwrap();
+        let busy = host.update_tasks();
+        assert_eq!(busy.len(), 1, "{busy:?}");
+        assert!(busy[0].contains("正在核对") && !busy[0].contains("断开"));
+        drop(guard);
+        assert!(host.update_tasks().is_empty());
+    }
+    host.inner.lock().unwrap().connecting.insert("dsh".into());
+    assert_eq!(host.update_tasks(), ["Preview Agent 正在连接"]);
+    host.inner.lock().unwrap().connecting.clear();
+    assert!(host.update_tasks().is_empty());
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = host.inner.lock().unwrap();
+        panic!("synthetic poisoned state");
+    }));
+    assert!(host.inner.is_poisoned());
+    let blocked = host.update_tasks();
+    assert_eq!(blocked.len(), 1);
+    assert!(blocked[0].contains("未知") && !blocked[0].contains("断开"));
+}
 
 fn temp_root(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -183,18 +215,20 @@ fn dsh_preview_dynamic_config_streams_and_persists_public_text_only() {
     let config = &s["sessions"][0]["config"];
     assert_eq!(config["modelConfigId"], "model");
     assert_eq!(config["effortConfigId"], "reasoning_effort");
-    assert_eq!(config["models"].as_array().unwrap().len(), 4);
-    let alt_model = config["models"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["value"] != config["currentModel"])
-        .unwrap()["value"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    let s = ok(&h, json!({"op":"select","agent":"dsh","id":id,"key":"model","value":alt_model}));
-    assert_eq!(s["sessions"][0]["model"], alt_model);
+    assert_eq!(config["models"].as_array().unwrap().len(), 1);
+    assert_eq!(config["models"][0]["name"], "DeepSeek-V4.1-Flash");
+    assert_eq!(config["models"][0]["group"], "deepseek-account");
+    assert_eq!(s["sessions"][0]["flashSelected"], true);
+    // The full vendor fixture includes API and Pro models. Neither can be
+    // supplied through a forged selection, even if the UI omits them.
+    for alternative in [r#"["deepseek-official","deepseek-flash"]"#,
+                        r#"["deepseek-account","deepseek-v4-pro"]"#] {
+        let bad = parse(json!({"op":"select","agent":"dsh","id":id,"key":"model","value":alternative}));
+        assert_eq!(h.handle(bad, |_| {}).unwrap_err(), crate::provider_driver::dsh_catalog::UNAVAILABLE);
+    }
+    let same = ok(&h, json!({"op":"status"}));
+    assert_eq!(same["sessions"][0]["model"], config["currentModel"]);
+    assert_eq!(same["agents"]["dsh"]["next"], s["agents"]["dsh"]["next"]);
     let current_effort = s["sessions"][0]["config"]["currentEffort"].as_str().unwrap().to_string();
     let alt_effort = s["sessions"][0]["config"]["efforts"]
         .as_array()
@@ -240,6 +274,18 @@ fn dsh_preview_dynamic_config_streams_and_persists_public_text_only() {
     assert_eq!(turn["outcome"]["businessResult"], "text");
     assert_eq!(turn["outcome"]["stopConfirmed"], false);
     assert_eq!(got["sessions"][0]["locked"], false);
+    // Integration: compact polling must retain the exact account Flash
+    // projection, even when history is omitted for a known revision.
+    let recent = h.handle(Request::Poll { known: Default::default(), recent: true }, |_| {}).unwrap();
+    let tag = recent["sessions"][0]["historyTag"].as_str().unwrap();
+    assert_eq!(recent["sessions"][0]["flashSelected"], true);
+    assert_eq!(recent["sessions"][0]["config"]["models"], config["models"]);
+    assert_eq!(recent["sessions"][0]["history"], got["sessions"][0]["history"]);
+    let unchanged = h.handle(Request::Poll { known: [tag.to_owned()].into(), recent: true }, |_| {}).unwrap();
+    assert_eq!(unchanged["sessions"][0]["historyUnchanged"], true);
+    assert!(unchanged["sessions"][0].get("history").is_none());
+    assert_eq!(unchanged["sessions"][0]["flashSelected"], true);
+    assert_eq!(unchanged["sessions"][0]["config"]["models"], config["models"]);
     assert!(!serde_json::to_string(&got).unwrap().contains("PRIVATE_THOUGHT_MARKER"));
     assert!(!std::fs::read_to_string(h.book_path.clone()).unwrap().contains("PRIVATE_THOUGHT_MARKER"));
 
@@ -314,6 +360,23 @@ fn antigravity_resume_accepts_ack_without_config_by_rebinding_persisted_catalog(
     let next = s["agents"]["antigravity"]["next"].as_str().unwrap().to_string();
     let s = ok(&h, json!({"op":"send","agent":"antigravity","id":id,"request":next,"text":"resume"}));
     assert_eq!(s["sessions"][0]["history"][0]["outcome"]["text"], "Agy OK");
+}
+
+#[test]
+fn load_only_restores_listed_history_without_duplicating_a_turn() {
+    let root = temp_root("load-only");
+    let host = host_at(&root, "load-only");
+    ok(&host, json!({"op":"connect","agent":"dsh"}));
+    let started = ok(&host, json!({"op":"new","agent":"dsh"}));
+    let id = &started["sessions"][0]["id"];
+    let request = &started["agents"]["dsh"]["next"];
+    let saved = ok(&host, json!({"op":"send","agent":"dsh","id":id,"request":request,"text":"test"}));
+    ok(&host, json!({"op":"disconnect","agent":"dsh"}));
+    ok(&host, json!({"op":"connect","agent":"dsh"}));
+    let restored = ok(&host, json!({"op":"resume","agent":"dsh","id":id}));
+    assert_eq!(restored["sessions"][0]["open"], true);
+    assert_eq!(restored["sessions"][0]["history"], saved["sessions"][0]["history"]);
+    assert!(!restored.to_string().contains("REPLAY_PRIVATE"));
 }
 
 #[test]
@@ -416,7 +479,7 @@ fn unrecognized_persisted_turn_state_is_locked_fail_closed() {
         effort: None,
         config: None,
         selection_drift: None,
-        turns: vec![turn("garbled", false)],
+        turns: vec![turn("garbled", false)].into(),
     };
     assert!(session_locked(&session), "unrecognized state must lock");
     session.turns[0].reconciled = true;
@@ -564,6 +627,71 @@ fn cancel_is_queued_while_prompt_is_in_flight_and_never_claims_stop_proof() {
 }
 
 #[test]
+fn preflight_cancel_aborts_before_dispatch_and_allows_subsequent_send() {
+    let root = temp_root("preflight-cancel");
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel::<()>();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let release_rx = std::sync::Mutex::new(release_rx);
+    let first_call = std::sync::atomic::AtomicBool::new(true);
+    let h = Arc::new(host_at(&root, "normal").with_preflight_hook(move |_, _, _| {
+        if first_call.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            let _ = entered_tx.send(());
+            let _ = release_rx.lock().unwrap().recv_timeout(Duration::from_secs(5));
+        }
+        Ok(())
+    }));
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+
+    let sender = Arc::clone(&h);
+    let sid_w = id.clone();
+    let req_w = next.clone();
+    let worker = std::thread::spawn(move || {
+        sender.handle_ipc(
+            parse_for(&sender, json!({"op":"send","agent":"dsh","id":sid_w,"request":req_w,"text":"must-not-send"})),
+            |_| {},
+        )
+    });
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    let cancelled = ok(&h, json!({"op":"cancel","agent":"dsh","id":id,"request":next}));
+    assert_eq!(cancelled["queued"], true);
+    assert_eq!(cancelled["stopConfirmed"], false);
+    assert!(call(&h, json!({"op":"cancel","agent":"dsh","id":id,"request":next})).is_err(), "duplicate cancel must fail");
+    let _ = release_tx.send(());
+    let receipt = worker.join().unwrap().unwrap();
+    assert!(receipt.get("notSent").is_some(), "{receipt:?}");
+    assert!(receipt["reason"].as_str().unwrap_or("").contains("已取消"), "{receipt:?}");
+    let after = ok(&h, json!({"op":"status"}));
+    assert_eq!(after["sessions"][0]["history"].as_array().unwrap().len(), 0);
+    assert_eq!(peer_prompt_count(&root, "dsh"), 0);
+
+    // Subsequent fresh send succeeds cleanly because ActiveGuard released the slot.
+    let next2 = after["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let ok_reply = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":next2,"text":"hello"}));
+    assert_eq!(ok_reply["sessions"][0]["history"].as_array().unwrap().len(), 1);
+    assert_eq!(ok_reply["sessions"][0]["history"][0]["state"], "completed");
+}
+
+#[test]
+fn cancel_race_with_normal_completion_preserves_end_turn_receipt() {
+    let root = temp_root("cancel-race");
+    let h = Arc::new(host_at(&root, "normal"));
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let done = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"hello"}));
+    // Late cancel after turn already completed must fail cleanly and never rewrite end_turn.
+    assert!(call(&h, json!({"op":"cancel","agent":"dsh","id":id,"request":next})).is_err());
+    let turn = &done["sessions"][0]["history"][0];
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["outcome"]["stopReason"], "end_turn");
+    assert_eq!(turn["cancelRegistered"], false);
+}
+
+#[test]
 fn agy_usage_parser_and_dsh_unknown_quota_are_minimal_and_honest() {
     let sample = concat!(
         "noise before json\n",
@@ -705,6 +833,53 @@ fn pending_recovery_cannot_override_disconnect_or_shutdown() {
         assert_eq!(s["agents"]["dsh"]["connected"], false);
         assert_eq!(s["agents"]["dsh"]["autoReconnectUsed"], false);
     }
+}
+
+// One host, fresh synthetic ACP peer per cycle. Never discover a real client.
+fn exercise_native_connections(minimum: Duration) {
+    let root = temp_root("连接 循环");
+    let h = host_at(&root, "normal");
+    let started = std::time::Instant::now();
+    let mut cycles = 0;
+    let mut losses = 0;
+    while cycles < 20 || started.elapsed() < minimum {
+        let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
+        assert_eq!(s["agents"]["dsh"]["connected"], true);
+        let runtime = s["agents"]["dsh"]["runtime"].as_str().unwrap();
+        let idle = minimum.saturating_sub(started.elapsed()).min(Duration::from_secs(15));
+        std::thread::sleep(idle);
+        let state = ok(&h, json!({"op":"status"}));
+        assert_eq!(state["agents"]["dsh"]["connected"], true);
+        assert_eq!(state["agents"]["dsh"]["runtime"], runtime);
+        cycles += 1;
+        if cycles % 5 == 0 {
+            h.inner.lock().unwrap().connections["dsh"].job.terminate().unwrap();
+            wait_until_disconnected(&h, "dsh");
+            let s = ok(&h, json!({"op":"connect","agent":"dsh"}));
+            assert_eq!(s["agents"]["dsh"]["connected"], true);
+            assert_ne!(s["agents"]["dsh"]["runtime"], runtime);
+            losses += 1;
+        }
+        ok(&h, json!({"op":"disconnect","agent":"dsh"}));
+        let s = wait_until_disconnected(&h, "dsh");
+        assert_eq!(s["agents"]["dsh"]["connected"], false);
+        assert!(h.inner.lock().unwrap().connections.is_empty());
+        println!("elapsed={:?} cycles={cycles} recovered={losses}", started.elapsed());
+    }
+    drop(h);
+    assert!(root.canonicalize().unwrap().starts_with(std::env::temp_dir().canonicalize().unwrap()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn native_onboarding_twenty_cycles() {
+    exercise_native_connections(Duration::ZERO);
+}
+
+#[test]
+#[ignore = "explicit isolated 30-minute synthetic stability run"]
+fn native_onboarding_soak() {
+    exercise_native_connections(Duration::from_secs(1800));
 }
 
 #[test]
@@ -909,6 +1084,7 @@ fn agy_isolation_proof_is_bound_to_the_traced_argv_and_the_verified_cli_identity
         agent_version: "1.5.32".into(),
         session_list: true,
         session_resume: true,
+        load_session: false,
         session_close: true,
         auth_methods: vec!["oauth-personal".into()],
     };
@@ -1843,8 +2019,14 @@ fn dsh_model_change_can_refresh_effort_and_restore_native_default_without_prompt
     let initial = ok(&h, json!({"op":"new","agent":"dsh"}));
     let session = &initial["sessions"][0];
     let config = &session["config"];
+    assert_eq!(session["flashSelected"], false);
+    assert!(config["currentModel"].is_null());
+    let refused = h.handle_ipc(parse_for(&h, json!({"op":"send","agent":"dsh","id":session["id"],
+        "request":initial["agents"]["dsh"]["next"],"text":"not dispatched"})), |_| {}).unwrap();
+    assert_eq!(refused["reason"], crate::provider_driver::dsh_catalog::UNAVAILABLE);
+    assert_eq!(refused["notSent"]["id"], session["id"]);
     let alternative = config["models"].as_array().unwrap().iter()
-        .find(|m| m["group"]=="deepseek-account" && m["value"]!=config["currentModel"]).unwrap();
+        .find(|m| m["group"]=="deepseek-account" && m["name"]=="DeepSeek-V4.1-Flash").unwrap();
     let selected = ok(&h, json!({"op":"select","agent":"dsh","id":session["id"],"key":"model","value":alternative["value"]}));
     assert_eq!(selected["sessions"][0]["effort"], "high");
     let reset = ok(&h, json!({"op":"select","agent":"dsh","id":session["id"],"key":"reasoning_effort","value":""}));
@@ -2470,7 +2652,7 @@ fn ws03a_valid_completed_and_notsent_turns_survive_atomic_roundtrip() {
                     cancel_registered: false,
                     reconciled: false,
                 },
-            ],
+            ].into(),
         }],
     };
     persist_book(&path, &book).unwrap();
@@ -2580,7 +2762,7 @@ fn ws03a_persist_book_orders_file_sync_rename_dir_sync_and_handles_faults() {
             effort: None,
             config: None,
             selection_drift: None,
-            turns: vec![],
+            turns: vec![].into(),
         }],
     };
     let before_distinct = std::fs::read(&path).unwrap();

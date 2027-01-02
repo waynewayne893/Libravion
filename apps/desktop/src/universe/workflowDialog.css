@@ -1,0 +1,35 @@
+.universe-workflow-dialog {
+  box-sizing: border-box;
+  width: min(1020px, calc(100vw - 36px));
+  max-width: none;
+  max-height: calc(100dvh - 36px);
+  margin: auto;
+  padding: clamp(12px, 2.4vw, 24px);
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-lg, 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--lr-surface-panel);
+  color: var(--lr-text-primary);
+  box-shadow: 0 12px 56px rgb(0 0 0 / 22%);
+}
+.universe-workflow-dialog input[type="checkbox"] {
+  inline-size: 15px;
+  block-size: 15px;
+  padding: 0;
+}
+.universe-workflow-dialog::backdrop { background: rgb(14 24 44 / 38%); }
+.universe-workflow-dialog .lr-page { height: auto; overflow: visible; padding: 0; }
+.workbench-universe:has(> .universe-workflow-notice) { position: relative; }
+.universe-workflow-notice {
+  position: absolute;
+  z-index: 8;
+  inset: auto auto 48px 12px;
+  border: 1px solid var(--lr-border-default);
+  border-radius: var(--lr-radius-md);
+  pointer-events: none;
+  padding: 6px 12px;
+  color: var(--lr-text-secondary);
+  font-size: var(--lr-type-12, .75rem);
+  background: var(--lr-surface-inset);
+}

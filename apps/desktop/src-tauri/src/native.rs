@@ -17,7 +17,7 @@ pub(crate) mod darwin_pty;
 #[cfg(all(target_os = "macos", test))]
 mod darwin_pty_offline;
 mod login;
-mod quota;
+pub(crate) mod quota;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{

@@ -89,6 +89,7 @@ impl SessionRecord {
         if inner.closed
             || inner.store_error.is_some()
             || inner.connecting.contains(&self.agent)
+            || inner.unconfirmed_exits.contains_key(&self.agent)
             || self.selection_drift.is_some()
             || self.cwd.trim().is_empty()
             || self.turns.iter().any(|turn| {
@@ -231,7 +232,10 @@ impl Host {
         {
             return Err(STALE.into());
         }
+        // A restart can leave a Mac ownership record with no in-memory
+        // connection. Only the existing exit reconciliation may clear it.
         if row.lifecycle_blocked(&inner)
+            || self.exit_unconfirmed(&inner, agent.key())
             || inner
                 .connections
                 .get(agent.key())

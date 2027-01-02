@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { peekAgentAuth } from '../agentAccountStore'
+import { invalidateCodexAccount, peekAgentAuth } from '../agentAccountStore'
 import { codexAutoConnectBlock, codexAutoReconnectBlock } from '../connectionLifecycle'
 import { parseHarnessCapabilities, type HarnessCapabilityState } from '../harness'
 import type { RuntimeActivityState } from '../runtime'
@@ -39,11 +39,34 @@ export function useProviderAccess() {
   }, [])
 
   function manualConnection(retry: 'allow' | 'block') {
+    if (adapter && adapter.macHost !== true) selection.current++
     startup.current.attempted = true
     startup.current.reconnected = retry === 'block'
   }
+  async function refreshWindowsProgram(signal: AbortSignal, candidate: boolean) {
+    if (signal.aborted || noProviderMode !== false || !adapter || adapter.macHost === true || startup.current.connecting) return
+    // A new program requires an explicit connect even if the previous
+    // runtime was eligible for an automatic retry.
+    manualConnection('block')
+    const revision = selection.current
+    let next: Adapter
+    try {
+      next = await provider.codex.discover()
+      if (next.macHost !== false || typeof next.blocked !== 'boolean' ||
+          !(next.executable === null || typeof next.executable === 'string') ||
+          (!next.blocked && candidate !== Boolean(next.executable))) throw new Error()
+    } catch {
+      next = { macHost: false, executable: null, blocked: true, warning: '未能核对 Codex 程序，请重新检测安装。' }
+    }
+    if (signal.aborted || revision !== selection.current) return
+    if (next.blocked || !next.executable || next.requiresRuntimeConfirmation ||
+        next.executable !== adapter.executable) invalidateCodexAccount()
+    setAdapter(next)
+    setAutoConnectNote(next.blocked ? next.warning || '请检查 Codex 安装。' : '')
+    if (next.blocked) throw new Error()
+  }
   return { adapter, setAdapter, capabilityState, noProviderMode, autoConnectNote, setAutoConnectNote,
-    startup, selection, manualConnection }
+    startup, selection, manualConnection, refreshWindowsProgram }
 }
 
 export type ProviderAccess = ReturnType<typeof useProviderAccess>

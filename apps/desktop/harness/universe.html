@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Libravion Universe 2.5D 验证页（仅开发用）</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      #root { height: 100vh; }
+      .harness { display: flex; flex-direction: column; height: 100vh; }
+      .harness-tools {
+        display: flex; align-items: center; gap: 12px;
+        padding: 6px 12px; font: 12px -apple-system, system-ui, sans-serif;
+        color: #6E6759; background: #F1EDE3; border-bottom: 1px solid #E7E0D2;
+      }
+      .harness-tools button { font: inherit; cursor: pointer; }
+      /* The label of the synthetic data is a row of its own; the canvas
+         takes the rest. The floating dock lives 16px above the bottom of
+         the canvas, so the canvas must not run past the window. */
+      .harness-surface { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      .harness-surface .universe { flex: 1; min-height: 0; height: auto; }
+      #notice { margin: 0; }
+      #notice { color: #1E1B16; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <p id="notice" aria-live="polite"></p>
+    <!-- Dev-only harness: mounts the Universe surface on local fixtures.
+         Not part of the shipped desktop bundle. -->
+    <script type="module">
+      import('./universe.tsx')
+    </script>
+  </body>
+</html>

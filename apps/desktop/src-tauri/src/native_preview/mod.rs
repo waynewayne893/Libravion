@@ -21,6 +21,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod book_store;
+mod history;
 #[cfg(test)]
 use book_store::{persist_book, persist_book_with};
 mod project_context_access;
@@ -50,6 +51,7 @@ const PREVIEW_SCHEMA: u32 = 1;
 const UNKNOWN: &str = "UNKNOWN · 未取得原连接可核验终态，禁止自动重发";
 const WRITE: &str = "本地 Preview 记录写入失败";
 const EXIT_UNKNOWN: &str = "无法确认 ACP 进程已退出，保留所有权并暂停重连与更新。";
+pub(crate) const PREVIEW_CHECK_PENDING: &str = "正在核对本机 Agent 状态，请稍后重试。";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PreviewAgent {
@@ -98,7 +100,7 @@ impl PreviewAgent {
             Self::CursorAgent => "Grok Build",
         }
     }
-    fn from_key(key: &str) -> Option<Self> {
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
         match key {
             "dsh" => Some(Self::Dsh),
             "antigravity" => Some(Self::Antigravity),
@@ -115,6 +117,12 @@ const AGY_APP_DATA_DIR: &str = "antigravity-acp";
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
     Status {},
+    #[serde(skip)]
+    Poll { known: BTreeSet<String>, recent: bool },
+    #[serde(skip)]
+    HistoryPage { tag: String, before: usize },
+    #[serde(skip)]
+    RecentStart {},
     AutoStart {},
     Connect { agent: PreviewAgent },
     Disconnect { agent: PreviewAgent },
@@ -187,7 +195,7 @@ struct SessionRecord {
     config: Option<AcpConfigCatalog>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selection_drift: Option<ExpectedSelection>,
-    turns: Vec<TurnRecord>,
+    turns: history::History,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -309,7 +317,7 @@ fn validate_book(mut book: Book) -> Result<Book, String> {
             return Err("preview state has an empty or duplicate session id".into());
         }
         let mut seen_requests = BTreeSet::new();
-        for turn in &mut session.turns {
+        for turn in session.turns.iter_mut() {
             if turn.request.trim().is_empty() || !seen_requests.insert(turn.request.clone()) {
                 return Err("preview state has an empty or duplicate turn request id".into());
             }
@@ -1109,6 +1117,7 @@ enum PreviewTransport {
     MacPersonal {
         inner: Box<mac_observed_acp::MacObservedAcp>,
         filtered: bool,
+        expected_config_echo: Option<(String, Value)>,
     },
 }
 
@@ -1166,9 +1175,33 @@ impl PreviewTransport {
         }
     }
     #[cfg(target_os = "macos")]
+    fn arm_mac_personal_config_echo(&mut self, session_id: &str, raw_options: Value) {
+        if let Self::MacPersonal {
+            filtered: true,
+            expected_config_echo,
+            ..
+        } = self
+        {
+            *expected_config_echo = raw_options
+                .is_array()
+                .then(|| (session_id.to_owned(), raw_options));
+        }
+    }
+    #[cfg(target_os = "macos")]
+    fn clear_mac_personal_config_echo(&mut self) {
+        if let Self::MacPersonal {
+            expected_config_echo,
+            ..
+        } = self
+        {
+            *expected_config_echo = None;
+        }
+    }
+    #[cfg(target_os = "macos")]
     fn drain_mac_personal_harmless(
         inner: &mut mac_observed_acp::MacObservedAcp,
         filtered: bool,
+        expected_config_echo: &mut Option<(String, Value)>,
     ) -> Result<(), AcpError> {
         if !filtered {
             return Ok(());
@@ -1177,7 +1210,9 @@ impl PreviewTransport {
             match inner.try_recv()? {
                 None => return Ok(()),
                 Some(frame)
-                    if is_harmless_metadata_frame(&frame) || is_idle_usage_update(&frame) =>
+                    if is_harmless_metadata_frame(&frame)
+                        || is_idle_usage_update(&frame)
+                        || consume_matching_config_echo(&frame, expected_config_echo) =>
                 {
                     continue
                 }
@@ -1195,6 +1230,33 @@ impl PreviewTransport {
         }
         Err(AcpError::Protocol("excessive idle ACP metadata".into()))
     }
+}
+
+#[cfg(target_os = "macos")]
+fn consume_matching_config_echo(
+    value: &Value,
+    expected: &mut Option<(String, Value)>,
+) -> bool {
+    let is_config_update = value["jsonrpc"] == "2.0"
+        && value.get("id").is_none()
+        && value.get("result").is_none()
+        && value.get("error").is_none()
+        && value.get("method").and_then(Value::as_str) == Some("session/update")
+        && value
+            .pointer("/params/update/sessionUpdate")
+            .and_then(Value::as_str)
+            == Some("config_option_update");
+    if !is_config_update {
+        return false;
+    }
+    // Strictly single-use: any mismatch or second echo fails closed.
+    let Some((expected_sid, expected_options)) = expected.take() else {
+        return false;
+    };
+    expected_options.is_array()
+        && value.pointer("/params/sessionId").and_then(Value::as_str)
+            == Some(expected_sid.as_str())
+        && value.pointer("/params/update/configOptions") == Some(&expected_options)
 }
 
 #[cfg(target_os = "macos")]
@@ -1242,6 +1304,13 @@ impl AcpTransport for PreviewTransport {
             _ => false,
         }
     }
+    fn project_readonly_tool_events(&self) -> bool {
+        match self {
+            #[cfg(target_os = "macos")]
+            Self::MacPersonal { filtered, .. } => *filtered,
+            _ => false,
+        }
+    }
     fn stream_id(&self) -> &str {
         match self {
             #[cfg(target_os = "macos")]
@@ -1262,8 +1331,8 @@ impl AcpTransport for PreviewTransport {
             return t.check_idle().inspect_err(|_| t.revoke());
         }
         #[cfg(target_os = "macos")]
-        if let Self::MacPersonal { inner, filtered } = self {
-            Self::drain_mac_personal_harmless(inner, *filtered)?;
+        if let Self::MacPersonal { inner, filtered, expected_config_echo } = self {
+            Self::drain_mac_personal_harmless(inner, *filtered, expected_config_echo)?;
             return inner.before_control();
         }
         self.inner_mut()
@@ -1276,8 +1345,8 @@ impl AcpTransport for PreviewTransport {
             return t.submit(frame, check, submitted).inspect_err(|_| t.revoke());
         }
         #[cfg(target_os = "macos")]
-        if let Self::MacPersonal { inner, filtered } = self {
-            Self::drain_mac_personal_harmless(inner, *filtered)?;
+        if let Self::MacPersonal { inner, filtered, expected_config_echo } = self {
+            Self::drain_mac_personal_harmless(inner, *filtered, expected_config_echo)?;
             return inner.submit(frame, check, submitted);
         }
         self.inner_mut()
@@ -1295,9 +1364,9 @@ impl AcpTransport for PreviewTransport {
                 if !matches!(err, AcpError::Timeout(_)) { t.revoke(); }
             }),
             #[cfg(target_os = "macos")]
-            Self::MacPersonal { inner, filtered: false } => inner.recv(timeout),
+            Self::MacPersonal { inner, filtered: false, .. } => inner.recv(timeout),
             #[cfg(target_os = "macos")]
-            Self::MacPersonal { inner, filtered: true } => {
+            Self::MacPersonal { inner, filtered: true, expected_config_echo } => {
                 let deadline = Instant::now() + timeout;
                 loop {
                     let remaining = deadline.checked_duration_since(Instant::now())
@@ -1305,6 +1374,10 @@ impl AcpTransport for PreviewTransport {
                         .ok_or_else(|| AcpError::Timeout("filtered ACP receive deadline".into()))?;
                     let value = inner.recv(remaining)?;
                     if is_harmless_metadata_frame(&value) { continue; }
+                    if consume_matching_config_echo(&value, expected_config_echo) { continue; }
+                    if !is_idle_usage_update(&value) {
+                        *expected_config_echo = None;
+                    }
                     return Ok(value);
                 }
             }
@@ -1330,7 +1403,21 @@ impl AcpTransport for PreviewTransport {
             #[cfg(target_os = "macos")]
             Self::MacAntigravity(t) => t.check_idle().inspect_err(|_| t.revoke()).map(|_| None),
             #[cfg(target_os = "macos")]
-            Self::MacPersonal { inner, .. } => inner.try_recv(),
+            Self::MacPersonal { inner, filtered: false, .. } => inner.try_recv(),
+            #[cfg(target_os = "macos")]
+            Self::MacPersonal { inner, filtered: true, expected_config_echo } => {
+                for _ in 0..128 {
+                    match inner.try_recv()? {
+                        Some(frame)
+                            if consume_matching_config_echo(&frame, expected_config_echo) =>
+                        {
+                            continue;
+                        }
+                        other => return Ok(other),
+                    }
+                }
+                Err(AcpError::Protocol("excessive idle ACP metadata".into()))
+            }
             // The client's bounded preflight must see every drained frame.
             Self::Filtered(t) => t.try_recv_frame(),
         }
@@ -1357,6 +1444,8 @@ struct Connection {
     hello: AcpInitialize,
     catalog: Option<AcpConfigCatalog>,
     auth_state: PreviewAuthState,
+    // Display-only auth/status from this process. Never grant send or billing permissions.
+    login_at_connect: Option<bool>,
     runtime_id: String,
     cwd: String,
     present: BTreeSet<String>,
@@ -1416,6 +1505,16 @@ struct Active {
     cancel: bool,
 }
 
+struct ActiveGuard<'a>(&'a Mutex<Option<Active>>);
+
+impl Drop for ActiveGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = self.0.lock() {
+            *slot = None;
+        }
+    }
+}
+
 pub struct Host {
     root: PathBuf,
     book_path: PathBuf,
@@ -1437,6 +1536,8 @@ pub struct Host {
     persist_hook: Option<std::sync::Arc<dyn Fn(&Path, &Book) -> Result<(), PersistError> + Send + Sync>>,
     #[cfg(test)]
     mac_opt_in_root_override: Option<PathBuf>,
+    #[cfg(test)]
+    preflight_hook: Option<std::sync::Arc<dyn Fn(&str, &str, &str) -> Result<(), String> + Send + Sync>>,
 }
 
 #[cfg(target_os = "macos")]
@@ -1624,9 +1725,23 @@ impl Host {
     /// request, a connecting slot or an unreconciled pending/UNKNOWN turn all
     /// stop an update from silently interrupting the Agent.
     pub fn active_tasks(&self) -> Vec<String> {
+        self.probe_tasks(false)
+    }
+
+    pub(crate) fn update_tasks(&self) -> Vec<String> {
+        self.probe_tasks(true)
+    }
+
+    // Inspect connection ownership and pending work under one snapshot.
+    // Contention must block installation but proves nothing about a process.
+    fn probe_tasks(&self, _for_update: bool) -> Vec<String> {
         let mut tasks = Vec::new();
         match self.inner.try_lock() {
             Ok(inner) => {
+                #[cfg(target_os = "macos")]
+                if _for_update && Self::holds_mac_process(&inner) {
+                    tasks.push("请先断开本机 Agent 并核对进程退出。".into());
+                }
                 if inner.store_error.is_some() || !self.book_current() {
                     tasks.push(
                         "Native Preview 持久记录无法核验，需先只读核对；不会自动重发".into(),
@@ -1658,11 +1773,13 @@ impl Host {
                     tasks.push(format!("{label} 有未确认完成的任务"));
                 }
             }
-            Err(_) => tasks.push("Preview 正在处理请求".into()),
+            Err(std::sync::TryLockError::WouldBlock) => tasks.push(PREVIEW_CHECK_PENDING.into()),
+            Err(std::sync::TryLockError::Poisoned(_)) => tasks.push("本机 Agent 状态未知，更新已暂停。".into()),
         }
         match self.active.try_lock() {
             Ok(slot) if slot.is_some() => tasks.push("Preview Agent 任务正在运行".into()),
-            Err(_) => tasks.push("Preview 任务状态正在检查".into()),
+            Err(std::sync::TryLockError::WouldBlock) => tasks.push(PREVIEW_CHECK_PENDING.into()),
+            Err(std::sync::TryLockError::Poisoned(_)) => tasks.push("Preview 任务状态未知，更新已暂停。".into()),
             _ => {}
         }
         tasks
@@ -1708,7 +1825,18 @@ impl Host {
             persist_hook: None,
             #[cfg(test)]
             mac_opt_in_root_override: None,
+            #[cfg(test)]
+            preflight_hook: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_preflight_hook(
+        mut self,
+        hook: impl Fn(&str, &str, &str) -> Result<(), String> + Send + Sync + 'static,
+    ) -> Self {
+        self.preflight_hook = Some(std::sync::Arc::new(hook));
+        self
     }
 
     #[cfg(test)]
@@ -1966,12 +2094,31 @@ impl Host {
             && self.mac_personal_opt_in(PreviewAgent::Antigravity).as_ref() == Some(consent))
     }
 
+    fn is_active_cancelled(&self, key: &str, id: &str, request: &str) -> bool {
+        self.active
+            .lock()
+            .ok()
+            .and_then(|slot| slot.as_ref().map(|a| a.agent == key && a.id == id && a.request == request && a.cancel))
+            .unwrap_or(false)
+    }
+
     #[cfg(target_os = "macos")]
     fn personal_quota(&self, conn: &Connection) -> crate::Result<Value> {
+        self.personal_quota_with_guard(conn, || true)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn personal_quota_with_guard(&self, conn: &Connection, extra_ok: impl Fn() -> bool) -> crate::Result<Value> {
         let OwnedProcess::MacObserved { consent, .. } = &conn.job else {
             return Err("当前连接不支持个人额度。".into());
         };
-        mac_personal_acp::read_agy_quota_json(consent, || self.personal_quota_allowed(conn))
+        let result = mac_personal_acp::read_agy_quota_json(consent, || {
+            self.personal_quota_allowed(conn) && extra_ok()
+        });
+        if result.is_err() && extra_ok() {
+            crate::native::quota::evidence::fail("antigravity", "error");
+        }
+        result
     }
 
     fn guard_antigravity(&self, agent: PreviewAgent) -> bool {
@@ -2246,16 +2393,34 @@ impl Host {
                 self.connect_agent(agent, ConnectReason::Manual)?;
                 self.snapshot_current()
             }
-            Request::AutoStart {} => {
+            Request::AutoStart {} | Request::RecentStart {} => {
                 self.auto_start();
-                self.snapshot_current()
+                let inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+                Ok(self.snapshot_for(&inner, None, matches!(request, Request::RecentStart {})))
+            }
+            Request::HistoryPage { tag, before } => {
+                let inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
+                if inner.closed || inner.store_error.is_some() || !self.book_current() {
+                    return Err(book_store::CHANGED.into());
+                }
+                let s = inner.book.sessions.iter()
+                    .find(|s| s.history_tag().as_ref() == Some(&tag))
+                    .filter(|s| before > 0 && before <= s.turns.len() && !session_locked(s) && s.can_page())
+                    .ok_or(book_store::CHANGED)?;
+                let start = before.saturating_sub(32);
+                let mut result = json!({"id":s.id, "historyTag":tag, "historyOffset":start});
+                result["history"] = s.history_rows(start..before);
+                Ok(result)
             }
             // Bookkeeping for proven exits only. Status has no launch path,
             // even when the updater is idle. Never spend a retry on a poll.
-            Request::Status {} => {
+            Request::Status {} | Request::Poll { .. } => {
                 let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
                 self.detect_lost_connections(&mut inner);
-                Ok(self.snapshot(&inner))
+                Ok(match request {
+                    Request::Poll { known, recent } => self.snapshot_for(&inner, Some(&known), recent),
+                    _ => self.snapshot(&inner),
+                })
             }
             lifecycle @ (Request::SessionLifecycle { .. } | Request::RenameLocalSession { .. }) => {
                 self.change_session(lifecycle, core)
@@ -2339,7 +2504,8 @@ impl Host {
                     }
                     Request::RenameLocalSession { .. } | Request::SessionLifecycle { .. }
                     | Request::Cancel { .. } | Request::Connect { .. }
-                    | Request::AutoStart {} | Request::Status {} => unreachable!(),
+                    | Request::HistoryPage { .. } | Request::RecentStart {}
+                    | Request::AutoStart {} | Request::Status {} | Request::Poll { .. } => unreachable!(),
                 }
                 Ok(self.snapshot(&inner))
             }
@@ -2454,6 +2620,7 @@ impl Host {
                 #[cfg(target_os = "macos")]
                 if let Some(mut sample) = initial_quota.filter(|_| self.personal_quota_allowed(&conn)) {
                     sample["runtimeId"] = json!(conn.runtime_id);
+                    crate::native::quota::evidence::observe_antigravity(None, &sample);
                     inner.quota.insert(key.clone(), sample);
                 }
                 inner.connections.insert(key.clone(), conn);
@@ -2497,6 +2664,12 @@ impl Host {
             None
         };
         let mut command = self.build_command(agent, &workspace)?;
+        #[cfg(windows)]
+        let _program = if is_test_peer {
+            None
+        } else {
+            Some(crate::windows_runtime::pin_acp_launch(agent, &command)?)
+        };
         {
             let mut inner = self.inner.lock().map_err(|_| "Native Preview 状态已锁定".to_string())?;
             if inner.closed {
@@ -2563,7 +2736,7 @@ impl Host {
             let mut hello = hello;
             hello.auth_methods.retain(|id| id == "oauth-personal");
             return Ok(Connection {
-                client, job, agy_lock, hello, runtime_id, cwd, auth_state, catalog: None,
+                client, job, agy_lock, hello, runtime_id, cwd, auth_state, login_at_connect: None, catalog: None,
                 present: BTreeSet::new(), open: BTreeSet::new(), minimax_proofs: BTreeMap::new(),
                 blocked: false, block_reason: None,
             });
@@ -2571,7 +2744,7 @@ impl Host {
         let caps_ok = if agent == PreviewAgent::CursorAgent {
             hello.protocol_version == 1 && hello.session_list
         } else {
-            hello.protocol_version == 1 && hello.session_list && hello.session_resume
+            hello.protocol_version == 1 && hello.session_list && (hello.session_resume || hello.load_session)
         };
         if !caps_ok {
             client.shutdown();
@@ -2614,6 +2787,7 @@ impl Host {
             hello,
             catalog,
             auth_state,
+            login_at_connect: None,
             runtime_id,
             cwd,
             present,
@@ -3052,7 +3226,7 @@ impl Host {
             effort: open.config.current_effort.clone(),
             config: Some(open.config),
             selection_drift: None,
-            turns: Vec::new(),
+            turns: Vec::new().into(),
         };
         let mut next = inner.book.clone();
         next.sessions.push(record);
@@ -3130,8 +3304,8 @@ impl Host {
             if conn.blocked {
                 return Err("连接已锁定，请断开并重新连接".into());
             }
-            if !conn.hello.session_resume {
-                return Err("该 Agent 未声明 session/resume 能力，无法恢复历史会话；请新建会话。".into());
+            if !conn.hello.session_list || !(conn.hello.session_resume || conn.hello.load_session) {
+                return Err("该 Agent 未声明原生会话列表及恢复能力，请新建会话。".into());
             }
             if conn.open.contains(&sid) {
                 return Err("会话已经打开".into());
@@ -3310,6 +3484,11 @@ impl Host {
             if !conn.open.contains(&sid) {
                 return Err("会话尚未打开，请先新建或恢复会话".into());
             }
+            if agent == PreviewAgent::Dsh {
+                let catalog = conn.client.session(&sid).and_then(|b| b.config.as_ref())
+                    .ok_or(crate::provider_driver::dsh_catalog::UNAVAILABLE)?;
+                crate::provider_driver::dsh_catalog::check_change(catalog, key, value)?;
+            }
             conn.client.set_config_option_for_preview_filtered_raw(
                 &sid,
                 key,
@@ -3333,6 +3512,10 @@ impl Host {
         let (config, raw_options) = match config_result {
             Ok(pair) => pair,
             Err(AcpError::SelectionDrift { model, effort }) => {
+                #[cfg(target_os = "macos")]
+                if let Some(conn) = inner.connections.get_mut(&agent_key) {
+                    conn.client.transport_mut().clear_mac_personal_config_echo();
+                }
                 if agent == PreviewAgent::MiniMaxCode {
                     if let Some(conn) = inner.connections.get_mut(&agent_key) {
                         conn.minimax_proofs.remove(&sid);
@@ -3362,6 +3545,10 @@ impl Host {
                 return Err("模型设置未确认；消息未发出，请先重新核对设置。".into());
             }
             Err(error) => {
+                #[cfg(target_os = "macos")]
+                if let Some(conn) = inner.connections.get_mut(&agent_key) {
+                    conn.client.transport_mut().clear_mac_personal_config_echo();
+                }
                 if agent == PreviewAgent::MiniMaxCode {
                     if let Some(conn) = inner.connections.get_mut(&agent_key) {
                         conn.minimax_proofs.remove(&sid);
@@ -3449,6 +3636,12 @@ impl Host {
                 format!("{WRITE} · {error}")
             };
             return Err(message);
+        }
+        #[cfg(target_os = "macos")]
+        if agent != PreviewAgent::MiniMaxCode {
+            if let Some(conn) = inner.connections.get_mut(&agent_key) {
+                conn.client.transport_mut().arm_mac_personal_config_echo(&sid, raw_options);
+            }
         }
         inner.book = next;
         Ok(())
@@ -3637,12 +3830,33 @@ impl Host {
         emit: &mut dyn FnMut(Value),
         mut admission: Option<&mut crate::workflow::Admission>,
     ) -> Result<(), String> {
+        let key = agent.key().to_string();
+        // Register the active cancellation slot at the VERY entry of `send`
+        // (before `check_mac_consent` / `codesign` / `agy usage --json` preflight)
+        // so clicking Stop immediately after Send never hits a registration gap.
+        let _active_guard = {
+            let mut slot = self.active.lock().map_err(|_| UNKNOWN)?;
+            if slot.is_some() {
+                return Err("已有一个 Preview 轮次正在运行，请等待或取消".into());
+            }
+            *slot = Some(Active {
+                workflow: admission.is_some(),
+                agent: key.clone(),
+                id: id.to_string(),
+                request: request.to_string(),
+                cancel: false,
+            });
+            ActiveGuard(&self.active)
+        };
         #[cfg(target_os = "macos")]
         if let Some(conn) = inner.connections.get(agent.key()) {
             if matches!(conn.job, OwnedProcess::MacObserved { .. }) {
                 mac_personal_acp::prompt_billing_guard(agent)?;
             }
             self.check_mac_consent(agent, conn)?;
+            if self.is_active_cancelled(&key, id, request) {
+                return Err("已取消；消息未发出".into());
+            }
             if agent == PreviewAgent::Antigravity && matches!(conn.job, OwnedProcess::MacObserved { .. })
                 && !self.personal_quota_allowed(conn) {
                 return Err("隔离连接不能使用个人账户额度，已阻止发送。".into());
@@ -3654,7 +3868,6 @@ impl Host {
         let handoff = self.check_context_dispatch(
             inner, agent, id, &selection.model, selection.effort.as_deref(), text,
         )?;
-        let key = agent.key().to_string();
         if let Some(error) = &inner.store_error {
             return Err(format!("本地 Preview 记录不可用，已保留原文件：{error}"));
         }
@@ -3696,6 +3909,15 @@ impl Host {
                 && binding.selected_effort == selection.effort)
         {
             return Err("模型或思考强度已变化，消息未发出。请核对后再发送。".into());
+        }
+        if agent == PreviewAgent::Dsh {
+            let session = &inner.book.sessions[index];
+            let catalog = session.native_session_id.as_deref()
+                .and_then(|sid| inner.connections.get(&key)?.client.session(sid))
+                .and_then(|binding| binding.config.as_ref());
+            if !catalog.is_some_and(|c| crate::provider_driver::dsh_catalog::selected(c, &selection.model)) {
+                return Err(crate::provider_driver::dsh_catalog::UNAVAILABLE.into());
+            }
         }
         if agent == PreviewAgent::MiniMaxCode {
             // Mac personal runtime is rejected above until its native subscription proof exists.
@@ -3768,41 +3990,54 @@ impl Host {
         if request != expected {
             return Err("请求身份与当前快照不一致，未发送".into());
         }
+        if self.is_active_cancelled(&key, id, request) {
+            return Err("已取消；消息未发出".into());
+        }
+        #[cfg(test)]
+        if let Some(hook) = &self.preflight_hook {
+            hook(&key, id, request)?;
+            if self.is_active_cancelled(&key, id, request) {
+                return Err("已取消；消息未发出".into());
+            }
+        }
         #[cfg(target_os = "macos")]
         if self.guard_antigravity(agent) { mac_antigravity::preflight(inner, Some(&selection.model))?; }
         #[cfg(target_os = "macos")]
         if agent == PreviewAgent::Antigravity && inner.connections.get(&key)
             .is_some_and(|conn| matches!(conn.job, OwnedProcess::MacObserved { .. })) {
+            if self.is_active_cancelled(&key, id, request) {
+                return Err("已取消；消息未发出".into());
+            }
             inner.quota.remove(&key);
             let conn = inner.connections.get(&key).ok_or(UNKNOWN)?;
-            let usage = self.personal_quota(conn).map_err(|e| e.to_string())?;
+            let usage = match self.personal_quota_with_guard(conn, || !self.is_active_cancelled(&key, id, request)) {
+                Ok(usage) => usage,
+                Err(_) if self.is_active_cancelled(&key, id, request) => {
+                    return Err("已取消；消息未发出".into());
+                }
+                Err(e) => return Err(e.to_string()),
+            };
+            if self.is_active_cancelled(&key, id, request) {
+                return Err("已取消；消息未发出".into());
+            }
             let mut view = mac_personal_acp::parse_agy_quota_view(&usage).map_err(|e| e.to_string())?;
             self.check_mac_consent(agent, conn)?;
             view["runtimeId"] = json!(conn.runtime_id);
+            crate::native::quota::evidence::observe_antigravity(None, &view);
             inner.quota.insert(key.clone(), view);
             mac_personal_acp::check_agy_quota_value(&usage, &selection.model).map_err(|e| e.to_string())?;
         }
-        {
-            let mut slot = self.active.lock().map_err(|_| UNKNOWN)?;
-            if slot.is_some() {
-                return Err("已有一个 Preview 轮次正在运行，请等待或取消".into());
-            }
-            if admission.is_some() || handoff.is_some() {
-                workflow_barrier::verify_before(self, inner, request)?;
-            }
-            if let Some(gate) = admission.as_deref_mut() {
-                workflow_access::admit(inner, gate, agent, id, request, text)?;
-            }
-            *slot = Some(Active {
-                workflow: admission.is_some(),
-                agent: key.clone(), id: id.to_string(), request: request.to_string(), cancel: false,
-            });
+        if self.is_active_cancelled(&key, id, request) {
+            return Err("已取消；消息未发出".into());
+        }
+        if admission.is_some() || handoff.is_some() {
+            workflow_barrier::verify_before(self, inner, request)?;
+        }
+        if let Some(gate) = admission.as_deref_mut() {
+            workflow_access::admit(inner, gate, agent, id, request, text)?;
         }
         let result = self.do_send(inner, index, agent, id, request, text, emit,
             admission.as_deref(), handoff.as_deref());
-        if let Ok(mut slot) = self.active.lock() {
-            *slot = None;
-        }
         result
     }
 
@@ -3876,7 +4111,10 @@ impl Host {
         let mut submitted = false;
         let mut bytes = 0usize;
         let mut usages = 0usize;
+        let mut observed = false;
         let mut last_plan = None;
+        let mut last_reasoning_chunks = 0u32;
+        let mut last_tool_events: Vec<crate::agent_adapter::dsh_acp::AcpToolEventSummary> = Vec::new();
         let mut denial_reported = false;
         let mut cancel_registered = false;
         let mut cancelled_sent = false;
@@ -3884,6 +4122,7 @@ impl Host {
 
         let answer = {
             let conn = inner.connections.get_mut(&key).ok_or("请先连接 Preview")?;
+            let project_activity = conn.client.transport().project_readonly_tool_events();
             let transport = &mut conn.client;
             transport.prompt_streaming(
                 &sid,
@@ -3902,12 +4141,36 @@ impl Host {
                 },
                 &mut submitted,
                 |progress: &AcpPromptProgress| {
+                    let has_activity = project_activity
+                        && (progress.reasoning_chunks > 0 || !progress.tool_events.is_empty());
+                    if !observed && (!progress.text.is_empty() || progress.plan.is_some()
+                        || progress.permission_requested || !progress.usage_updates.is_empty()
+                        || has_activity) {
+                        // This is display evidence only. Losing a progress observation
+                        // must not interrupt or retry a prompt already submitted.
+                        if let Some(gate) = admission { let _ = gate.observe_acp_progress(); }
+                        observed = true;
+                    }
                     if progress.plan != last_plan {
                         last_plan = progress.plan;
                         // Retain WS02 sequencing, without representing a plan
                         // update as prose or a terminal observation.
                         event(&mut |mut frame: Value| {
                             frame["planCounts"] = json!(last_plan);
+                            emit(frame);
+                        }, "delta", json!(""), None);
+                    }
+                    if project_activity && progress.reasoning_chunks != last_reasoning_chunks {
+                        last_reasoning_chunks = progress.reasoning_chunks;
+                        event(&mut |mut frame: Value| {
+                            frame["reasoningChunks"] = json!(last_reasoning_chunks);
+                            emit(frame);
+                        }, "delta", json!(""), None);
+                    }
+                    if project_activity && progress.tool_events != last_tool_events {
+                        last_tool_events = progress.tool_events.clone();
+                        event(&mut |mut frame: Value| {
+                            frame["toolEvents"] = json!(&last_tool_events);
                             emit(frame);
                         }, "delta", json!(""), None);
                     }
@@ -4087,6 +4350,7 @@ impl Host {
                         }));
                     self.check_mac_consent(agent, conn)?;
                     view["runtimeId"] = json!(conn.runtime_id);
+                    crate::native::quota::evidence::observe_antigravity(None, &view);
                     inner.quota.insert("antigravity".into(), view);
                     return Ok(());
                 }
@@ -4145,11 +4409,17 @@ impl Host {
                 let available = verify_res.is_ok();
                 let release = verify_res.as_ref().ok().and_then(|(digest, _)|
                     mac_personal_acp::pinned_release(agent, digest));
+                let connected_version = inner.connections.get(agent.key())
+                    .map(|c| c.hello.agent_version.as_str())
+                    .filter(|v| !v.is_empty() && *v != "unknown")
+                    .map(str::to_owned);
+                let resolved_version = release.map(str::to_owned).or(connected_version);
                 let err_reason = verify_res.as_ref().err().cloned();
                 let install = match agent {
                     PreviewAgent::Antigravity => json!({
                         "kind": agent.key(),
                         "available": available,
+                        "version": resolved_version,
                         "detail": if available {
                             "已授权启用本机 Antigravity ACP（禁用默认扩展与遥测；发送前实时校验额度分组，0%/受限分组硬拦截）。"
                         } else {
@@ -4159,7 +4429,7 @@ impl Host {
                             "mode": "mac-personal-opt-in",
                             "safe": available,
                             "proven": available,
-                            "verifiedCliVersion": release,
+                            "verifiedCliVersion": resolved_version,
                             "quotaAllowed": available && inner.connections.get(agent.key())
                                 .is_some_and(|conn| self.personal_quota_allowed(conn)),
                             "stateFileContention": false,
@@ -4295,15 +4565,19 @@ impl Host {
     }
 
     fn snapshot(&self, inner: &Inner) -> Value {
+        self.snapshot_for(inner, None, false)
+    }
+
+    fn snapshot_for(&self, inner: &Inner, known: Option<&BTreeSet<String>>, recent: bool) -> Value {
         let agents = self.preview_agents(inner);
         let store_error = inner.store_error.as_deref()
             .or_else(|| (!self.book_current()).then_some(book_store::CHANGED));
         let sessions: Vec<Value> = inner.book.sessions.iter().map(|s| {
-            let mut view = self.session_view(inner, s);
+            let mut view = self.session_status(inner, s, known, store_error.is_none(), recent);
             if store_error.is_some() { view["lifecycleBlocked"] = json!(true); }
             view
         }).collect();
-        json!({
+        let mut result = json!({
             "schema": PREVIEW_SCHEMA,
             "mode": "persistent-preview",
             "autoStartDone": inner.auto_start_done,
@@ -4317,9 +4591,12 @@ impl Host {
             "strongIsolation": false,
             "stopConfirmed": false,
             "storeError": store_error,
-            "agents": agents,
-            "sessions": sessions,
-        })
+        });
+        // Move the already materialized subtrees before applying the same
+        // account-catalog projection to full and incremental snapshots.
+        result["agents"] = agents;
+        result["sessions"] = Value::Array(sessions);
+        crate::provider_driver::dsh_catalog::project(result, false)
     }
 
     fn agent_view(&self, inner: &Inner, agent: PreviewAgent, install: Value) -> Value {
@@ -4386,8 +4663,16 @@ impl Host {
             !blocked && install["available"] == true
         } else { self.agent_safe_to_start(agent).is_ok() };
         let conn = conn.filter(|_| !mac_unavailable);
+        let version = conn
+            .map(|c| c.hello.agent_version.as_str())
+            .filter(|v| !v.is_empty() && *v != "unknown")
+            .map(str::to_owned)
+            .or_else(|| install.pointer("/isolation/verifiedCliVersion").and_then(Value::as_str).map(str::to_owned))
+            .or_else(|| install.get("verifiedCliVersion").and_then(Value::as_str).map(str::to_owned))
+            .or_else(|| install.get("version").and_then(Value::as_str).map(str::to_owned));
         json!({
             "label": agent.label(),
+            "version": version,
             "macLifecycle": mac_lifecycle,
             "connected": conn.is_some(),
             "blocked": blocked,
@@ -4397,6 +4682,7 @@ impl Host {
             "transport": conn.map(|c| c.client.transport().stream_id().to_owned()),
             "hello": conn.map(|c| c.hello.clone()),
             "catalog": conn.and_then(|c| c.catalog.as_ref()),
+            "loginAtConnect": conn.filter(|_| !blocked).and_then(|c| c.login_at_connect),
             "authState": conn.map(|c| c.auth_state).unwrap_or(PreviewAuthState::Unknown),
             "jobActive": conn.and_then(|c| c.active().ok()),
             "connecting": inner.connecting.contains(key),
@@ -4411,7 +4697,13 @@ impl Host {
         })
     }
 
+    #[cfg(test)]
     fn session_view(&self, inner: &Inner, session: &SessionRecord) -> Value {
+        self.session_status(inner, session, None, true, false)
+    }
+
+    fn session_status(&self, inner: &Inner, session: &SessionRecord,
+        known: Option<&BTreeSet<String>>, trusted: bool, recent: bool) -> Value {
         let conn = inner.connections.get(&session.agent);
         let sid = session.native_session_id.as_deref();
         let open = match (conn, sid) {
@@ -4422,27 +4714,8 @@ impl Host {
             (Some(c), Some(sid)) => c.present.contains(sid),
             _ => false,
         };
-        // An unknown record may retain a foreign receipt for recovery on
-        // disk. Never serialize it (including its text and usage) to the UI.
-        #[derive(Serialize)]
-        #[serde(rename_all = "camelCase")]
-        struct HistoryRow<'a> {
-            request: &'a str,
-            prompt: &'a str,
-            state: &'a str,
-            outcome: Option<&'a AcpPromptOutcome>,
-            cancel_registered: bool,
-            reconciled: bool,
-        }
-        let history: Vec<_> = session.turns.iter().map(|turn| HistoryRow {
-            request: &turn.request,
-            prompt: &turn.prompt,
-            state: &turn.state,
-            outcome: turn.visible_outcome(sid),
-            cancel_registered: turn.cancel_registered,
-            reconciled: turn.reconciled,
-        }).collect();
-        json!({
+        let locked = session_locked(session);
+        let mut view = json!({
             "id": session.id,
             "agent": session.agent,
             "title": session.title,
@@ -4460,9 +4733,60 @@ impl Host {
             "config": session.config,
             "open": open,
             "present": present,
-            "locked": session_locked(session),
-            "history": history,
-        })
+            "locked": locked,
+        });
+        // Always re-evaluate gates, runtime metadata, and store integrity.
+        if trusted && !locked && !session.turns.is_empty() {
+            if let Some(tag) = session.history_tag() {
+                let hit = known.is_some_and(|tags| tags.contains(&tag));
+                view["historyTag"] = Value::String(tag);
+                if hit {
+                    view["historyUnchanged"] = Value::Bool(true);
+                    return view;
+                }
+            }
+        }
+        let start = if recent && view.get("historyTag").is_some() && session.can_page() {
+            session.turns.len().saturating_sub(8)
+        } else { 0 };
+        if start > 0 { view["historyOffset"] = json!(start); }
+        view["history"] = session.history_rows(start..session.turns.len());
+        view
+    }
+}
+
+impl SessionRecord {
+    // Never hide incomplete evidence or change whether a successful account
+    // text turn exists. A normal status/mutation still returns every row.
+    fn can_page(&self) -> bool {
+        let sid = self.native_session_id.as_deref();
+        self.turns.len() > 8 && self.turns.iter().all(|turn|
+            turn.visible_outcome(sid).is_some_and(|o| matches!(o.business_result, AcpBusinessResult::Text)))
+    }
+
+    fn history_rows(&self, range: std::ops::Range<usize>) -> Value {
+        // Unknown records may retain foreign receipts on disk. Always use
+        // the same projection for full, recent and paginated reads.
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct HistoryRow<'a> {
+            request: &'a str,
+            prompt: &'a str,
+            state: &'a str,
+            outcome: Option<&'a AcpPromptOutcome>,
+            cancel_registered: bool,
+            reconciled: bool,
+        }
+        let sid = self.native_session_id.as_deref();
+        let history: Vec<_> = self.turns[range].iter().map(|turn| HistoryRow {
+            request: &turn.request,
+            prompt: &turn.prompt,
+            state: &turn.state,
+            outcome: turn.visible_outcome(sid),
+            cancel_registered: turn.cancel_registered,
+            reconciled: turn.reconciled,
+        }).collect();
+        json!(history)
     }
 }
 

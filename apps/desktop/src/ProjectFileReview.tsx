@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { PickedFile } from './projectContextModel'
+import { FILE_EXCERPT_BYTES } from './referenceFormat.ts'
 
 export type FileRange = { first: string; last: string }
 type RecordPreview = { lines: [number, number] | null; body: string }
@@ -20,7 +21,7 @@ export function fileSelection(file: PickedFile, range?: FileRange): RecordPrevie
   const chosen = lines.slice(first - 1, last)
   if (!chosen.some(line => line.trim())) return null
   const quote = chosen.map(line => '> ' + line).join('\n')
-  if (new TextEncoder().encode(quote).length > 4096) return null
+  if (new TextEncoder().encode(quote).length > FILE_EXCERPT_BYTES) return null
   return { lines: [first, last], body: file.text + '\n原文摘录（第 ' + first + '–' + last + ' 行）\n' + quote }
 }
 
@@ -68,7 +69,7 @@ export function ProjectFileReview({ file, range, busy, onChange }: {
       )}
       <strong>即将写入项目记录</strong>
       <pre className="pc-preview" aria-label="文件引用预览">{record?.body ?? file.text}</pre>
-      {!record && <small role="alert">请选择连续、非空的文本。带引用符号的摘录不能超过 4096 字节。</small>}
+      {!record && <small role="alert">请选择连续、非空的文本。带引用符号的摘录不能超过 {FILE_EXCERPT_BYTES.toLocaleString('zh-CN')} 字节。</small>}
       <small>请移除含有个人信息或凭据的材料。仅在后续交接中明确勾选并确认后，才会发送这条记录。</small>
     </>
   )

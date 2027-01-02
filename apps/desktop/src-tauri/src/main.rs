@@ -43,6 +43,10 @@ mod process_host;
 #[cfg(not(windows))]
 #[path = "process_host_unsupported.rs"]
 mod process_host;
+#[cfg(windows)]
+mod windows_process;
+#[cfg(windows)]
+mod windows_runtime;
 mod runtime;
 mod state_contract;
 mod stop;
@@ -168,6 +172,85 @@ fn unbind_project_folder(window: tauri::WebviewWindow, core: State<'_, Core>, pr
     project_context::revoke_for_binding(&db, &window.state::<native_preview::Host>(), project_id)
         .map_err(|e| e.to_string())?;
     db.unbind_project_folder(project_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pick_folder_path(window: tauri::WebviewWindow) -> Ipc<Option<String>> {
+    only_main_window(&window)?;
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        Err("当前仅支持 Windows 和 macOS 文件夹选择器".into())
+    }
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        #[cfg(target_os = "macos")]
+        mac_desktop::installed_only()?;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static PICKING: AtomicBool = AtomicBool::new(false);
+        struct PickerLease;
+        impl Drop for PickerLease {
+            fn drop(&mut self) { PICKING.store(false, Ordering::Release); }
+        }
+        if PICKING.swap(true, Ordering::AcqRel) {
+            return Err("已有文件夹选择器打开".into());
+        }
+        let lease = PickerLease;
+        #[cfg(target_os = "macos")]
+        {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            window
+                .run_on_main_thread(move || {
+                    let choice = project_folder::pick_folder(0)
+                        .and_then(|p| p.map(|p| project_folder::validated_folder(&p)).transpose());
+                    let _ = sender.send(choice);
+                })
+                .map_err(|_| "无法打开文件夹选择器".to_string())?;
+            let (chosen, _lease) = tauri::async_runtime::spawn_blocking(move || {
+                let choice = receiver
+                    .recv()
+                    .map_err(|_| "文件夹选择器未能完成".to_string())
+                    .and_then(|chosen| chosen);
+                (choice, lease)
+            })
+            .await
+            .map_err(|_| "文件夹选择器未能完成".to_string())?;
+            chosen
+        }
+        #[cfg(windows)]
+        {
+            let owner = window.hwnd().map_err(|_| "主窗口不可用")?.0 as isize;
+            let (chosen, _lease) = tauri::async_runtime::spawn_blocking(move || {
+                let choice = project_folder::pick_folder(owner)
+                    .and_then(|p| p.map(|p| project_folder::validated_folder(&p)).transpose());
+                (choice, lease)
+            })
+            .await
+            .map_err(|_| "文件夹选择器未能完成".to_string())?;
+            chosen
+        }
+    }
+}
+
+#[tauri::command]
+fn bind_project_folder_path(
+    window: tauri::WebviewWindow,
+    core: State<'_, Core>,
+    project_id: i64,
+    path: String,
+) -> Ipc<Option<project_folder::ProjectFolder>> {
+    only_main_window(&window)?;
+    #[cfg(target_os = "macos")]
+    mac_desktop::installed_only()?;
+    let canonical = project_folder::validated_folder(std::path::Path::new(&path))?;
+    let bench = window.state::<engineering::Workbench>();
+    let _binding = bench.binding_guard(project_id)?;
+    let mut db = core.db()?;
+    db.require_project(project_id).map_err(|e| e.to_string())?;
+    engineering::check_rebind(&db, project_id)?;
+    project_context::revoke_for_binding(&db, &window.state::<native_preview::Host>(), project_id)
+        .map_err(|e| e.to_string())?;
+    db.bind_project_folder(project_id, &canonical).map_err(|e| e.to_string())?;
+    project_folder::read_binding(&db, project_id)
 }
 
 #[tauri::command]
@@ -416,7 +499,16 @@ async fn desktop_environment(window: tauri::WebviewWindow) -> Ipc<Value> {
             .await
             .map_err(|_| "本机检查未完成".into())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || -> Ipc<Value> {
+            let roots = windows_runtime::IsolatedRoots::from_env()?;
+            Ok(windows_runtime::snapshot(&roots))
+        })
+        .await
+        .map_err(|_| "本机检查未完成".to_owned())?
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     { Ok(Value::Null) }
 }
 
@@ -450,6 +542,13 @@ async fn request_mac_chat(window: tauri::WebviewWindow) -> Ipc<bool> {
 /// Lock contention is treated as busy so a just-started turn cannot be missed
 /// in the window between admission and its native turn registration.
 fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
+    collect_host_tasks(app, native_preview::Host::active_tasks)
+}
+
+fn collect_host_tasks(
+    app: &tauri::AppHandle,
+    preview_tasks: fn(&native_preview::Host) -> Vec<String>,
+) -> Vec<String> {
     let mut tasks = Vec::new();
     let core = app.state::<Core>();
     match core.registry.try_lock() {
@@ -469,7 +568,7 @@ fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
     let dsh = app.state::<dsh_live::Host>();
     tasks.extend(dsh.active_tasks());
     let preview = app.state::<native_preview::Host>();
-    tasks.extend(preview.active_tasks());
+    tasks.extend(preview_tasks(&preview));
     #[cfg(target_os = "macos")]
     if let Some(mac_acp) = app.try_state::<native_preview::mac_personal_acp::MacPersonalAcpHost>() {
         if mac_acp.has_active_or_unconfirmed(&core.data_root.join("mac-personal-acp")) {
@@ -491,13 +590,10 @@ fn collect_active_tasks(app: &tauri::AppHandle) -> Vec<String> {
 // A Human terminal blocks updates and changes to its own directory.
 // It must not disable other projects or ordinary account preferences.
 fn collect_update_tasks(app: &tauri::AppHandle) -> Vec<String> {
-    let tasks = collect_active_tasks(app);
+    let tasks = collect_host_tasks(app, native_preview::Host::update_tasks);
     #[cfg(target_os = "macos")]
     let tasks = {
         let mut tasks = tasks;
-        if app.state::<native_preview::Host>().mac_personal_update_blocked() {
-            tasks.push("请先断开本机 Agent 并核对进程退出。".into());
-        }
         if app.state::<local_resources::mcp_inspect::Host>().active()
             || local_resources::mcp_inspect::blocks_update(&app.state::<Core>().data_root)
         {
@@ -527,10 +623,11 @@ fn updater_status_value(app: &tauri::AppHandle) -> Ipc<Value> {
     } else if local_resources::mcp_inspect::blocks_update(&app.state::<Core>().data_root) {
         object.insert("mcpInspection".into(), json!("unsettled"));
     }
-    object.insert(
-        "activeTasks".into(),
-        serde_json::to_value(collect_update_tasks(app)).map_err(|_| "无法读取任务状态".to_owned())?,
-    );
+    let tasks = collect_update_tasks(app);
+    if tasks.iter().any(|s| s == native_preview::PREVIEW_CHECK_PENDING) {
+        object.insert("retryPreviewStatus".into(), json!(true));
+    }
+    object.insert("activeTasks".into(), json!(tasks));
     Ok(value)
 }
 
@@ -561,7 +658,7 @@ fn blocked_update(active: Vec<String>) -> Value {
     json!({
         "status": "blocked_by_active_tasks",
         "activeTasks": active,
-        "message": "检测到正在运行或尚未确认完成的后台 Agent 任务。请等待完成或手动停止后再更新；Libravion 不会静默中断它们。"
+        "message": "安装前状态已变化，更新已暂停。请核对当前状态后重试。"
     })
 }
 
@@ -575,8 +672,21 @@ async fn download_and_launch(
 ) -> Ipc<Value> {
     let from = service.current_version().to_owned();
     let mut downloaded = 0u64;
-    let bytes = update
-        .download(
+    #[cfg(target_os = "macos")]
+    let cached = if updates::personal_build() {
+        if info.channel != updates::Channel::Personal { return Err("个人版只接受本地更新。".into()); }
+        let source = service.clone();
+        let pin = info.clone();
+        let file = tauri::async_runtime::spawn_blocking(move || source.local_bytes(&pin))
+            .await.map_err(|_| "读取个人更新中断".to_owned())??;
+        let _ = events.send(json!({ "phase": "verifying" }));
+        update.verify(&file).map_err(|_| "个人包签名或版本不匹配，请重新检查。".to_owned())?;
+        Some(file)
+    } else { None };
+    #[cfg(not(target_os = "macos"))]
+    let cached: Option<Vec<u8>> = None;
+    let bytes = if let Some(file) = cached { file } else {
+        update.download(
             |chunk, total| {
                 downloaded = downloaded.saturating_add(chunk as u64);
                 let _ = events.send(json!({
@@ -590,7 +700,8 @@ async fn download_and_launch(
             },
         )
         .await
-        .map_err(|_| "下载中断或更新包未通过签名校验。当前应用未更改，请检查网络后重新检查更新。".to_string())?;
+        .map_err(|_| "下载中断或更新包未通过签名校验。当前应用未更改，请检查网络后重新检查更新。".to_string())?
+    };
     updates::verify_downloaded_bytes(&bytes, &info.sha256).map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
     mac_update_bundle::verify_for_kind(
@@ -899,6 +1010,8 @@ fn main() {
             #[cfg(target_os = "macos")]
             studio::document_request,
             #[cfg(target_os = "macos")]
+            studio::cloud_request,
+            #[cfg(target_os = "macos")]
             mac_settings::open_preferences,
             #[cfg(target_os = "macos")]
             mac_settings::preferences_action,
@@ -908,6 +1021,8 @@ fn main() {
             mac_settings::drag_workbench,
             #[cfg(target_os = "macos")]
             mac_environment::status::check_client,
+            #[cfg(target_os = "macos")]
+            mac_environment::onboarding::agent_onboarding_status,
             #[cfg(target_os = "macos")]
             native_preview::mac_personal_acp::mac_agent_runtime_status,
             #[cfg(target_os = "macos")]
@@ -936,6 +1051,8 @@ fn main() {
             workflow::workflow_request,
             workflow::interlock::workflow_safety,
             workspace,
+            pick_folder_path,
+            bind_project_folder_path,
             pick_project_folder,
             read_project_folder,
             unbind_project_folder,
@@ -977,7 +1094,7 @@ fn main() {
             std::fs::create_dir_all(&base)
                 .map_err(|e| std::io::Error::other(format!("workspace directory: {e}")))?;
             let updates =
-                updates::Service::load(&data, env!("CARGO_PKG_VERSION")).map_err(std::io::Error::other)?;
+                updates::Service::load(&data, updates::running_version()).map_err(std::io::Error::other)?;
             let db_path = base.join("workspace.sqlite3");
             let (store, _) = updates::open_workspace_with_recovery(&updates, &db_path)
                 .map_err(std::io::Error::other)?;

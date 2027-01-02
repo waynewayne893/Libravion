@@ -1,0 +1,108 @@
+{
+  "generatedAt": "2027-01-01T02:12:07.864Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "edit": {
+      "pods": 4,
+      "podWidth": 248,
+      "podHeight": 112,
+      "rim": "linear-gradient(90deg, rgba(0, 0, 0, 0), rgb(59, 91, 219) 28%, rgb(59, 91, 219) 72%, rgba(0, 0, 0, 0))",
+      "badgeSize": 34,
+      "centreOffset": 0,
+      "oldFoot": false,
+      "wideNote": false,
+      "demoChip": true,
+      "barHeight": 44,
+      "barFocus": false,
+      "dockFocus": true,
+      "dock": true,
+      "canvasBackground": "rgb(9, 12, 20)"
+    },
+    "cockpit": {
+      "drawer": true,
+      "head": true,
+      "blocks": [
+        "执行追溯",
+        "人工干预动作",
+        "成果摘录",
+        "最近运行事件",
+        "输入资料",
+        "输出成果"
+      ],
+      "podActions": true,
+      "selected": true,
+      "podActionsOpen": true,
+      "openSession": true,
+      "openSessionLabel": "打开会话",
+      "configCollapsed": "false"
+    },
+    "handoffMenu": {
+      "agents": [
+        "Codex",
+        "DeepSeek Harness",
+        "Antigravity",
+        "MiniMax Code",
+        "Grok Build"
+      ]
+    },
+    "handoff": {
+      "pods": 5,
+      "handoffLines": 2,
+      "names": [
+        "架构规划",
+        "实现执行",
+        "设计复核",
+        "交付统筹",
+        "Antigravity"
+      ],
+      "newPod": true,
+      "cockpit": "Antigravity",
+      "openDisabled": true,
+      "openTitle": "这个实例还没有连接会话。"
+    },
+    "gallery": {
+      "cards": 7,
+      "maps": 7,
+      "sample": true
+    },
+    "ghost": {
+      "layer": true,
+      "pods": 3,
+      "links": 2,
+      "dashed": "5px, 4px"
+    },
+    "run": {
+      "handles": 40,
+      "visibleHandles": 0,
+      "barRefresh": true,
+      "dockText": "运行控制\n定位下一个需处理节点",
+      "barHeight": 44,
+      "canvasBackground": "rgb(245, 247, 251)",
+      "commandTitle": false
+    },
+    "narrow": {
+      "found": true,
+      "frameWidth": 820,
+      "barHeight": 44,
+      "dock": true,
+      "drawer": false,
+      "podWidth": 248,
+      "overflow": false
+    },
+    "far": {
+      "zoom": "far",
+      "barDisplay": "none",
+      "bodyDisplay": "none"
+    }
+  },
+  "screenshots": [
+    "01-wave2-spatial-pod-dark-1280x720.png",
+    "02-wave2-cockpit-handoff-dark-1280x720.png",
+    "03-wave2-constellation-gallery-ghost-1280x720.png",
+    "04-wave2-run-and-light-1280x720.png"
+  ],
+  "console": []
+}

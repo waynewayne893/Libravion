@@ -127,7 +127,7 @@ test('Alpha.2 no-provider GUI mode: Codex auto-init is skipped and the host star
   assert.equal(commandCalls.includes('google_identity_start'), false)
   await act(async () => { renderer.root.findByProps({ id: 'agent-dock-profile-panel' }).findByProps({ 'aria-label': '设置' }).props.onClick() })
   await tick(20)
-  await act(async () => { buttonByText(renderer.root, '诊断（开发者）').props.onClick() })
+  await act(async () => { buttonByText(renderer.root, '高级诊断').props.onClick() })
   await tick(30)
   assert.match(textOf(renderer.root), /无 Provider GUI 测试模式：已禁止 Codex 自动初始化/)
   assert.match(textOf(renderer.root), /Provider 启动次数/)
@@ -195,17 +195,20 @@ for (const mode of ['offline', 'unknown', 'isolated', 'unavailable']) {
         // Even calling the handler directly must not reach IPC.
         await click(name)
       }
-      const picker = root.findByProps({ id: 'session-model' })
-      assert.equal(picker.props.disabled, true)
-      if (mode !== 'unknown') {
-        assert.equal(picker.props.value, '')
-        assert.deepEqual(picker.findAllByType('option').map(item => item.props.value), [''])
-        await act(async () => { picker.props.onChange({ target: { value: 'ds' } }) })
+      const picker = root.findAllByProps({ id: 'session-model' })[0]
+      if (mode === 'unknown') {
+        assert.ok(picker)
+        assert.equal(picker.props.disabled, true)
+      } else {
+        // FE-04: when native capability discovery returns zero models, hide the decoy select.
+        assert.equal(picker, undefined)
       }
       await click('History two')
       await act(async () => { input().onChange({ target: { value: 'draft two' } }) })
       assert.equal(buttonByText(root, '发送').props.disabled, true)
-      assert.equal(root.findByProps({ id: 'session-model' }).props.disabled, true)
+      const secondPicker = root.findAllByProps({ id: 'session-model' })[0]
+      if (mode === 'unknown') assert.equal(secondPicker?.props.disabled, true)
+      else assert.equal(secondPicker, undefined)
       await click('发送')
       await click('History one')
       assert.equal(input().value, 'draft one')

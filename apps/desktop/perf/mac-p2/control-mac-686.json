@@ -1,0 +1,208 @@
+{
+  "windowMs": 6200,
+  "pairs": 3,
+  "trials": [
+    {
+      "version": "before",
+      "pair": 1,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "elapsedMs": 6201.517,
+      "cpuMs": {
+        "app": 22.169,
+        "web": 50.252,
+        "gpu": 2.525,
+        "net": 1.021
+      },
+      "idleCpuPct": 1.22497,
+      "reads": 2,
+      "pollMedianMs": 2.0,
+      "state": "empty"
+    },
+    {
+      "version": "before",
+      "pair": 1,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "elapsedMs": 6203.698,
+      "cpuMs": {
+        "app": 39.858,
+        "web": 67.367,
+        "gpu": 3.911,
+        "net": 1.1
+      },
+      "idleCpuPct": 1.80918,
+      "reads": 2,
+      "pollMedianMs": 11.0,
+      "state": "loaded"
+    },
+    {
+      "version": "before",
+      "pair": 2,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "elapsedMs": 6202.891,
+      "cpuMs": {
+        "app": 28.8,
+        "web": 54.124,
+        "gpu": 2.732,
+        "net": 1.008
+      },
+      "idleCpuPct": 1.39715,
+      "reads": 2,
+      "pollMedianMs": 3.0,
+      "state": "empty"
+    },
+    {
+      "version": "before",
+      "pair": 2,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "elapsedMs": 6202.416,
+      "cpuMs": {
+        "app": 24.651,
+        "web": 32.04,
+        "gpu": 2.174,
+        "net": 0.868
+      },
+      "idleCpuPct": 0.96306,
+      "reads": 2,
+      "pollMedianMs": 6.5,
+      "state": "loaded"
+    },
+    {
+      "version": "before",
+      "pair": 3,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "elapsedMs": 6203.614,
+      "cpuMs": {
+        "app": 24.652,
+        "web": 48.916,
+        "gpu": 2.602,
+        "net": 1.04
+      },
+      "idleCpuPct": 1.2446,
+      "reads": 2,
+      "pollMedianMs": 2.0,
+      "state": "empty"
+    },
+    {
+      "version": "before",
+      "pair": 3,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "elapsedMs": 6201.623,
+      "cpuMs": {
+        "app": 31.887,
+        "web": 56.122,
+        "gpu": 2.743,
+        "net": 1.204
+      },
+      "idleCpuPct": 1.48277,
+      "reads": 2,
+      "pollMedianMs": 7.5,
+      "state": "loaded"
+    },
+    {
+      "version": "after",
+      "pair": 1,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "elapsedMs": 6202.951,
+      "cpuMs": {
+        "app": 18.292,
+        "web": 32.363,
+        "gpu": 2.236,
+        "net": 0.764
+      },
+      "idleCpuPct": 0.86499,
+      "reads": 2,
+      "pollMedianMs": 1.5,
+      "state": "empty"
+    },
+    {
+      "version": "after",
+      "pair": 1,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "elapsedMs": 6201.971,
+      "cpuMs": {
+        "app": 32.969,
+        "web": 38.415,
+        "gpu": 3.861,
+        "net": 1.035
+      },
+      "idleCpuPct": 1.22993,
+      "reads": 2,
+      "pollMedianMs": 8.0,
+      "state": "loaded"
+    },
+    {
+      "version": "after",
+      "pair": 2,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "elapsedMs": 6203.153,
+      "cpuMs": {
+        "app": 23.608,
+        "web": 47.023,
+        "gpu": 2.642,
+        "net": 1.005
+      },
+      "idleCpuPct": 1.19742,
+      "reads": 2,
+      "pollMedianMs": 2.5,
+      "state": "empty"
+    },
+    {
+      "version": "after",
+      "pair": 2,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "elapsedMs": 6202.744,
+      "cpuMs": {
+        "app": 35.471,
+        "web": 36.084,
+        "gpu": 2.762,
+        "net": 0.95
+      },
+      "idleCpuPct": 1.21345,
+      "reads": 2,
+      "pollMedianMs": 9.0,
+      "state": "loaded"
+    },
+    {
+      "version": "after",
+      "pair": 3,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "elapsedMs": 6203.585,
+      "cpuMs": {
+        "app": 22.059,
+        "web": 43.659,
+        "gpu": 2.138,
+        "net": 0.809
+      },
+      "idleCpuPct": 1.10686,
+      "reads": 2,
+      "pollMedianMs": 3.0,
+      "state": "empty"
+    },
+    {
+      "version": "after",
+      "pair": 3,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "elapsedMs": 6207.7,
+      "cpuMs": {
+        "app": 38.333,
+        "web": 43.383,
+        "gpu": 2.985,
+        "net": 0.817
+      },
+      "idleCpuPct": 1.37761,
+      "reads": 2,
+      "pollMedianMs": 10.0,
+      "state": "loaded"
+    }
+  ],
+  "medians": {
+    "empty": {
+      "before": 1.2446,
+      "after": 1.10686
+    },
+    "loaded": {
+      "before": 1.48277,
+      "after": 1.22993
+    }
+  }
+}

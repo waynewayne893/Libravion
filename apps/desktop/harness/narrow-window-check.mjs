@@ -1296,6 +1296,14 @@ async function main() {
       await call('Emulation.setDeviceMetricsOverride', {
         width: state.width, height: state.height, deviceScaleFactor: scale, mobile: false,
       })
+      // Every state starts from a known place. The reading position of the
+      // previous state belongs to that state, not to this one: without this,
+      // one state can open scrolled into the middle of the conversation and
+      // the next one measures a layout nobody is looking at.
+      await plain(() => {
+        try { localStorage.removeItem('libravion.reading.position.v1') } catch (error) { /* no storage */ }
+        return true
+      })
       const loaded = client.waitFor('Page.loadEventFired', sessionId)
       await call('Page.navigate', { url: page === 'shell' ? `${origin}/harness/index.html` : `${origin}/harness/narrow-window.html?${params}` })
       await withTimeout(loaded, 60_000, 'page load ' + name)

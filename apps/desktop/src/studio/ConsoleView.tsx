@@ -4,8 +4,15 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import '@xterm/xterm/css/xterm.css'
 import type { Panel, Reference } from './model'
+import { sessionKey } from './interactions'
 
 type Event = { bytes: number[] } | { exit: number | null }
+
+export { sessionKey }
+
+// The host refits every terminal after the workspace geometry changed.
+export const LAYOUT_EVENT = 'libravion:studio-layout'
+
 export function ConsoleView({
   panel,
   reference,
@@ -18,10 +25,18 @@ export function ConsoleView({
   const surface = useRef<HTMLDivElement>(null)
   const term = useRef<Terminal | null>(null)
   const runtime = useRef<string | null>(null)
+  const refit = useRef<(() => void) | null>(null)
   const [state, setState] = useState('等待原生确认')
   const [live, setLive] = useState(false)
+  const [session, setSession] = useState('')
   const [selection, setSelection] = useState('')
   const [failure, setFailure] = useState('')
+  // Refit after the split moved, the view changed or the window was resized.
+  useEffect(() => {
+    const handler = () => refit.current?.()
+    window.addEventListener(LAYOUT_EVENT, handler)
+    return () => window.removeEventListener(LAYOUT_EVENT, handler)
+  }, [])
   useEffect(() => {
     let cancelled = false
     let done = false
@@ -55,6 +70,12 @@ export function ConsoleView({
           if (!done) setFailure(String(e))
         })
     }
+    const measure = () => {
+      if (el.clientWidth <= 40 || el.clientHeight <= 40) return
+      fit.fit()
+      dispatch({ resize: [terminal.cols, terminal.rows] })
+    }
+    refit.current = measure
     // StrictMode replays mount effects. Defer dispatch until the committed mount.
     const timer = setTimeout(() => {
       terminal.open(el)
@@ -82,8 +103,11 @@ export function ConsoleView({
             return
           }
           runtime.current = id
+          setSession(id)
           setLive(true)
           setState('运行中')
+          // The panel only counts as running after the native confirmation.
+          onLive(panel.id, true)
           fit.fit()
           dispatch({ resize: [terminal.cols, terminal.rows] })
           terminal.focus()
@@ -91,6 +115,7 @@ export function ConsoleView({
         (e) => {
           if (cancelled) return
           setState(String(e) === 'cancelled' ? '已取消' : String(e))
+          setLive(false)
           onLive(panel.id, false)
         },
       )
@@ -99,9 +124,15 @@ export function ConsoleView({
       cancelled = true
       clearTimeout(timer)
       observer.disconnect()
+      refit.current = null
+      const id = runtime.current
+      runtime.current = null
+      // A closed tab must not leave a confirmed terminal running unattended.
+      if (id) void invoke('console_control', { id, stop: true }).catch(() => {})
       terminal.dispose()
     }
-  }, [panel, onLive])
+    // The session survives view changes, tab reordering and split resizing.
+  }, [sessionKey(panel), onLive])
   return (
     <div className="studio-console">
       <div className="studio-row">
@@ -111,6 +142,7 @@ export function ConsoleView({
           <span>原生单次任务 · 输入后按回车，再按 Ctrl+D 提交。输出含会话编号。</span>
         )}
         <span role="status">{failure || state}</span>
+        {session && <span className="studio-process">进程 {session}</span>}
         <button tabIndex={0} disabled={!selection} onClick={() => reference(panel.title, selection)}>
           引用选区
         </button>

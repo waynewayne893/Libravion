@@ -14,14 +14,14 @@
   background: var(--inset);
   color: var(--ink);
   font: inherit;
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   padding: 6px 8px;
   user-select: text;
 }
 .conversation-find small { color: var(--sub); font-size: var(--lr-type-12); }
 .alpha2-session .alpha2-message[aria-current="true"] {
-  outline: 2px solid var(--brand-border-focus);
+  outline: 2px solid var(--lr-color-brand-blue-soft-border);
   outline-offset: 3px;
-  border-radius: var(--radius-md);
+  border-radius: var(--lr-radius-lg);
   scroll-margin-block: 12px;
 }

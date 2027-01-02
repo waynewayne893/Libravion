@@ -239,7 +239,7 @@ test('Desktop → profile → settings reaches one Google identity and five nati
   await mount(h(Desktop))
   await click(find('agent-dock-profile'))
   await click(buttonByText(find('agent-dock-profile-panel'), '设置'))
-  await click(buttonByText(root().findByProps({ className: 'alpha2-settings-nav' }), 'Agent 与账户'))
+  await click(buttonByText(root().findByProps({ className: 'alpha2-settings-nav' }), 'Agents 与额度'))
   const panel = root().findByProps({ 'aria-label': '账号、计费来源与额度' })
   const copy = textOf(panel)
   assert.equal(panel.findAllByType('article').length, 5)
@@ -589,7 +589,7 @@ test('real Desktop callback awaits both host phases, handles refusal and skips a
   assert.doesNotMatch(textOf(root()), /unbound-model/)
   await click(find('agent-dock-profile'))
   await click(buttonByText(find('agent-dock-profile-panel'), '设置'))
-  await click(buttonByText(root().findByProps({ className: 'alpha2-settings-nav' }), 'Agent 与账户'))
+  await click(buttonByText(root().findByProps({ className: 'alpha2-settings-nav' }), 'Agents 与额度'))
   assert.equal(root().findAllByProps({ 'aria-label': 'Cursor 账号、计费来源与额度' }).length, 0)
   const grok = root().findByProps({ 'aria-label': 'Grok Build 账号、计费来源与额度' })
   assert.match(textOf(grok), /已发现命令行工具/)
@@ -618,4 +618,20 @@ test('real Desktop callback awaits both host phases, handles refusal and skips a
   await act(async () => { finishStart() })
   assert.equal(button().props.disabled, false)
   assert.doesNotMatch(textOf(root()), /未能确认新连接|无法确认原连接已断开/)
+})
+
+test('account refresh leaves open sessions intact and does not follow a changed Mac approval', async () => {
+  const grant = { phase: 'connected', authorized: true, profile: 'isolated', approvedVersion: '0.9.2' }
+  const initial = connectionSnapshot(true, { macLifecycle: grant })
+  const opened = { ...initial, sessions: [{ id: 'open-1', agent: mini, open: true, locked: false, history: [] }] }
+  const operations = []
+  assert.equal(await reconnectMini(opened, op => operations.push(op)), 'busy')
+  assert.deepEqual(operations, [])
+  for (const change of [{ profile: 'personal' }, { approvedVersion: '0.9.3' }, { authorized: false }, { phase: 'unknown' }]) {
+    const result = await reconnectMini(initial, async op => {
+      assert.equal(op.op, 'disconnect')
+      return connectionSnapshot(false, { macLifecycle: { ...grant, phase: 'idle', ...change } })
+    })
+    assert.equal(result, 'disconnectUnknown')
+  }
 })

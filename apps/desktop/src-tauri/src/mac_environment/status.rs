@@ -1,7 +1,11 @@
 //! User-initiated metadata checks, never a grant to start a paid turn.
 //! Only fixed commands are accepted. Neither stdout nor stderr crosses IPC.
 use super::{antigravity, LocalAgent};
+
+#[path = "codex_connection.rs"]
+pub(crate) mod codex_connection;
 use crate::agent_adapter::dsh_acp::{AcpClient, StdioAcpTransport};
+use crate::native::quota::evidence::{self as quota_evidence, RuntimeIdentity};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -237,7 +241,7 @@ fn quota(line: &str) -> Option<String> {
     (pct <= 100).then(|| format!("{label} {window}剩余 {pct}%"))
 }
 
-fn read(agent: LocalAgent, home: &Path) -> Check<String> {
+fn read(agent: LocalAgent, home: &Path, identity: Option<RuntimeIdentity>) -> Check<String> {
     let dir = tempfile::Builder::new()
         .prefix("lv-status-")
         .tempdir_in("/private/tmp")
@@ -275,6 +279,17 @@ fn read(agent: LocalAgent, home: &Path) -> Check<String> {
                 .collect::<Vec<_>>();
             if models.is_empty() {
                 return Err(FAIL);
+            }
+            // Structured evidence is additive and observation-only. Shapes
+            // discovered by the Orca/CodexBar-derived parser are preferred;
+            // the legacy text response keeps only its known label lines.
+            let sampled = quota_evidence::now_secs();
+            let view = crate::native::quota::agy_usage::evidence_view(&usage, sampled)
+                .or_else(|| crate::native::quota::agy_usage::legacy_text_evidence(&usage, sampled));
+            if let Some(view) = view {
+                quota_evidence::observe_antigravity(identity, &view);
+            } else {
+                quota_evidence::fail("antigravity", "absent");
             }
             Ok(format!(
                 "{}。{} 个模型 · {}。尚未确认额外付费已关闭。",
@@ -433,10 +448,42 @@ pub(crate) async fn check_client(
         if !rx.recv().unwrap_or(false) || !available() {
             return Err("核对已取消。".into());
         }
-        if agent == LocalAgent::Antigravity {
+        let identity = if agent == LocalAgent::Antigravity {
             antigravity::require_selection(&core)?;
+            antigravity::verified_identity(&core).map(|(version, fingerprint)| {
+                RuntimeIdentity::verified(
+                    "antigravity",
+                    Some(version),
+                    Some(fingerprint),
+                    "mac_environment/antigravity",
+                )
+            })
+        } else {
+            None
+        };
+        // The existing single-flight lock covers every client; the evidence
+        // book also refuses a duplicate read for the same runtime.
+        let ticket = if agent == LocalAgent::Antigravity {
+            let Some(ticket) = quota_evidence::begin("antigravity") else {
+                return Err("正在核对其他客户端。".into());
+            };
+            Some(ticket)
+        } else {
+            None
+        };
+        let result = read(agent, &home, identity);
+        if let Some(ticket) = ticket {
+            quota_evidence::finish("antigravity", ticket);
         }
-        read(agent, &home).map_err(String::from)
+        if let Err(error) = &result {
+            if agent == LocalAgent::Antigravity {
+                quota_evidence::fail(
+                    "antigravity",
+                    if error.contains("超时") { "timeout" } else { "error" },
+                );
+            }
+        }
+        result.map_err(String::from)
     })
     .await
     .map_err(|_| FAIL.to_string())?

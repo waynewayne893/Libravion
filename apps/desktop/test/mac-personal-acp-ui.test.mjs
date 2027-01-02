@@ -99,7 +99,7 @@ test('MacAgentCard exposes enable -> connect -> disconnect/disable and refreshes
       baseProps(makePreview({ safeToStart: true, blocked: false, install: { available: true } }), onAfterAuthProbe),
     ))
   })
-  assert.match(textOf(screen.root), /已授权 · 可连接/)
+  assert.match(textOf(screen.root), /可连接/)
   const connectBtn = screen.root.findByProps({ id: 'agent-account-connectPreview-antigravity' })
   await act(async () => { connectBtn.props.onClick() })
   assert.ok(calls.some(([, op, agent]) => op === 'connect' && agent === 'antigravity'))
@@ -125,6 +125,50 @@ test('MacAgentCard exposes enable -> connect -> disconnect/disable and refreshes
   assert.ok(calls.some(([, op, agent]) => op === 'disconnect' && agent === 'antigravity'))
   assert.ok(calls.some(([cmd, agent]) => cmd === 'disable_mac_agent_runtime' && agent === 'antigravity'))
   assert.equal(refreshes, 4)
+})
+
+test('native login refresh is explicit and does not interrupt an open session', async () => {
+  const calls = []
+  const snap = makePreview({
+    safeToStart: true, blocked: false, connected: true, authState: 'needsLogin',
+    install: { available: true }, macLifecycle: { phase: 'connected', authorized: true },
+  })
+  const render = (sessions = []) => React.createElement(AgentAccountCenter, {
+    ...baseProps({ ...snap, sessions }, async () => {}),
+    onReconnectAgent: async agent => { calls.push(agent); return 'connected' },
+  })
+  await act(async () => { screen = TestRenderer.create(render()) })
+  assert.match(textOf(card()), /需要登录/)
+  assert.deepEqual(calls, [])
+  await press('reconnect')
+  assert.deepEqual(calls, ['antigravity'])
+  await act(async () => screen.update(render([{agent:'antigravity',open:true,history:[]}])) )
+  assert.equal(button('reconnect'), undefined)
+})
+
+test('MiniMax login targets the authorized ACP profile', async () => {
+  const observed = []
+  const listen = event => observed.push(event.detail)
+  window.addEventListener('libravion:login-cli', listen)
+  try {
+    for (const profile of ['isolated', 'personal']) {
+      const preview = makePreview()
+      preview.agents['minimax-code'] = { ...preview.agents.antigravity, connected: false,
+        blocked: false, safeToStart: true, install: { available: true },
+        macLifecycle: { phase: 'idle', authorized: true, profile } }
+      const render = () => React.createElement(AgentAccountCenter, baseProps(preview, async () => {}))
+      await act(async () => { screen = TestRenderer.create(render()) })
+      const card = screen.root.findByProps({ 'aria-label': 'MiniMax Code 连接管理' })
+      const label = profile === 'isolated' ? '登录隔离账户…' : '登录原生 CLI…'
+      await act(async () => buttonByText(card, label).props.onClick())
+      assert.deepEqual(observed.at(-1), profile === 'isolated'
+        ? {agent:'minimax-code',isolatedLogin:true} : 'minimax-code')
+      await act(async () => screen.unmount())
+      screen = null
+    }
+  } finally {
+    window.removeEventListener('libravion:login-cli', listen)
+  }
 })
 
 test('MacAgentCard exposes MiniMax isolated login copy command without touching ~/.minimax', async () => {
@@ -364,7 +408,7 @@ test('a missing, stale or billing-blocked snapshot cannot present an enabled cha
   delete snapshot.agents.antigravity
   await mount(snapshot)
   assert.equal(button('enableRuntime'), undefined)
-  assert.match(textOf(card()), /状态待核对/)
+  assert.match(textOf(card()), /待核对/)
   await mount(makePreview({ reason: '无法确认 ACP 进程已退出，保留所有权并暂停重连与更新。' }))
   assert.equal(button('enableRuntime'), undefined)
   assert.ok(button('refreshExit'))
@@ -403,4 +447,95 @@ test('Mac cards separate launcher consent, vendor login and current project cont
   await act(async () => { screen.update(render({ noProviderMode: true })) })
   assert.doesNotMatch(textOf(screen.root), /能力与限制|可申请恢复|PRIVATE/)
   assert.equal(calls.length, 0)
+})
+
+test('signed 1.6.6 first replaces the 1.6.4 binding, then offers separate native reauthorization', async () => {
+  const changed = makePreview({
+    reason: '程序版本或摘要已变化，请在「Agent 与账户」重新核验并授权。',
+    macLifecycle: { phase: 'idle', authorized: true, profile: 'personal', approvedVersion: '1.6.4' },
+  })
+  let refreshes = 0
+  const props = baseProps(changed, async () => { refreshes++ })
+  const environment = (binding) => ({
+    ...props, macEnvironment: { ...props.macEnvironment, report: {
+      ...props.macEnvironment.report, agyCandidate: true, antigravity: binding, agyVerifiedVersion: '1.6.6',
+    } },
+  })
+  await act(async () => { screen = TestRenderer.create(React.createElement(AgentAccountCenter, environment('changed'))) })
+  assert.match(textOf(card()), /重新核验本机程序/)
+  assert.match(textOf(card()), /1\.6\.4.*1\.6\.6/)
+  assert.ok(button('autoBind'))
+  assert.equal(button('enableRuntime'), undefined)
+  assert.equal(button('connectPreview'), undefined)
+  await act(async () => screen.update(React.createElement(AgentAccountCenter, environment('bound'))))
+  assert.match(textOf(card()), /重新核验并授权/)
+  assert.equal(button('connectPreview'), undefined)
+  assert.deepEqual(calls, [])
+  await press('enableRuntime')
+  assert.deepEqual(calls, [['enable_mac_agent_runtime', 'antigravity', true]])
+  assert.equal(refreshes, 1)
+})
+
+test('unverified installations do not offer consent or expose raw host errors', async () => {
+  const state = makePreview({
+    reason: 'private/path/raw-secret',
+    macLifecycle: { phase: 'idle', authorized: true, profile: 'personal', approvedVersion: 'private/path' },
+  })
+  await act(async () => { screen = TestRenderer.create(React.createElement(AgentAccountCenter, baseProps(state))) })
+  assert.match(textOf(card()), /程序核验未通过/)
+  assert.doesNotMatch(textOf(card()), /private|raw-secret/)
+  assert.equal(button('enableRuntime'), undefined)
+  assert.equal(button('connectPreview'), undefined)
+  assert.ok(button('refreshExit'))
+  assert.deepEqual(calls, [])
+})
+
+test('renewing an isolated grant never upgrades it to personal', async () => {
+  const snap = makePreview({
+    reason: '程序版本或摘要已变化，请在「Agent 与账户」重新核验并授权。',
+    macLifecycle: { phase: 'idle', authorized: true, profile: 'isolated' },
+  })
+  await act(async () => { screen = TestRenderer.create(React.createElement(AgentAccountCenter, baseProps(snap))) })
+  await press('enableRuntime')
+  assert.deepEqual(calls, [['enable_mac_agent_runtime', 'antigravity', false]])
+})
+
+test('an empty account Flash directory remains distinct from a subscription block', async () => {
+  const snap = makePreview()
+  snap.agents.dsh = { ...snap.agents.antigravity, label: 'DeepSeek Harness', connected: true, blocked: false,
+    safeToStart: true, authState: 'verified', catalog: { models: [] }, sendBlockedReason: 'private',
+    macLifecycle: { phase: 'connected', authorized: true, profile: 'isolated' } }
+  await mount(snap)
+  const target = screen.root.findByProps({ 'aria-label': 'DeepSeek Harness 连接管理' })
+  assert.match(textOf(target), /未确认账户版 V4\.1 Flash/)
+  assert.match(textOf(target), /按量付费未获授权/)
+  assert.doesNotMatch(textOf(target), /private|已登录|可对话/)
+  assert.deepEqual(calls, [])
+})
+
+test('a login challenge guides an explicit disconnect and a missing receipt cannot confirm it', async () => {
+  for (const [id, key, label] of [['minimax-code', 'minimax-code', '登录隔离账户'], ['grok-build', 'cursor-agent', '登录原生 CLI']]) {
+    const snap = makePreview()
+    snap.agents[key] = { ...snap.agents.antigravity, connected: true, blocked: false,
+      safeToStart: true, authState: 'needsLogin', install: { available: true, verifiedProduct: 'cursor-agent' },
+      macLifecycle: { phase: 'connected', authorized: true, profile: 'isolated' } }
+    await mount(snap)
+    const control = button('disconnectPreview', id)
+    assert.equal(control.props.className, 'control-chip')
+    assert.equal(button('inspectClient', id), undefined)
+    assert.match(textOf(screen.root), new RegExp('断开连接后，点「' + label))
+    assert.equal(calls.length, 0)
+    onRequest = () => ({ ok: true })
+    await press('disconnectPreview', id)
+    assert.deepEqual(calls, [['native_preview_request', 'disconnect', key]])
+    assert.match(textOf(screen.root), /未确认操作结果/)
+    assert.doesNotMatch(textOf(screen.root), /已断开该本机运行时连接/)
+    const stopped = { ...snap.agents[key], manualDisconnect: true, connected: false,
+      runtime: null, transport: null, jobActive: null, next: null,
+      macLifecycle: { ...snap.agents[key].macLifecycle, phase: 'idle' } }
+    onRequest = () => ({ ...snap, noProviderMode: false, closed: false, agents: { [key]: stopped } })
+    await press('disconnectPreview', id)
+    assert.match(textOf(screen.root), /已断开该本机运行时连接/)
+    calls.length = 0
+  }
 })

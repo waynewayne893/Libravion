@@ -1,18 +1,21 @@
 import { AgentLogo } from './AgentLogo'
-// Global cross-vendor Agent activity drawer (LIBRAVION-UX-001 §4.2 #5).
+// Global cross-vendor Agent activity drawer (LIBRAVION-UX-001 §4.2 #5 / Wave A FE-05).
 //
-// The Alpha.1 right panel was a single-vendor process monitor. It is replaced
-// here by a global view across every connected Agent: what is running, what
-// waits for a human, and what recently finished or was interrupted.
-// The footer keeps the honest "no server initially" statement.
+// Five ordered sections with zero added polling:
+//   1. 待我确认  2. 进行中  3. 连接与额度异常  4. 最近已完成成果  5. 本机资源摘要
 
 import { WorkflowSafety } from './workflow/Safety'
-import { Activity, Info, X } from 'lucide-react'
+import { Activity, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { AGENT_DISPLAY_NAMES, type AgentId } from './agentCapability'
+import { AGENT_DISPLAY_NAMES, type AgentCapabilityManifest, type AgentId } from './agentCapability'
 import { activityStageIsActive } from './stateContract'
 import type { ActivityStage, UnifiedSession } from './unifiedSession'
-import type { ActivityTask } from './globalActivityModel'
+import {
+  partitionActivityDrawer,
+  resolvePendingTarget,
+  type ActivityNavigationTarget,
+  type ActivityTask,
+} from './globalActivityModel'
 import type { WorkbenchActivity } from './workbenchActivity'
 
 const ACTIVITY_STAGES: Record<ActivityStage, string> = {
@@ -53,6 +56,8 @@ export type GlobalActivityDrawerProps = {
   onClose: () => void
   sessions: readonly UnifiedSession[]
   projects: readonly { id: number; name: string }[]
+  manifests?: readonly AgentCapabilityManifest[]
+  composerBlock?: ((agent: AgentId) => string) | undefined
   workbench: WorkbenchActivity
   running: readonly UnifiedSession[]
   pending: readonly PendingDecision[]
@@ -60,6 +65,8 @@ export type GlobalActivityDrawerProps = {
   onOpenSession: (session: UnifiedSession) => void
   onStopSession: (session: UnifiedSession) => void
   onOpenInbox: () => void
+  onOpenAgentSettings?: ((agentId: AgentId) => void) | undefined
+  onNavigateTarget?: ((target: ActivityNavigationTarget) => void) | undefined
 }
 
 export function GlobalActivityDrawer({
@@ -67,6 +74,8 @@ export function GlobalActivityDrawer({
   onClose,
   sessions = [],
   projects = [],
+  manifests,
+  composerBlock,
   workbench,
   running,
   pending,
@@ -74,6 +83,8 @@ export function GlobalActivityDrawer({
   onOpenSession,
   onStopSession,
   onOpenInbox,
+  onOpenAgentSettings,
+  onNavigateTarget,
 }: GlobalActivityDrawerProps) {
   const [now, setNow] = useState(Date.now)
   const hasLiveClock = running.some(session => session.activity?.startedAt != null)
@@ -89,25 +100,74 @@ export function GlobalActivityDrawer({
     ? '普通会话' : projectNames.get(item.projectId) ?? '所属项目未知'
   const taskFor = (item: UnifiedSession) => workbench?.bySession.get(item.key)
   const describe = (item: UnifiedSession) => activityLabel(item, now, taskFor(item))
-  const targets = new Map(sessions.map(item => [item.key, item]))
+  const { anomalies, completedRecent, resourceSummary } = partitionActivityDrawer({
+    manifests,
+    sessions,
+    running,
+    pending,
+    recent,
+    projects,
+    workbench,
+    composerBlock,
+  })
+  const navigate = (target: ActivityNavigationTarget) => {
+    if (onNavigateTarget) {
+      onNavigateTarget(target)
+      return
+    }
+    if (target.kind === 'session') onOpenSession(target.session)
+    else if (target.kind === 'agent') onOpenAgentSettings?.(target.agentId)
+    else if (target.kind === 'inbox') onOpenInbox()
+  }
+
   return (
     <aside className="alpha2-drawer" aria-label="全局 Agent 活动">
       <div className="alpha2-drawer-head">
         <div className="alpha2-drawer-title">
           <Activity size={15} />
-          <strong>全局 Agent 活动</strong>
+          <strong>全局活动中心</strong>
         </div>
         <button tabIndex={0} type="button" className="icon" aria-label="收起活动抽屉" onClick={onClose}>
           <X />
         </button>
       </div>
 
-{/* The activity list scrolls on its own. It takes the focus so the
+      {/* The activity list scrolls on its own. It takes the focus so the
           keyboard can read it, in every engine. */}
       <div className="alpha2-drawer-body" tabIndex={0} role="group" aria-label="活动记录">
         <WorkflowSafety />
-        <section>
-          <h3 className="alpha2-drawer-label">运行中 · {running.length}</h3>
+
+        <section aria-label="待我确认">
+          <h3 className="alpha2-drawer-label">待我确认 · {pending.length}</h3>
+          {pending.length === 0 && <p className="alpha2-drawer-empty">暂无待你决策的事项。</p>}
+          {pending.map(item => {
+            const target = resolvePendingTarget(item, sessions)
+            const owner = target.kind === 'session' ? target.session : null
+            return (
+              <div key={item.id} className="alpha2-activity-card">
+                <div className="alpha2-activity-card-head">
+                  <span className="alpha2-risk-badge">{item.typeLabel}</span>
+                  <span className="alpha2-activity-risk">{item.risk}</span>
+                </div>
+                <strong className="alpha2-activity-title">{item.title}</strong>
+                <small>{owner ? projectName(owner) + ' · ' + AGENT_DISPLAY_NAMES[owner.agentId] : item.source}</small>
+                <div className="alpha2-activity-card-foot">
+                  {owner && (
+                    <button tabIndex={0} type="button" className="control-link" onClick={() => navigate(target)}>
+                      直达确认
+                    </button>
+                  )}
+                  <button tabIndex={0} type="button" className="control-link" onClick={onOpenInbox}>
+                    前往收件箱处理
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </section>
+
+        <section aria-label="进行中">
+          <h3 className="alpha2-drawer-label">进行中 · {running.length}</h3>
           {running.length === 0 && <p className="alpha2-drawer-empty">尚未观察到运行中的任务。</p>}
           {running.map(session => (
             <div key={taskFor(session)?.id ?? session.key} className="alpha2-activity-card" data-state={taskFor(session)?.status}>
@@ -130,7 +190,7 @@ export function GlobalActivityDrawer({
                   <button tabIndex={0}
                     type="button"
                     className="control-link"
-                    onClick={() => onOpenSession(session)}
+                    onClick={() => navigate({ kind: 'session', session, projectId: session.projectId })}
                   >
                     打开
                   </button>
@@ -149,45 +209,49 @@ export function GlobalActivityDrawer({
           ))}
         </section>
 
-        <section>
-          <h3 className="alpha2-drawer-label">需要你处理 · {pending.length}</h3>
-          {pending.length === 0 && <p className="alpha2-drawer-empty">暂无待你决策的事项。</p>}
-          {pending.map(item => {
-            const candidate = targets.get(item.id)
-            const owner = candidate?.agentId === item.agentId ? candidate : null
-            return (
-              <div key={item.id} className="alpha2-activity-card">
-                <div className="alpha2-activity-card-head">
-                  <span className="alpha2-risk-badge">{item.typeLabel}</span>
-                  <span className="alpha2-activity-risk">{item.risk}</span>
-                </div>
+        <section aria-label="连接与额度异常">
+          <h3 className="alpha2-drawer-label">连接与额度异常 · {anomalies.length}</h3>
+          {anomalies.length === 0 && <p className="alpha2-drawer-empty">当前未观察到连接、额度或任务异常。</p>}
+          {anomalies.map(item => (
+            <div key={item.id} className="alpha2-activity-card alpha2-anomaly-card" data-kind={item.kind}>
+              <div className="alpha2-activity-card-head">
+                <AlertTriangle size={14} aria-hidden="true" />
                 <strong className="alpha2-activity-title">{item.title}</strong>
-                <small>{owner ? projectName(owner) + ' · ' + AGENT_DISPLAY_NAMES[owner.agentId] : item.source}</small>
-                <div className="alpha2-activity-card-foot">
-                  {owner && (
-                    <button tabIndex={0} type="button" className="control-link" onClick={() => onOpenSession(owner)}>
-                      前往会话
-                    </button>
-                  )}
-                  <button tabIndex={0} type="button" className="control-link" onClick={onOpenInbox}>
-                    前往收件箱处理
-                  </button>
-                </div>
               </div>
-            )
-          })}
+              <small>{item.kind === 'session_error' || item.kind === 'session_unknown'
+                ? projectName(item.session) + ' · ' + item.detail
+                : item.detail}</small>
+              <div className="alpha2-activity-card-foot">
+                <span>{AGENT_DISPLAY_NAMES[item.agentId]}</span>
+                <button
+                  tabIndex={0}
+                  type="button"
+                  className="control-link"
+                  onClick={() => {
+                    if (item.kind === 'session_error' || item.kind === 'session_unknown') {
+                      navigate({ kind: 'session', session: item.session, projectId: item.projectId })
+                    } else {
+                      navigate({ kind: 'agent', agentId: item.agentId })
+                    }
+                  }}
+                >
+                  {item.kind === 'agent_blocked' || item.kind === 'agent_quota' ? '前往处理' : '前往定位'}
+                </button>
+              </div>
+            </div>
+          ))}
         </section>
 
-        <section>
-          <h3 className="alpha2-drawer-label">最近可核对的活动</h3>
-          {recent.length === 0 && <p className="alpha2-drawer-empty">还没有已结束的会话。</p>}
-          {recent.map(session => (
+        <section aria-label="最近已完成成果">
+          <h3 className="alpha2-drawer-label">最近已完成成果 · {completedRecent.length}</h3>
+          {completedRecent.length === 0 && <p className="alpha2-drawer-empty">还没有已完成的成果记录。</p>}
+          {completedRecent.map(session => (
             <button tabIndex={0}
               key={taskFor(session)?.id ?? session.key}
               data-state={taskFor(session)?.status}
               type="button"
               className="alpha2-recent-row"
-              onClick={() => onOpenSession(session)}
+              onClick={() => navigate({ kind: 'session', session, projectId: session.projectId })}
             >
               <span
                 className={`agent-badge agent-badge-sm agent-badge-${session.agentId}`}
@@ -199,13 +263,32 @@ export function GlobalActivityDrawer({
                 {session.title} · {AGENT_DISPLAY_NAMES[session.agentId]} · {describe(session)}
                 <small>{projectName(session)}</small>
               </span>
-              <span
-                className={`status-dot ${session.status === 'error' || taskFor(session)?.status === 'FAILED'
-                  ? 'is-danger' : taskFor(session)?.status === 'UNKNOWN' ? 'is-warning' : 'is-idle'}`}
-                aria-hidden="true"
-              />
+              <CheckCircle2 size={14} aria-hidden="true" />
             </button>
           ))}
+        </section>
+
+        <section aria-label="本机资源摘要">
+          <h3 className="alpha2-drawer-label">本机资源摘要</h3>
+          <div className="alpha2-resource-grid">
+            <div className="alpha2-resource-tile">
+              <small>已连接 Agent</small>
+              <strong>{resourceSummary.connectedAgents} / {resourceSummary.totalAgents}</strong>
+            </div>
+            <div className="alpha2-resource-tile">
+              <small>运行中任务</small>
+              <strong>{resourceSummary.runningTasks}</strong>
+            </div>
+            <div className="alpha2-resource-tile">
+              <small>本地项目</small>
+              <strong>{resourceSummary.projectCount}</strong>
+            </div>
+            <div className="alpha2-resource-tile">
+              <small>已观察会话</small>
+              <strong>{resourceSummary.sessionCount}</strong>
+            </div>
+          </div>
+          <p className="alpha2-resource-note">按需读取，无后台高频轮询。</p>
         </section>
       </div>
 

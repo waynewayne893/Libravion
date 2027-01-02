@@ -18,6 +18,9 @@
   color: var(--sub); padding: 0 9px; font-size: var(--lr-type-12); font-weight: 500;
 }
 .alpha2 .alpha2-agent-chip svg { width: 16px; height: 16px; }
+/* The brand mark replaces the generic glyph: the chip's name is only read by
+   assistive technology, so the mark is the only visible identifier. */
+.alpha2 .alpha2-agent-chip .agent-logo { width: 18px; height: 18px; padding: 0; border-radius: 4px; }
 .alpha2 .alpha2-agent-chip .status-dot { position: static; background: var(--ready); }
 .alpha2 .alpha2-agent-chip:is(:hover,.is-open) { color: var(--ink); background: var(--hover); }
 .alpha2 .alpha2-dock-profile-panel .alpha2-dock-profile-settings { gap: 10px; min-height: 36px; }
@@ -29,6 +32,7 @@
 @media (max-width: 990px) {
   .alpha2 .alpha2-agent-strip .alpha2-agent-chip { padding-inline: 6px; gap: 4px; font-size: var(--lr-type-11-5); }
   .alpha2 .alpha2-agent-chip svg { width: 14px; height: 14px; }
+  .alpha2 .alpha2-agent-chip .agent-logo { width: 16px; height: 16px; }
 }
 @media (max-width: 930px) {
   .mac-shell .alpha2-brand-button img { display: none; }
@@ -46,7 +50,12 @@
 .alpha2 .alpha2-controlbar-tail { margin-inline-start: auto; align-self: flex-end; }
 .alpha2 .alpha2-controlbar .alpha2-send:disabled { cursor: default; opacity: .62; background: var(--hover); color: var(--sub); }
 .alpha2 .alpha2-side-actions { padding-bottom: 5px; }
-.alpha2 .workbench-links { display: grid; gap: 2px; padding: 0 10px 10px; border-bottom: 1px solid var(--line); }
+.alpha2 .alpha2-side-actions-row { display: flex; align-items: center; gap: 6px; }
+.alpha2 .alpha2-side-actions-row > .control-chip { flex: 1 1 0; min-width: 0; justify-content: center; }
+.alpha2 .alpha2-side-actions-row > .alpha2-side-inbox-icon { flex: 0 0 28px; width: 28px; height: 28px; }
+.alpha2 .alpha2-side-footer { flex: 0 0 auto; border-top: 1px solid var(--line); padding: 6px 8px; background: var(--side); }
+.alpha2 .alpha2-side-footer.is-compact { padding: 6px 4px; }
+.alpha2 .workbench-links { display: grid; gap: 2px; padding: 0; border-bottom: none; }
 .alpha2 .workbench-links button, .alpha2 .archive-entry {
   padding: 6px 9px; border-radius: var(--lr-radius-lg); background: transparent; border: 1px solid transparent;
   display: flex; justify-content: flex-start; align-items: center; gap: 9px; line-height: 1.45;
@@ -121,7 +130,7 @@
   font: inherit; font-weight: 500; border-radius: var(--lr-radius-lg); border: 1px solid transparent;
 }
 .appearance-options button:hover { color: var(--ink); }
-.appearance-options button[aria-pressed=true] { color: var(--ink); background: var(--selected); border-color: var(--brand-border-focus); }
+.appearance-options button[aria-pressed=true] { color: var(--ink); background: var(--selected); border-color: var(--lr-color-brand-blue-soft-border); }
 .mac-preferences {
   display: grid; height: 100dvh; grid-template-columns: 175px minmax(0, 1fr); min-height: 0;
   color: var(--ink); background: var(--bg); font: var(--lr-type-13)/1.55 var(--font-sans);
@@ -210,6 +219,17 @@
 .alpha2 .alpha2-project-panel > details[open] > summary { margin-bottom: 12px; }
 .alpha2 .alpha2-project-panel .alpha2-github-card { padding: 0; border: none; }
 .alpha2 .alpha2-project-panel small { color: var(--sub); }
+.alpha2 .alpha2-project-settings-drawer { flex: 0 0 clamp(320px, 34vw, 440px); width: clamp(320px, 34vw, 440px); }
+.alpha2 .alpha2-project-settings-drawer .alpha2-drawer-body { gap: 12px; }
+.alpha2 .alpha2-project-settings-drawer .alpha2-card { min-width: 0; }
+.alpha2 .project-recent-sessions { display: grid; gap: 6px; }
+.alpha2 .project-recent-sessions-list { display: grid; gap: 4px; }
+.create-local-project { display: grid; gap: 14px; }
+.create-local-project-folder { display: grid; gap: 6px; }
+.create-local-project-label { font-size: var(--lr-type-12-5); font-weight: 500; color: var(--ink); }
+.create-local-project-folder-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.create-local-project-folder-value { font-size: var(--lr-type-12-5); color: var(--sub); overflow-wrap: anywhere; }
+.create-local-project-path { font-size: var(--lr-type-11-5); color: var(--muted); overflow-wrap: anywhere; }
 .alpha2 .workbench-entry.is-project .pc-open { font-size: var(--lr-type-13); font-weight: 550; color: var(--lr-text-link); }
 @container (max-width: 510px) {
   .alpha2 .alpha2-project-panel .alpha2-card-row:has(.alpha2-activity-actions) {
@@ -221,3 +241,21 @@
   display: block; color: var(--sub); font: var(--lr-type-12)/1.6 var(--font-sans);
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere; margin-block: 5px;
 }
+
+.alpha2 .alpha2-resource-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.alpha2 .alpha2-resource-tile {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--lr-radius-lg);
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.alpha2 .alpha2-resource-tile small { font-size: var(--lr-type-11); color: var(--sub); }
+.alpha2 .alpha2-resource-tile strong { font-size: var(--lr-type-14); color: var(--ink); font-variant-numeric: tabular-nums; }
+.alpha2 .alpha2-resource-note { margin: 6px 0 0; font-size: var(--lr-type-11); color: var(--muted); }
+.alpha2 .alpha2-anomaly-card { border-color: var(--lr-comp-status-warn-border); }

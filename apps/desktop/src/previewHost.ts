@@ -18,6 +18,8 @@ import {
 } from './stateContract.ts'
 import type { PreviewExpectedSelection } from './previewPolicy'
 import { provider } from './providers/driver'
+import { knownHistory, prependPage, resolvePoll } from './previewPolling'
+import { measureLocal } from './performanceMetrics'
 import type { WorkflowBinding } from './workflow/contract'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -25,7 +27,10 @@ import {
   matchesPreviewTurn,
   previewPermissionDenied,
   previewPlan,
+  previewReasoningChunks,
+  previewToolEvents,
   type PreviewPlan,
+  type PreviewToolEvent,
   resolveCancelReceipt,
   type PreviewAgent,
   type PreviewSession,
@@ -34,8 +39,9 @@ import {
 } from './nativePreviewModel'
 
 export type PreviewOperation =
-  | { op: 'status' }
-  | { op: 'autoStart' }
+  | { op: 'status'; knownHistory?: string[]; recent?: boolean }
+  | { op: 'autoStart'; recent?: boolean }
+  | { op: 'historyPage'; tag: string; before: number }
   | { op: 'connect'; agent: PreviewAgent }
   | { op: 'disconnect'; agent: PreviewAgent }
   | { op: 'reconcileExit'; agent: PreviewAgent; ticket: string }
@@ -59,6 +65,8 @@ export type PreviewStream = {
   contextUsage?: ContextUsage | null
   permissionDenied?: boolean
   plan?: PreviewPlan | null
+  reasoningChunks?: number | undefined
+  toolEvents?: PreviewToolEvent[] | undefined
   agent: PreviewAgent
   runtime: string
   nativeSession: string
@@ -81,6 +89,7 @@ export type PreviewHost = {
   canCancel: () => boolean
   timings: readonly PreviewActivityTiming[]
   refresh: () => Promise<void>
+  loadEarlier: (session: PreviewSession) => Promise<boolean>
   run: (operation: PreviewOperation) => Promise<PreviewSnapshot | null>
   cancel: (agent: PreviewAgent, id: string, request: string) => Promise<boolean>
   /** The last host error, readable synchronously by the caller. */
@@ -115,6 +124,7 @@ function evidence(next: PreviewSnapshot, pending: Pending) {
 
 export function usePreviewHost(
   onRecovered?: (session: PreviewSession, request: string) => void,
+  recent = false,
 ): PreviewHost {
   const [snapshot, setSnapshot] = useState<PreviewSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -160,6 +170,24 @@ export function usePreviewHost(
     snapshotRef.current = next
     setSnapshot(next)
   }, [onRecovered])
+
+  // A page has no authority to replace agent or lifecycle state. Discard
+  // late replies on any intervening host change, even after a switch back.
+  const loadEarlier = useCallback(async (session: PreviewSession) => {
+    const base = snapshotRef.current
+    if (busyRef.current || pending.current.size || !base || base.closed || base.storeError ||
+        !session.historyOffset || !session.historyTag || !base.sessions.includes(session)) return false
+    const token = generation.current
+    try {
+      const page = await previewIpc<unknown>({ op: 'historyPage', tag: session.historyTag, before: session.historyOffset })
+      if (token !== generation.current || snapshotRef.current !== base || busyRef.current) return false
+      const merged = prependPage(session, page)
+      if (!merged) return false
+      generation.current++
+      commit({ ...base, sessions: base.sessions.map(s => s === session ? merged : s) })
+      return true
+    } catch { return false }
+  }, [commit])
 
   const refresh = useCallback(async () => {
     if (busyRef.current) return
@@ -241,6 +269,9 @@ export function usePreviewHost(
             if (previewStreamDisablesCancel(frame.kind)) cancelAvailable.current = false
             const denied = previewPermissionDenied(frame)
             const plan = previewPlan(frame)
+            const reasoningChunks = previewReasoningChunks(frame)
+            const toolEvents = previewToolEvents(frame)
+            const metaOnly = denied || plan !== undefined || reasoningChunks !== undefined || toolEvents !== undefined
             setStream(current =>
               current &&
               current.agent === operation.agent &&
@@ -252,8 +283,10 @@ export function usePreviewHost(
                     text: current.text + (frame.kind === 'delta' && typeof frame.payload === 'string' ? frame.payload : ''),
                     permissionDenied: denied || current.permissionDenied === true,
                     plan: plan === undefined ? current.plan ?? null : plan,
-                    phase: denied ? '已拒绝工具权限请求' : plan !== undefined ? current.phase : previewStreamPhase(frame.kind),
-                    observedStage: denied || plan !== undefined ? current.observedStage :
+                    reasoningChunks: reasoningChunks === undefined ? current.reasoningChunks : reasoningChunks,
+                    toolEvents: toolEvents === undefined ? current.toolEvents : toolEvents,
+                    phase: denied ? '已拒绝工具权限请求' : (plan !== undefined || reasoningChunks !== undefined || toolEvents !== undefined) ? current.phase : previewStreamPhase(frame.kind),
+                    observedStage: metaOnly ? current.observedStage :
                       previewStreamObservedStage(frame.kind, frame.payload) ?? current.observedStage,
                     cancelRegistered:
                       current.cancelRegistered || frame.kind === 'cancelRegistered',
@@ -377,10 +410,10 @@ export function usePreviewHost(
     const boot = async () => {
       try {
         const token = generation.current
-        const initial = await previewIpc({ op: 'status' })
+        const initial = await previewIpc({ op: 'status', ...(recent && { recent }) })
         if (cancelled || token !== generation.current) return
         commit(initial)
-        const started = await previewIpc({ op: 'autoStart' })
+        const started = await previewIpc({ op: 'autoStart', ...(recent && { recent }) })
         if (cancelled || token !== generation.current) return
         commit(started)
       } catch (e) {
@@ -394,33 +427,45 @@ export function usePreviewHost(
       cancelled = true
       generation.current += 1
     }
-  }, [commit])
+  }, [commit, recent])
 
   // Observation is available during updates. A separate request can only
   // recover host-confirmed idle exits, never resume a session or replay a turn.
   useEffect(() => {
     if (loading) return
     let disposed = false
-    let recovering = false
+    // A slow runtime check may take longer than one tick. Keep only one
+    // observation (including its optional recovery) in flight.
+    let observing = false
     const timer = window.setInterval(() => {
-      if (disposed || busyRef.current || recovering) return
-      const token = ++generation.current
+      if (disposed || busyRef.current || observing) return
+      observing = true
+      // An unchanged observation cannot invalidate a revision-bound page.
+      // Only a new projection or a real recovery attempt supersedes it.
+      let token = generation.current
       const current = () => !disposed && !busyRef.current && token === generation.current
-      void previewIpc({ op: 'status' })
-        .then(async next => {
+      const started = performance.now()
+      const base = snapshotRef.current
+      const tags = pending.current.size ? [] : knownHistory(base)
+      void previewIpc<unknown>(tags.length ? { op: 'status', knownHistory: tags } : { op: 'status' })
+        .then(async response => {
+          if (!current()) return
+          const partial = base && tags.length ? resolvePoll(base, response) : response
+          const next = partial === null && tags.length ? await previewIpc({ op: 'status' }) : partial
           if (!current() || !isPreviewSnapshot(next)) return
-          commit(next)
+          if (next !== base) {
+            token = ++generation.current
+            commit(next)
+          }
+          measureLocal('status', started)
           if (next.reconnectPending !== true || next.closed || next.noProviderMode ||
               next.storeError || pending.current.size || !current()) return
-          recovering = true
-          try {
-            const recovered = await provider.reconnectLost<PreviewSnapshot>()
-            if (current()) commit(recovered)
-          } finally {
-            recovering = false
-          }
+          if (next === base) token = ++generation.current
+          const recovered = await provider.reconnectLost<PreviewSnapshot>()
+          if (current()) commit(recovered)
         })
         .catch(() => {})
+        .finally(() => { observing = false })
     }, 3000)
     return () => {
       disposed = true
@@ -429,6 +474,6 @@ export function usePreviewHost(
   }, [loading, commit])
 
   return { snapshot, loading, busy, error, stream, canCancel: () => cancelAvailable.current,
-    timings, refresh, run, cancel, notSentRef, lastErrorRef,
+    timings, refresh, loadEarlier, run, cancel, notSentRef, lastErrorRef,
     pendingRequest: id => pending.current.get(id)?.request }
 }

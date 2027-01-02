@@ -9,6 +9,7 @@ import { antigravityWindows } from './antigravityQuota.ts'
 import { VENDOR_ACP_CANDIDATES } from './vendorAcpCandidate.ts'
 import { grokRuntimeVerified, type ProductAgent, type AcpProduct } from './productAgents.ts'
 import { GROK_IDENTITY_UNKNOWN } from './agentAccountModel.ts'
+import { AGENT_STATUS_WORDS } from './agentStatusWords.ts'
 import type { ModelSpec } from './models'
 import type { HarnessCapabilityState } from './harness'
 import type { PreviewAgentState, PreviewCatalog, PreviewSnapshot } from './nativePreviewModel'
@@ -126,7 +127,8 @@ export function isAgentSelectable(manifest: AgentCapabilityManifest): boolean {
 export function composerUnavailable(manifest: AgentCapabilityManifest | undefined, codexAccountRequired = false): string {
   if (!manifest) return '请选择可用的 Agent。'
   if (manifest.availability !== 'ready' || manifest.connecting) {
-    return manifest.connecting ? '正在连接' : presentAgentStatus(manifest).reason ?? '未连接'
+    return manifest.connecting ? AGENT_STATUS_WORDS.connecting
+      : presentAgentStatus(manifest).reason ?? AGENT_STATUS_WORDS.disconnected
   }
   if (!manifest.capabilities.plainTextChat) return '此连接暂不支持对话。'
   if (manifest.agentId === 'codex') {
@@ -138,10 +140,22 @@ export function composerUnavailable(manifest: AgentCapabilityManifest | undefine
 
 export function presentAgentStatus(manifest: AgentCapabilityManifest) {
   if (manifest.availability === 'blocked_by_gate') return {
-    label: '暂不可用', tone: 'is-blocked', reason: manifest.blockReasonUserCopy ?? '该 Agent 当前不可用。',
+    label: AGENT_STATUS_WORDS.unavailable, connection: AGENT_STATUS_WORDS.unavailable, tone: 'is-blocked',
+    reason: manifest.blockReasonUserCopy ?? '该 Agent 当前不可用。',
   } as const
-  if (manifest.availability === 'ready') return { label: '已连接', tone: 'is-ready', reason: null } as const
-  return { label: manifest.connecting ? '正在连接' : '未连接', tone: 'is-idle', reason: null } as const
+  // `ready` means admitted and connected, so this agent can take a message.
+  // The connection row still reports the pipe, not the chat gate.
+  if (manifest.availability === 'ready') {
+    return {
+      label: AGENT_STATUS_WORDS.chatReady, connection: AGENT_STATUS_WORDS.connected,
+      tone: 'is-ready', reason: null,
+    } as const
+  }
+  return {
+    label: manifest.connecting ? AGENT_STATUS_WORDS.connecting : AGENT_STATUS_WORDS.disconnected,
+    connection: manifest.connecting ? AGENT_STATUS_WORDS.connecting : AGENT_STATUS_WORDS.disconnected,
+    tone: 'is-idle', reason: null,
+  } as const
 }
 
 export function findModel(

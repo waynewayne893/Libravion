@@ -15,7 +15,9 @@ use tauri::Manager;
 
 pub(crate) use crate::provider_driver::Provider as LocalAgent;
 pub(crate) mod antigravity;
+pub(crate) mod onboarding;
 pub(crate) mod status;
+mod discovery;
 
 impl LocalAgent {
     const ALL: [Self; 5] = [
@@ -279,7 +281,9 @@ fn cli_candidate(dir: &Path, agent: LocalAgent) -> Option<PathBuf> {
         // A single display row is not evidence of CLI equivalence. In
         // particular, do not identify a grok symlink as cursor-agent.
         let alias = agent == LocalAgent::GrokBuild && *name != file;
-        if !alias && (agent.commands().contains(&file) || codex_bundle) && executable(&target) {
+        let minimax_package = agent == LocalAgent::MiniMaxCode && *name == "mcode"
+            && target.ends_with("lib/node_modules/@minimax-ai/code/cli.js");
+        if !alias && (agent.commands().contains(&file) || codex_bundle || minimax_package) && executable(&target) {
             return Some(target);
         }
     }
@@ -334,18 +338,23 @@ fn inventory(home: &Path, applications: &Path, mut bins: Vec<PathBuf>) -> Value 
                         &p.join("Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"),
                     )
                 });
-        let candidate = bins.iter().find_map(|dir| cli_candidate(dir, id)).or_else(|| {
-            if id == LocalAgent::DeepSeekHarness {
-                cli_candidate(&bundle.as_ref()?.join("Contents/Resources/runtime/cli/bin"), id)
-            } else { None }
-        });
+        let mut candidates = discovery::candidates(&bins, id);
+        if id == LocalAgent::DeepSeekHarness {
+            if let Some(app) = &bundle {
+                if let Some(path) = cli_candidate(&app.join("Contents/Resources/runtime/cli/bin"), id) {
+                    candidates.insert(path);
+                }
+            }
+        }
+        let candidate = (candidates.len() == 1).then(|| candidates.first()).flatten();
         let version = candidate.as_ref().and_then(|target| {
             ["/opt/homebrew", "/usr/local"]
                 .iter()
                 .find_map(|prefix| brew_version(target, Path::new(prefix), id))
         });
         json!({"id":id,"app":bundle.is_some(),"version":bundle.as_deref().and_then(app_version),
-               "cli":candidate.is_some(),"cliVersion":version,"embedded":embedded})
+               "cli":!candidates.is_empty(),"candidateCount":candidates.len(),
+               "cliVersion":version,"embedded":embedded})
     });
     json!({
         "agents":agents,
@@ -527,6 +536,7 @@ pub(crate) async fn choose_local_cli(
             Ok(())
         };
         allowed()?;
+        let mut expected_agy = None;
         let path = if automatic == Some(true) {
             // An absent or unreviewed candidate must not silently fall back
             // to a different installation or open the picker unexpectedly.
@@ -534,7 +544,17 @@ pub(crate) async fn choose_local_cli(
                 return Ok(CliCheck::NotFound);
             };
             let (send, receive) = std::sync::mpsc::sync_channel(1);
-            let detail = format!("将核验并保存以下官方安装位置：\n{}\n更改绑定会使旧连接许可失效。不会登录、启动 Agent 或发送请求。", path.display());
+            let detail = if agent == LocalAgent::Antigravity {
+                let choice = match antigravity::Selection::inspect(&path) {
+                    Ok(verified) => verified,
+                    Err(reason) => return Ok(reason),
+                };
+                let notice = choice.binding_notice();
+                expected_agy = Some(choice);
+                notice
+            } else {
+                format!("将核验并保存以下官方安装位置：\n{}\n更改绑定会使旧连接许可失效。不会登录、启动 Agent 或发送请求。", path.display())
+            };
             window.run_on_main_thread(move || {
                 let _ = send.send(crate::mac_desktop::dialog(
                     "复用本机 CLI？", &detail, Some("核验并绑定"),
@@ -562,6 +582,9 @@ pub(crate) async fn choose_local_cli(
                 Ok(verified) => verified,
                 Err(reason) => return Ok(reason),
             };
+            if expected_agy.is_some_and(|expected| expected != choice) {
+                return Ok(CliCheck::Rejected);
+            }
             allowed()?;
             let db = core.db.try_lock().map_err(|_| "busy")?;
             window.state::<crate::native_preview::Host>()
@@ -605,18 +628,18 @@ pub(crate) fn snapshot(core: Option<&crate::Core>) -> Value {
             inventory(
                 &home,
                 Path::new("/Applications"),
-                ["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-                    .iter()
-                    .map(PathBuf::from)
-                    .collect(),
+                discovery::search_dirs(&home, std::env::var_os("PATH").as_deref()),
             )
         });
     if let Some(data) = &mut tools {
         data["gh"] = json!(github_cli().is_some());
         data["systemProxy"] = json!(system_proxy());
     }
+    let (binding, release) = antigravity::report(core);
     json!({"offline":false,"personal":personal,"package":package,
-        "antigravity":antigravity::report(core),
+        "runtimeQuota":crate::native::quota::evidence::snapshot(
+            crate::native::quota::evidence::now_secs()),
+        "antigravity":binding, "agyVerifiedVersion":release,
         "agyCandidate":known_cli(LocalAgent::Antigravity).is_some_and(|p| p.is_file()),
         "installerBound":personal && installer_pin().is_some(),
         "selected":selected, "standalone":crate::native::chat::standalone_bin().is_some(),

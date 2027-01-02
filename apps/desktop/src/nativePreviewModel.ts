@@ -56,6 +56,7 @@ export type PreviewSession = {
   lifecycleBlocked?: boolean
   localTitleSupported?: boolean
   configRecheckNeeded?: boolean
+  flashSelected?: boolean
   id: string
   agent: PreviewAgent
   title: string
@@ -69,6 +70,10 @@ export type PreviewSession = {
   present: boolean
   locked: boolean
   history: PreviewTurn[]
+  /** Number of older settled turns still held by this exact native revision. */
+  historyOffset?: number
+  /** Optional in-memory hint for the next idle poll, never an authority. */
+  historyTag?: string
 }
 export type PreviewQuotaBucket = {
   group: string
@@ -80,19 +85,22 @@ export type PreviewQuotaBucket = {
   usedPercent: number | null
   resetTime?: string | null
 }
-export type PreviewQuota = { status: string; runtimeId?: string; detail?: string | null; sampledAt?: number | null; buckets: PreviewQuotaBucket[] }
+export type PreviewQuota = { status: string; runtimeId?: string; detail?: string | null; sampledAt?: number | null; buckets: PreviewQuotaBucket[]; evidence?: Record<string, unknown> }
 export type PreviewHello = {
   protocolVersion: number
   agentName: string
   agentVersion: string
   sessionList: boolean
   sessionResume: boolean
+  loadSession?: boolean
   sessionClose: boolean
 }
 export type MacLifecycle = {
   phase: 'idle' | 'connecting' | 'connected' | 'failed' | 'owned' | 'unconfirmed' | 'settled'
     | 'orphan' | 'unknown' | 'witness' | 'reboot' | 'ready'
   authorized: boolean
+  profile?: 'personal' | 'isolated'
+  approvedVersion?: string
   failure?: string
   ticket?: string
 }
@@ -107,6 +115,7 @@ export type PreviewAgentState = {
   transport: string | null
   hello: PreviewHello | null
   catalog?: PreviewCatalog | null
+  loginAtConnect?: boolean | null
   authState?: PreviewAuthState
   jobActive: number | null
   connecting: boolean
@@ -160,6 +169,13 @@ export function currentPreviewCatalog(snapshot: PreviewSnapshot | null, agent: P
   return candidates?.length === 1 ? candidates[0]?.config ?? null : null
 }
 
+export type PreviewToolEvent = {
+  id: string
+  kind: string
+  title: string
+  status: string
+}
+
 export type PreviewStreamEvent = {
   agent: PreviewAgent
   runtime: string
@@ -173,6 +189,37 @@ export type PreviewStreamEvent = {
   message: string | null
   permissionDenied?: true
   planCounts?: unknown
+  reasoningChunks?: unknown
+  toolEvents?: unknown
+}
+
+export function previewReasoningChunks(frame: PreviewStreamEvent): number | undefined {
+  if (frame.kind !== 'delta' || frame.payload !== '' || frame.message !== null ||
+      frame.permissionDenied || !Object.hasOwn(frame, 'reasoningChunks')) return undefined
+  const value = frame.reasoningChunks
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 100000
+    ? value
+    : undefined
+}
+
+export function previewToolEvents(frame: PreviewStreamEvent): PreviewToolEvent[] | undefined {
+  if (frame.kind !== 'delta' || frame.payload !== '' || frame.message !== null ||
+      frame.permissionDenied || !Object.hasOwn(frame, 'toolEvents')) return undefined
+  const raw = frame.toolEvents
+  if (!Array.isArray(raw) || raw.length > 32) return undefined
+  const items: PreviewToolEvent[] = []
+  for (const row of raw) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return undefined
+    const { id, kind, title, status } = row as Partial<PreviewToolEvent>
+    if (
+      typeof id !== 'string' || !id || id.length > 64 ||
+      typeof kind !== 'string' || !kind || kind.length > 32 ||
+      typeof title !== 'string' || !title || title.length > 64 ||
+      typeof status !== 'string' || !status || status.length > 32
+    ) return undefined
+    items.push({ id, kind, title, status })
+  }
+  return items
 }
 
 export type PreviewPlan = { pending: number; inProgress: number; completed: number }
@@ -207,11 +254,19 @@ export function lastPermissionDenied(session: PreviewSession | null | undefined)
     turn.outcome.sessionId === session.nativeSessionId
 }
 
-/**
- * True only for a real workspace snapshot. The cancel arm of the host answers
- * with a receipt (`queued`, `stopConfirmed`); committing that receipt would
- * empty the workspace, so it is never allowed to replace a snapshot.
- */
+export function validHistoryTail(s: PreviewSession): boolean {
+  if (s.historyOffset === undefined) return true
+  return Number.isSafeInteger(s.historyOffset + s.history.length) && s.historyOffset > 0 &&
+    s.locked === false && !!s.historyTag && /^[a-f0-9]{64}$/.test(s.historyTag) &&
+    !!s.nativeSessionId && s.history.length > 0 && s.history.every(turn =>
+      turn?.state === 'completed' && typeof turn.request === 'string' && !!turn.request.trim() &&
+      typeof turn.prompt === 'string' && turn.outcome?.businessResult === 'text' &&
+      typeof turn.outcome.text === 'string' && typeof turn.outcome.runtimeId === 'string' &&
+      !!turn.outcome.runtimeId.trim() && turn.outcome.requestId === turn.request &&
+      turn.outcome.sessionId === s.nativeSessionId)
+}
+
+/** A cancellation receipt or history page can never replace the workspace. */
 export function isPreviewSnapshot(value: unknown): value is PreviewSnapshot {
   return (
     typeof value === 'object' &&
@@ -219,7 +274,7 @@ export function isPreviewSnapshot(value: unknown): value is PreviewSnapshot {
     'agents' in value &&
     value.agents !== null && typeof value.agents === 'object' &&
     'sessions' in value && Array.isArray(value.sessions) &&
-    value.sessions.every(s => s && typeof s.id === 'string' && Array.isArray(s.history))
+    value.sessions.every(s => s && typeof s.id === 'string' && Array.isArray(s.history) && validHistoryTail(s))
   )
 }
 
@@ -373,6 +428,7 @@ export function previewSendGuard(snapshot: PreviewSnapshot, agent: PreviewAgent,
   if (session.locked) return '会话存在 UNKNOWN 轮次；请只读核对结果（不会重发）'
   if (!session.open) return '会话尚未打开；请恢复原会话或新建会话'
   if (!session.config) return '会话没有已验证的模型/强度选项'
+  if (agent === 'dsh' && session.flashSelected === false) return '请在账户目录中选择已核验的 DeepSeek V4.1 Flash'
   if (!draft.trim()) return '请输入文本'
   if (new TextEncoder().encode(draft).length > 32768) return '文本超过 32768 字节上限'
   return null

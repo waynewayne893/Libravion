@@ -211,7 +211,11 @@ mod tests {
         assert_eq!(evidence.verdict, HonestStopVerdict::KnownResidualDetected);
         assert!(!evidence.may_release_legacy_job());
         assert_eq!(pipe.close(), Some(evidence));
-        let transport = super::super::PreviewTransport::MacPersonal { inner: Box::new(pipe), filtered: true };
+        let transport = super::super::PreviewTransport::MacPersonal {
+            inner: Box::new(pipe),
+            filtered: true,
+            expected_config_echo: None,
+        };
         assert!(!evidence.may_release_personal_marker(), "initial observation included a residual");
         // The finite child exits naturally. Only read-only presence probes
         // can settle that later observation. Never retry a group stop.

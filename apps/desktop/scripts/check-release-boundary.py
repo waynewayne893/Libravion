@@ -9,6 +9,8 @@ DESKTOP = Path(__file__).resolve().parents[1]
 FORBIDDEN = (
     b"dsh_native_fixture_", b"dsh_native_snapshot", b"dsh-native-chat.json",
     b"RAW_SHOULD_NOT_APPEAR", b"seed_synthetic_acp_exit_check", b"synthetic-handshake-fail-kept-group",
+    b"LIBRAVION_SYNTHETIC_SPACE", b"SPACE_TEST ", b"ONE CODEX AND ONE GEMINI SUBSCRIPTION TURN NO CREDITS",
+    b"multiAgentSmoke", b"mac_b1_universe_with_two_isolated_peers",
     b"github_mcp_fixture_call", b"gui_test_mode", b"createMockProvider",
 )
 

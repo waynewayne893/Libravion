@@ -1,8 +1,11 @@
-// Pure-JS syntax highlighter backed by lowlight (MIT) and highlight.js (BSD-3-Clause).
+// Pure-JS syntax highlighter backed by highlight.js (BSD-3-Clause).
+// The original token adapter used lowlight (MIT). The current emitter reads
+// highlight.js directly. Both licenses are in licenses/RUNTIME-FRONTEND-LICENSES.txt.
 // Produces structured React-safe token nodes instead of HTML strings, so
 // provider output never uses dangerouslySetInnerHTML, WASM, or unsafe-eval.
 
-import { createLowlight } from 'lowlight'
+import hljs from 'highlight.js/lib/core'
+import type { Emitter } from 'highlight.js'
 import bash from 'highlight.js/lib/languages/bash'
 import c from 'highlight.js/lib/languages/c'
 import cpp from 'highlight.js/lib/languages/cpp'
@@ -27,6 +30,10 @@ export type HighlightToken = {
 
 const MAX_HIGHLIGHT_CHARS = 65_536
 const MAX_CACHE_ENTRIES = 64
+// A few long, growing fences can otherwise occupy all entries with
+// successive revisions. Bound both short dense tokens and huge comments.
+const MAX_CACHED_UNITS = 256 * 1024
+const MAX_CACHED_TOKENS = 16 * 1024
 
 const LANGUAGE_ALIASES: Record<string, string> = {
   ts: 'typescript',
@@ -71,7 +78,7 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   hpp: 'cpp',
 }
 
-const highlighter = createLowlight({
+const languages = {
   bash,
   c,
   cpp,
@@ -88,20 +95,31 @@ const highlighter = createLowlight({
   typescript,
   xml,
   yaml,
-})
+}
 
 const cache = new Map<string, HighlightToken[]>()
+let cachedUnits = 0
+let cachedTokens = 0
 
-type HastNode =
-  | { type: 'text'; value: string }
-  | { type: 'element'; properties?: { className?: string[] | string }; children?: HastNode[] }
-  | { type: 'root'; children?: HastNode[] }
+function remember(key: string, tokens: HighlightToken[]) {
+  if (tokens.length > MAX_CACHED_TOKENS || key.length > MAX_CACHED_UNITS) return
+  while (cache.size >= MAX_CACHE_ENTRIES || cachedUnits + key.length > MAX_CACHED_UNITS ||
+    cachedTokens + tokens.length > MAX_CACHED_TOKENS) {
+    const oldest = cache.entries().next().value
+    if (!oldest) return
+    cache.delete(oldest[0])
+    cachedUnits -= oldest[0].length
+    cachedTokens -= oldest[1].length
+  }
+  cache.set(key, tokens)
+  cachedUnits += key.length
+  cachedTokens += tokens.length
+}
 
-function mapHljsClass(rawClass?: string): string | undefined {
-  if (!rawClass) return undefined
-  const classes = rawClass.split(/\s+/).filter(c => c.startsWith('hljs-'))
-  if (!classes.length) return undefined
-  const primary = classes[0]!.slice('hljs-'.length)
+// The first segment is the primary scope, e.g. 'title' in 'title.function'.
+function tokenClass(name: string): string | undefined {
+  const dot = name.indexOf('.')
+  const primary = dot === -1 ? name : name.slice(0, dot)
   switch (primary) {
     case 'keyword':
     case 'selector-tag':
@@ -151,32 +169,37 @@ function mapHljsClass(rawClass?: string): string | undefined {
   }
 }
 
-function flatten(node: HastNode, inheritedClass: string | undefined, out: HighlightToken[]) {
-  if (node.type === 'text') {
-    if (!node.value) return
-    const last = out.at(-1)
-    if (last && last.className === inheritedClass) {
-      last.text += node.value
-    } else if (inheritedClass) {
-      out.push({ text: node.value, className: inheritedClass })
-    } else {
-      out.push({ text: node.value })
-    }
-    return
+// Project the same scopes directly into inert React tokens. A new emitter
+// belongs to each complete parse, including sublanguages. No HTML is built.
+// Keep the adapter local: highlight.js 11 exposes Emitter but its grammar
+// engine also calls openNode / closeNode. Check both on dependency upgrades.
+class TokenEmitter implements Emitter {
+  readonly tokens: HighlightToken[] = []
+  private readonly scopes: (string | undefined)[] = []
+
+  openNode(name: string) { this.scopes.push(tokenClass(name) ?? this.scopes.at(-1)) }
+  closeNode() { this.scopes.pop() }
+  startScope(name: string) { this.openNode(name) }
+  endScope() { this.closeNode() }
+  finalize() {}
+  toHTML() { return '' }
+
+  addText(text: string, className = this.scopes.at(-1)) {
+    if (!text) return
+    const last = this.tokens.at(-1)
+    if (last && last.className === className) last.text += text
+    else this.tokens.push(className ? { text, className } : { text })
   }
-  let nextClass = inheritedClass
-  if (node.type === 'element' && node.properties?.className) {
-    const raw = Array.isArray(node.properties.className)
-      ? node.properties.className.join(' ')
-      : String(node.properties.className)
-    nextClass = mapHljsClass(raw) ?? inheritedClass
-  }
-  if (node.children) {
-    for (const child of node.children) {
-      flatten(child, nextClass, out)
-    }
+
+  __addSublanguage(other: Emitter) {
+    if (!(other instanceof TokenEmitter)) throw new Error('unexpected syntax emitter')
+    for (const token of other.tokens) this.addText(token.text, token.className)
   }
 }
+
+const highlighter = hljs.newInstance()
+for (const [lang, grammar] of Object.entries(languages)) highlighter.registerLanguage(lang, grammar)
+highlighter.configure({ __emitter: TokenEmitter })
 
 export function resolveHighlightLanguage(lang: string): string | null {
   const key = lang.trim().toLowerCase()
@@ -199,15 +222,11 @@ export function highlightCode(lang: string, value: string): HighlightToken[] {
   const cached = cache.get(cacheKey)
   if (cached) return cached
   try {
-    const tree = highlighter.highlight(resolved, value) as HastNode
-    const tokens: HighlightToken[] = []
-    flatten(tree, undefined, tokens)
+    const parsed = highlighter.highlight(value, { language: resolved, ignoreIllegals: true })
+    if (parsed.errorRaised || !(parsed._emitter instanceof TokenEmitter)) return [{ text: value }]
+    const tokens = parsed._emitter.tokens
     const result = tokens.length ? tokens : [{ text: value }]
-    if (cache.size >= MAX_CACHE_ENTRIES) {
-      const oldest = cache.keys().next().value
-      if (oldest !== undefined) cache.delete(oldest)
-    }
-    cache.set(cacheKey, result)
+    remember(cacheKey, result)
     return result
   } catch {
     return [{ text: value }]

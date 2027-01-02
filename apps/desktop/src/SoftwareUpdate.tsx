@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, RotateCcw, ShieldCheck } from 'lucide-react'
 
-export type UpdateChannel = 'stable' | 'preview'
+export type UpdateChannel = 'stable' | 'preview' | 'personal'
 
 export type UpdateInfo = {
   version: string
@@ -34,6 +34,7 @@ export type UpdaterStatus = {
   currentVersionRecorded?: boolean | null
   pendingRestart?: boolean
   mcpInspection?: 'active' | 'unsettled'
+  retryPreviewStatus?: boolean
   updating: boolean
   warning: string | null
   activeTasks: string[]
@@ -175,6 +176,25 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
   const outcome = outcomeLabel(status)
   const signedReady = status?.signingConfigured === true
 
+  // A contended status read is inconclusive. Re-read only that observation.
+  // Never check for a new offer, install or resume an interrupted operation.
+  useEffect(() => {
+    if (!status?.retryPreviewStatus || updating || imagePreview) return
+    let live = true
+    const timer = window.setTimeout(async () => {
+      if (!live || action.current) return
+      try {
+        const next = await api.status()
+        if (!live || action.current) return
+        setStatus(next)
+        setBlockedTasks(next.activeTasks ?? [])
+      } catch {
+        if (live && !action.current) setMessage('暂时无法核对更新状态，请稍后重新检查。')
+      }
+    }, 650)
+    return () => { live = false; window.clearTimeout(timer) }
+  }, [api, status, updating, imagePreview])
+
   async function changeChannel(channel: UpdateChannel) {
     if (!status || updating || channel === status.channel || action.current) return
     action.current = true
@@ -230,7 +250,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
       if (outcome.status === 'blocked_by_active_tasks') {
         setProgress(null)
         setBlockedTasks(outcome.activeTasks ?? [])
-        setMessage(outcome.message || '检测到后台任务，更新已暂停。')
+        setMessage(outcome.message || '更新已暂停，请核对当前状态后重试。')
       }
       await refreshStatus()
     } catch (error) {
@@ -286,7 +306,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
           ? `正在下载更新包（已下载 ${formatMegabytes(progress.downloaded)}）…`
           : `正在下载更新包 ${progressPercent}%（${formatMegabytes(progress.downloaded)} / ${formatMegabytes(progress.total ?? undefined)}）…`
       case 'verifying':
-        return '下载完成，正在验证更新签名与 SHA-256 完整性…'
+        return status?.channel === 'personal' ? '正在复核本机更新包签名和摘要…' : '下载完成，正在验证更新签名与 SHA-256 完整性…'
       case 'installing':
         return '签名与完整性校验通过，正在启动安装程序并重启 Libravion…'
       case 'restarting':
@@ -294,8 +314,9 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
       default:
         return progress.message || ''
     }
-  }, [progress, progressPercent])
+  }, [progress, progressPercent, status?.channel])
 
+  const personal = status?.channel === 'personal'
   const installBlocked = updating || activeTasks.length > 0 || !signedReady
 
   const build = status?.currentBuild
@@ -318,7 +339,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
           <div className="alpha2-card-row">
             <div>
               <strong>当前版本</strong>
-              {macHost && <small>Apple 芯片 · {status?.channel === 'stable' ? '稳定通道' : status?.channel === 'preview' ? '预览通道' : '正在检查本机信息'}</small>}
+              {macHost && <small>Apple 芯片 · {personal ? 'Personal 本机投递' : status?.channel === 'stable' ? '稳定通道' : status?.channel === 'preview' ? '预览通道' : '正在检查本机信息'}</small>}
             </div>
             <span className="control-chip is-static">{versionLabel}</span>
           </div>
@@ -334,6 +355,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
             {busy === 'checking' ? '正在检查…' : '检查更新'}
           </button>
         </div>
+        {personal && <small>将签名包投递至本机后，点击「检查更新」。</small>}
         {!signedReady && status && (
           <div className="software-update-banner is-warning" role="status">{macHost
             ? '此本机版本未配置受信任的更新来源，检查和安装已停用。更新时请先核对新安装映像的来源与校验值。'
@@ -345,7 +367,8 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
             {status?.mcpInspection === 'unsettled'
               ? '上次本地 MCP 检查的进程状态未确认。请在“本地资源”核对上次退出，再回来检查更新。'
               : status?.mcpInspection === 'active' ? '本地 MCP 检查尚未结束，请稍后再检查更新。'
-              : <>有 {activeTasks.length} 个后台任务正在进行，完成后再更新。</>}
+              : <>暂不能安装更新（{activeTasks.length} 项原因）{activeTasks.map(reason =>
+                  <div key={reason}>{reason}</div>)}</>}
           </div>
         )}
         {message && <div className="software-update-banner is-error" role="alert">{message}</div>}
@@ -428,16 +451,17 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
             </small>
           </div>
           <span className="control-chip is-static">
-            {status?.channel === 'preview' ? 'Preview 通道' : 'Stable 通道'}
+            {personal ? 'Personal 通道' : status?.channel === 'preview' ? 'Preview 通道' : 'Stable 通道'}
           </span>
         </div>
 
         <div className="software-update-row">
           <div>
             <strong>更新通道</strong>
-            <small>Stable 只接收 X.Y.Z；Preview 接收 X.Y.Z-preview.N。切换通道不会自动降级。</small>
+            {personal ? <small>本机签名包目录 · ~/Library/Application Support/com.libravion.desktop.personal/updater/personal</small> :
+              <small>Stable 只接收 X.Y.Z；Preview 接收 X.Y.Z-preview.N。切换通道不会自动降级。</small>}
           </div>
-          <div className="software-update-channels" role="group" aria-label="更新通道">
+          {!personal && <div className="software-update-channels" role="group" aria-label="更新通道">
             {(['stable', 'preview'] as const).map(channel => (
               <button tabIndex={0}
                 key={channel}
@@ -450,14 +474,14 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
                 {channel === 'stable' ? 'Stable 稳定版' : 'Preview 预览版'}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       </div>
 
       {activeTasks.length > 0 && (
         <div className="software-update-banner is-warning" role="alert">
-          <strong>检测到 {activeTasks.length} 个后台任务，更新已暂停：</strong>
-          <span>{activeTasks.join('；')}。请等待完成或先手动停止；Libravion 不会静默中断 Agent。</span>
+          <strong>暂不能安装更新（{activeTasks.length} 项原因）</strong>
+          {activeTasks.map(reason => <div key={reason}>{reason}</div>)}
         </div>
       )}
 
@@ -474,7 +498,8 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
           <RefreshCw size={13} />
           {busy === 'checking' ? '正在检查…' : '检查更新'}
         </button>}
-        {signedReady && <span className="software-update-hint">应用启动时检查更新。确认后才会下载并安装。</span>}
+        {personal && <span className="software-update-hint">投递后点「检查更新」，核对版本和提交后确认安装。</span>}
+        {signedReady && !personal && <span className="software-update-hint">应用启动时检查更新。确认后才会下载并安装。</span>}
       </div>
 
       {message && <div className="software-update-banner is-error" role="alert">{message}</div>}
@@ -492,7 +517,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
         <section className="software-update-release" aria-label="可用更新">
           <div className="software-update-release-head">
             <div>
-              <span className="software-update-eyebrow">可用更新 · {check.channel === 'preview' ? 'Preview' : 'Stable'}</span>
+              <span className="software-update-eyebrow">可用更新 · {personal ? 'Personal' : check.channel === 'preview' ? 'Preview' : 'Stable'}</span>
               <h3>v{check.update.version}</h3>
             </div>
             {check.update.publishedAt && (
@@ -511,7 +536,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
               type="button"
               className="control-chip primary"
               disabled={installBlocked}
-              title={activeTasks.length ? '请等待后台 Agent 任务完成后再更新' : undefined}
+              title={activeTasks.length ? '请先核对上方的更新阻塞原因' : undefined}
               onClick={() => void runInstall()}
             >
               <ShieldCheck size={13} />
@@ -579,7 +604,8 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
 
       {blockedTasks.length > 0 && activeTasks.length === 0 && (
         <div className="software-update-banner is-warning" role="alert">
-          更新前检测到后台任务：{blockedTasks.join('；')}。请完成或手动停止后再试。
+          上次更新暂停的原因
+          {blockedTasks.map(reason => <div key={reason}>{reason}</div>)}
         </div>
       )}
     </div>
@@ -622,14 +648,14 @@ export function UpdateAvailabilityNotice({ api }: { api: SoftwareUpdateApi }) {
         return
       }
       if (status.activeTasks.length > 0) {
-        setMessage('有后台任务未结束。等任务完成后再试，不会自动中断。')
+        setMessage('暂不能安装更新。' + status.activeTasks.join(' '))
         return
       }
       const outcome = await api.install(offer.channel, offer.update.version, event => {
         if (event.phase === 'failed') setMessage(event.message || '更新失败。')
       }, expectedPackage(offer.update))
       if (outcome.status === 'blocked_by_active_tasks') {
-        setMessage(outcome.message || '有后台任务未结束，稍后可以重试。')
+        setMessage(outcome.message || '安装前状态已变化，请稍后重试。')
         return
       }
       accepted = true

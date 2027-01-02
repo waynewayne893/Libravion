@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowUpRight, CircleUserRound, FolderPlus, Gauge, History, NotebookTabs, PlugZap, Search } from 'lucide-react'
+import { ArrowUpRight, CircleUserRound, FolderPlus, Gauge, History, PlugZap, Search, Settings, Sparkles } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import type { AgentCapabilityManifest, AgentId } from './agentCapability'
 import darkMark from '../../../docs/assets/brand/libravion-mark-dark.svg'
@@ -71,14 +71,22 @@ export function WorkbenchEntry(props: EntryProps) {
   </section>
 }
 
-export function WorkspaceNavigation({ compact, active, onOpen }: {
+export function WorkspaceNavigation({ compact, active, onOpen, onOpenSettings }: {
   compact: boolean; active: string
-  onOpen: (view: 'agents' | 'resources' | 'quota') => void
+  onOpen: (view: 'agents' | 'resources' | 'quota' | 'universe' | 'settings') => void
+  onOpenSettings?: (() => void) | undefined
 }) {
   return <nav className={'workbench-links' + (compact ? ' compact' : '')} aria-label="工作台">
-    {([['agents', 'Agent 与账户', PlugZap], ['quota', '额度中心', Gauge], ['resources', '本机资源', NotebookTabs]] as const)
+    {([
+      ['agents', 'Agents 与额度', PlugZap],
+      ['resources', 'Skills 中心', Sparkles],
+      ['settings', '设置', Settings],
+    ] as const)
       .map(([view, label, Icon]) => <button tabIndex={0} key={view} type="button" aria-label={label} title={label}
-        aria-current={active === view ? 'page' : undefined} onClick={() => onOpen(view)}>
+        aria-current={active === view ? 'page' : undefined} onClick={() => {
+          if (view === 'settings' && onOpenSettings) onOpenSettings()
+          else onOpen(view)
+        }}>
         <Icon size={15} aria-hidden="true" />{!compact && <span>{label}</span>}
       </button>)}
   </nav>
@@ -139,6 +147,8 @@ function GoogleClientSetup({ controls }: { controls: GoogleIdentityControls }) {
     if (controls.busy || !valid) return
     void controls.configure?.({ op: 'set', clientId: id })
   }}>
+    <button tabIndex={0} type="button" className="control-chip" disabled={controls.busy}
+      onClick={() => void controls.configure?.({ op: 'importDesktop' })}>从 Google 桌面应用 JSON 导入公开 ID…</button>
     <label htmlFor="google-public-id">配置 Google 桌面客户端 ID</label>
     <p id="google-id-help">仅填写你信任的桌面应用的公开客户端 ID。不要输入密码、客户端密钥或令牌。</p>
     <input id="google-public-id" autoComplete="off" autoCapitalize="none" spellCheck={false}

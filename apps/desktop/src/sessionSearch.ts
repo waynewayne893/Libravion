@@ -43,17 +43,7 @@ function tokenize(text: string): string[] {
 export function createSessionSearch(sessions: readonly SessionMetadata[], projects: readonly SearchProject[]) {
   const names = new Map(projects.map(({ id, name }) => [id, name.trim()]))
   const labels = new Map<string, SearchHit[]>()
-  const mini = new MiniSearch<{ id: number; title: string; meta: string }>({
-    fields: ['title', 'meta'],
-    storeFields: [],
-    tokenize,
-    processTerm: term => term,
-    searchOptions: {
-      boost: { title: 3, meta: 1 },
-      prefix: true,
-      combineWith: 'AND',
-    },
-  })
+  let mini: MiniSearch<{ id: number; title: string; meta: string }> | undefined
 
   const rows = sessions.map(({ key, title, agentId, projectId }, id) => {
     const project = projectId === null ? '独立会话' : names.get(projectId) || '项目名称不可用'
@@ -68,8 +58,6 @@ export function createSessionSearch(sessions: readonly SessionMetadata[], projec
     else labels.set(label, [hit])
     return { id, hit, name, fields, meta: fields.join(' ') }
   })
-
-  mini.addAll(rows.map(row => ({ id: row.id, title: row.name, meta: row.meta })))
 
   // Number only indistinguishable labels. A host reorder must not renumber them or sort the results.
   for (const group of labels.values()) {
@@ -111,6 +99,15 @@ export function createSessionSearch(sessions: readonly SessionMetadata[], projec
     // non-matching literal queries such as ".*" or private field values.
     const ranked = exact.concat(prefix, title, combined)
     if (ranked.length === 0) {
+      // The sidebar uses the empty query for labels on every list change.
+      // Index only when the search dialog needs its fallback for this snapshot.
+      if (!mini) {
+        mini = new MiniSearch({
+          fields: ['title', 'meta'], storeFields: [], tokenize, processTerm: term => term,
+          searchOptions: { boost: { title: 3, meta: 1 }, prefix: true, combineWith: 'AND' },
+        })
+        mini.addAll(rows.map(row => ({ id: row.id, title: row.name, meta: row.meta })))
+      }
       const bm25 = mini.search(phrase)
       for (const result of bm25) {
         const row = rows[result.id as number]

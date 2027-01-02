@@ -11,6 +11,8 @@ use tauri::{ipc::Channel, AppHandle, Manager, WebviewWindow};
 
 mod acp;
 mod codex;
+mod installation;
+pub(crate) mod dsh_catalog;
 #[cfg(test)]
 mod tests;
 
@@ -80,6 +82,7 @@ enum Operation {
     Access {},
     Discover {},
     AuthStatus {},
+    OpenInstallGuide {},
     Probe {},
     StartLogin {},
     CancelLogin {},
@@ -87,9 +90,10 @@ enum Operation {
     ReadAccount {
         request: agent_account::Request,
     },
-    Status {},
+    Status { known_history: Option<Vec<String>>, #[serde(default)] recent: bool },
+    HistoryPage { tag: String, before: usize },
     ReconnectLost {},
-    AutoStart {},
+    AutoStart { #[serde(default)] recent: bool },
     Connect {},
     Disconnect {
         runtime_id: Option<String>,
@@ -178,6 +182,7 @@ enum Route {
     Access,
     ReconnectLost,
     Auth(agent_auth::Request),
+    InstallGuide(installation::Guide),
     Codex(codex::Command),
     Acp(Option<Provider>, native_preview::Request),
     WorkflowAcp(Provider, native_preview::Request, crate::workflow::Binding),
@@ -193,6 +198,7 @@ impl Request {
         use Provider::*;
         let route = match (self.provider, self.action) {
             (None, Op::Access {}) => Route::Access,
+            (Some(id), Op::OpenInstallGuide {}) => Route::InstallGuide(installation::guide(id).ok_or(INVALID)?),
             (None, Op::AuthStatus {}) => Route::Auth(Auth::Status {}),
             (Some(id), Op::Probe {}) => Route::Auth(Auth::Probe { agent: id.auth()? }),
             (Some(id), Op::StartLogin {}) => Route::Auth(Auth::StartLogin { agent: id.auth()? }),
@@ -235,9 +241,25 @@ impl Request {
                         },
                 },
             ) => Route::Codex(Native::Reconcile(runtime_id, session)),
-            (None, Op::Status {}) => Route::Acp(None, Acp::Status {}),
+            (None, Op::Status { known_history: None, recent: false }) => Route::Acp(None, Acp::Status {}),
+            (None, Op::Status { known_history, recent }) => {
+                let tags = known_history.unwrap_or_default();
+                // A hint about already displayed rows, never a session or dispatch grant.
+                if tags.len() > 2048 || tags.iter().any(|tag|
+                    tag.len() != 64 || !tag.bytes().all(|b| b.is_ascii_hexdigit())) {
+                    return Err(INVALID.into());
+                }
+                Route::Acp(None, Acp::Poll { known: tags.into_iter().collect(), recent })
+            }
+            (None, Op::HistoryPage { tag, before }) => {
+                if before == 0 || tag.len() != 64 || !tag.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(INVALID.into());
+                }
+                Route::Acp(None, Acp::HistoryPage { tag, before })
+            }
             (None, Op::ReconnectLost {}) => Route::ReconnectLost,
-            (None, Op::AutoStart {}) => Route::Acp(None, Acp::AutoStart {}),
+            (None, Op::AutoStart { recent }) =>
+                Route::Acp(None, if recent { Acp::RecentStart {} } else { Acp::AutoStart {} }),
             (Some(DeepSeekHarness), Op::WindowsDsh { request }) => Route::WindowsDsh(request),
             (Some(id), op) => {
                 let agent = if id == GrokBuild {
@@ -378,6 +400,7 @@ impl Route {
         let app = window.app_handle().clone();
         match self {
             Self::Access => Ok(json!({"noProvider":provider_stats::no_provider_mode()})),
+            Self::InstallGuide(guide) => installation::open(app, guide).await,
             Self::Auth(request) => agent_auth::dispatch(window, app.state(), app.state(), request)
                 .await
                 .map_err(Value::String),

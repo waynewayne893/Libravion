@@ -50,8 +50,8 @@
 }
 .alpha2 :is(.studio-nav, .studio) button:hover:not(:disabled),
 .alpha2 :is(.studio-nav, .studio) button[aria-pressed='true'] {
-  background: var(--brand-accent-soft);
-  color: var(--brand-primary);
+  background: var(--lr-color-brand-blue-soft);
+  color: var(--lr-color-brand-blue);
 }
 .alpha2 .studio {
   position: relative;
@@ -74,7 +74,7 @@
 }
 .studio-grab:hover,
 .studio-grab:focus-visible {
-  background: var(--brand-accent-soft);
+  background: var(--lr-color-brand-blue-soft);
 }
 .alpha2 .studio.wide {
   position: absolute;
@@ -195,7 +195,7 @@
 }
 .studio .studio-notice {
   white-space: normal !important;
-  background: var(--brand-accent-soft) !important;
+  background: var(--lr-color-brand-blue-soft) !important;
 }
 .alpha2 .studio-files > button {
   display: flex;
@@ -258,11 +258,81 @@
   touch-action: none;
 }
 .studio-divider:is(:hover, :focus-visible) {
-  background: var(--brand-primary);
+  background: var(--lr-color-brand-blue);
 }
 .studio-divider.horizontal {
   cursor: col-resize;
 }
 .studio-divider.vertical {
   cursor: row-resize;
+}
+
+/* Tab drag and drop. The dragged tab leaves the strip, the drop target marks
+   the edge where the tab is inserted. */
+.studio-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.studio-tab.dragging {
+  opacity: 0.55;
+}
+.studio-tab.drop::after {
+  content: '';
+  position: absolute;
+  inset: 4px -1px 4px auto;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--lr-color-brand-blue);
+}
+.studio-tabs button:focus-visible,
+.studio-divider:focus-visible,
+.studio-grab:focus-visible {
+  outline: 2px solid var(--lr-color-brand-blue);
+  outline-offset: 1px;
+}
+.studio-divider {
+  position: relative;
+}
+.studio-divider::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+.studio-confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--lr-color-brand-blue);
+  border-radius: 10px;
+  background: var(--lr-color-brand-blue-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.alpha2 .studio-confirm button {
+  border-color: var(--line);
+}
+.studio-process {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+@media (max-width: 760px) {
+  .alpha2 .studio:not(.wide) {
+    max-width: 100%;
+  }
+  .alpha2 .studio {
+    font-size: 12px;
+  }
+  .studio-page {
+    padding: 8px 12px 20px;
+  }
+  .alpha2 .studio-tabs button {
+    max-width: 132px;
+  }
+  .studio .studio-options {
+    padding: 3px 6px;
+  }
 }

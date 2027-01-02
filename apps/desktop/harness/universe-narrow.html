@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Universe 窄窗验证</title>
+    <!-- Dev only: the space is shown in a narrow frame, so the media query
+         of the narrow layout is measured against a real narrow viewport. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #14161c;
+        color: #d7dbe6;
+        font: 13px/1.4 system-ui, sans-serif;
+      }
+      iframe {
+        display: block;
+        width: 820px;
+        height: 720px;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <iframe src="./universe.html" title="窄窗下的协作空间"></iframe>
+  </body>
+</html>

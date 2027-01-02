@@ -297,7 +297,7 @@ test('previewQuota surfaces opted-in live AGY quota and verified handshake witho
     },
     manifests: [{ agentId: 'grok-build', availability: 'ready', models: [] }],
   }, null, nowMs)
-  assert.equal(cursorVerified.connection, '已握手')
+  assert.equal(cursorVerified.connection, '仅已握手')
   assert.equal(cursorVerified.status, '不支持查询')
 
   const cursorLegacy = previewQuota('grok-build', {
@@ -315,7 +315,7 @@ test('previewQuota surfaces opted-in live AGY quota and verified handshake witho
     },
     manifests: [],
   }, null, nowMs)
-  assert.equal(cursorLegacy.connection, '未确认独立连接')
+  assert.equal(cursorLegacy.connection, '待核对')
 })
 test('a zero, disabled or stale model group is local to its runtime, window and exact model family', () => {
   const bucket = { group: 'Claude and GPT models', bucketId: 'weekly', window: 'weekly',
@@ -356,4 +356,42 @@ test('unresolved personal ACP owners quarantine even a stale ready receipt acros
     assert.deepEqual(view.models, [])
     assert.equal(previewQuota(id, { noProviderMode:true, previewSnapshot, manifests }, null, nowMs).connection, '离线')
   }
+})
+
+test('optional runtime quota evidence passes through when present and stays absent when missing', () => {
+  const sampleEvidence = {
+    observed: true,
+    revision: 2,
+    refreshing: false,
+    runtime: { version: '1.6.6', fingerprint: 'a'.repeat(64), verified: true, evidence: 'measured', source: 'host' },
+    account: { status: 'unknown', evidence: 'absent' },
+    quota: { status: 'ok', evidence: 'measured', source: 'agy usage' },
+    reset: { evidence: 'measured', resetCredits: null },
+    updatedAt: { sampledAt: Math.floor(nowMs / 1000), ageSecs: 1, fresh: true, evidence: 'measured' },
+  }
+  const withoutEv = {
+    sessions: [],
+    agents: {
+      antigravity: {
+        connected: true, connecting: false, blocked: false, safeToStart: true, authState: 'verified',
+        runtime: 'agy-1', install: { available: true, isolation: { quotaAllowed: true } },
+        quota: { status: 'ok', runtimeId: 'agy-1', sampledAt: Math.floor(nowMs / 1000), buckets: [] },
+      },
+    },
+  }
+  assert.equal(previewQuota('antigravity', { noProviderMode: false, previewSnapshot: withoutEv, manifests }, null, nowMs).evidence, undefined)
+
+  const withEv = {
+    sessions: [],
+    agents: {
+      antigravity: {
+        ...withoutEv.agents.antigravity,
+        quota: { ...withoutEv.agents.antigravity.quota, evidence: sampleEvidence },
+      },
+    },
+  }
+  const parsed = previewQuota('antigravity', { noProviderMode: false, previewSnapshot: withEv, manifests }, null, nowMs)
+  assert.equal(parsed.evidence?.runtime.version, '1.6.6')
+  assert.equal(parsed.evidence?.quota.evidence, 'measured')
+  assert.equal(parsed.evidence?.updatedAt.fresh, true)
 })

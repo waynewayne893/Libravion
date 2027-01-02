@@ -1,0 +1,180 @@
+.studio-cloud {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.studio-cloud-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.studio-cloud-section:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.studio-cloud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.studio-cloud-hint,
+.studio-cloud-empty,
+.studio-cloud-detail {
+  margin: 2px 0;
+  font-size: 12px;
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+
+.studio-cloud-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.studio-cloud-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studio-cloud-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studio-cloud-item {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.studio-cloud-item.locked {
+  border-color: var(--lr-color-brand-blue);
+}
+
+.studio-cloud-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.studio-cloud-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  opacity: 0.8;
+  margin-top: 3px;
+}
+
+.studio-cloud-badge,
+.studio-cloud-source {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.studio-cloud-source[data-source='live_remote'] {
+  background: var(--lr-color-brand-blue-soft);
+  color: var(--lr-color-brand-blue);
+}
+
+.studio-cloud-source[data-source='synthetic'] {
+  border-style: dashed;
+}
+
+.studio-cloud-alert {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.studio-cloud-alert.warn {
+  background: var(--lr-color-brand-blue-soft);
+  color: var(--lr-color-brand-blue);
+}
+
+.studio-cloud-alert.error {
+  border-color: currentColor;
+  font-weight: 500;
+}
+
+.studio-cloud-log pre {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.studio-cloud-mode {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--lr-radius-lg);
+  background: var(--inset);
+}
+
+.studio-cloud-mode button {
+  padding: 5px 12px;
+  border-radius: var(--lr-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sub);
+  font-size: var(--lr-type-12);
+  font-weight: 500;
+}
+
+.studio-cloud-mode button.is-active {
+  background: var(--selected);
+  color: var(--ink);
+  border-color: var(--lr-color-brand-blue-soft-border);
+}
+
+.studio-cloud-advanced,
+.studio-cloud-receipt-meta {
+  display: grid;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.studio-cloud-advanced > summary,
+.studio-cloud-receipt-meta > summary {
+  cursor: pointer;
+  font-size: var(--lr-type-12);
+  color: var(--sub);
+}
+
+.studio-cloud-local-card {
+  border: 1px solid var(--line);
+  border-radius: var(--lr-radius-lg);
+  padding: 10px 12px;
+}

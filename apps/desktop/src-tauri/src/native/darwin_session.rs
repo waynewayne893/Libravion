@@ -775,6 +775,19 @@ pub(crate) fn spawn_session_locked(
 
 // Parent-only admission while the child is still blocked on go. Failure
 // closes go without writing G and reaps the child before returning.
+fn parent_close_limit() -> libc::c_int {
+    let fallback = (unsafe { libc::getdtablesize() }).clamp(256, 65_536);
+    let Ok(entries) = std::fs::read_dir("/dev/fd") else {
+        return fallback;
+    };
+    let max_seen = entries
+        .filter_map(|e| e.ok())
+        .filter_map(|e| e.file_name().to_str()?.parse::<libc::c_int>().ok())
+        .max()
+        .unwrap_or(255);
+    max_seen.saturating_add(65).clamp(256, 65_536)
+}
+
 fn spawn_session_before_exec(
     exe: &Path,
     args: &[&str],
@@ -825,6 +838,7 @@ fn spawn_session_before_exec(
 
     let parent_pid = unsafe { getpid() };
     let parent_uid = unsafe { geteuid() };
+    let max_fd = parent_close_limit();
 
     let pid = unsafe { fork() };
     if pid < 0 {
@@ -863,7 +877,7 @@ fn spawn_session_before_exec(
             }
             // Close any non-CLOEXEC fds inherited from the parent (e.g. flock handles)
             // before execve so grandchildren cannot accidentally pin ledger locks.
-            for fd in 3..256 {
+            for fd in 3..max_fd {
                 if fd != rdy[1] && fd != go[0] {
                     let _ = close(fd);
                 }

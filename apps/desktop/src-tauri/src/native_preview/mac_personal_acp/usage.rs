@@ -227,10 +227,14 @@ pub(in crate::native_preview) fn parse_agy_quota_view(usage: &Value) -> Result<V
             summaries.push(format!("{} · {}", group.label, parts.join(" / ")));
         }
     }
-    Ok(json!({
+    let mut view = json!({
         "status": if buckets.is_empty() {"unavailable"} else if !complete {"partial"} else {"ok"},
         "sampledAt":now,"detail":summaries.join("；"),"buckets":buckets
-    }))
+    });
+    // Optional evidence only; the keys above, their values and the admission
+    // parser (`check_agy_quota_value`) are unchanged.
+    view["evidence"] = crate::native::quota::evidence::antigravity_view_evidence(None, &view, now);
+    Ok(view)
 }
 #[cfg(test)]
 mod tests {
@@ -262,6 +266,40 @@ mod tests {
         assert_eq!(view["buckets"][0]["disabled"], true);
         assert_eq!(view["buckets"][1]["remainingPercent"], 0.0);
         assert!(check_agy_quota_value(&disabled, "gemini-4-neon").is_err());
+    }
+
+    #[test]
+    fn quota_view_keeps_its_shape_and_adds_only_optional_evidence() {
+        let good = sample(json!({
+            "id": "weekly", "remaining_fraction": 0.6,
+            "reset_time": "2999-01-01T00:00:00Z", "name": "Weekly Limit Remaining"
+        }));
+        let view = parse_agy_quota_view(&good).unwrap();
+        for key in ["status", "sampledAt", "detail", "buckets"] {
+            assert!(view.get(key).is_some(), "{key} must stay present");
+        }
+        assert_eq!(view["status"], "ok");
+        assert_eq!(view["buckets"][0]["remainingPercent"], 60.0);
+        assert_eq!(view["buckets"][0]["bucketId"], "weekly");
+        let evidence = &view["evidence"];
+        assert_eq!(evidence["runtime"]["evidence"], "absent");
+        assert_eq!(evidence["account"]["status"], "unknown");
+        assert!(evidence["account"]["hint"].is_null());
+        assert_eq!(evidence["quota"]["evidence"], "measured");
+        assert_eq!(evidence["quota"]["windows"].as_array().unwrap().len(), 2);
+        assert_eq!(evidence["reset"]["windows"][0]["state"], "pending");
+        assert_eq!(evidence["updatedAt"]["fresh"], true);
+        assert_eq!(evidence["updatedAt"]["source"], "agy/usage");
+
+        // Missing reset values stay null rather than becoming epoch zero.
+        let missing = sample(json!({"id": "weekly", "remaining_fraction": 0.6}));
+        let view = parse_agy_quota_view(&missing).unwrap();
+        assert!(view["buckets"][0]["resetTime"].is_null());
+        assert!(view["evidence"]["reset"]["windows"][0]["at"].is_null());
+        assert_eq!(view["evidence"]["reset"]["windows"][0]["state"], "unknown");
+        assert_eq!(view["evidence"]["reset"]["evidence"], "absent");
+        // The unknown shared bucket still has a measured remaining fraction.
+        assert_eq!(view["evidence"]["quota"]["evidence"], "measured");
     }
 
     #[test]

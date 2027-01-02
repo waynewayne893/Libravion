@@ -1,0 +1,65 @@
+name: Local agent onboarding
+on:
+  pull_request:
+    branches: [integration/mac-personal-030-acceptance, integration/preflight-030-four-track]
+permissions:
+  contents: read
+concurrency:
+  group: native-onboarding-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  check:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.base_ref == 'integration/mac-personal-030-acceptance' &&
+        (github.head_ref == 'feat/native-local-onboarding' || github.head_ref == 'integration/preflight-030-four-track')) ||
+       (github.event.pull_request.number == 98 && github.base_ref == 'integration/preflight-030-four-track' &&
+        github.head_ref == 'feat/native-runtime-readiness-030'))
+    name: Native onboarding on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      LIBRAVION_BUILD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check frontend types
+        if: runner.os == 'macOS'
+        run: npm run typecheck
+      - run: npm run build
+      - name: Exercise UI and synthetic transports
+        if: runner.os == 'macOS'
+        run: npm test
+      - run: node --test apps/desktop/src-tauri/tests/desktop.test.mjs
+      - name: Run native tests without live provider probes
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked --bin Libravion -- --test-threads=1
+      - name: Run isolated cloud receipt regression
+        if: github.head_ref == 'integration/preflight-030-four-track'
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked --test studio_cloud -- --test-threads=1
+      - name: Build release host
+        working-directory: apps/desktop/src-tauri
+        run: cargo build --locked --release --bin Libravion
+      - name: Check source identity and test-only entry points
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} apps/desktop/scripts/check-release-boundary.py
+      - name: Check license inventory
+        if: runner.os == 'macOS'
+        run: |
+          cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+          python3 -B apps/desktop/scripts/oss-compliance-check.py
+          python3 -B apps/desktop/scripts/test-oss-compliance.py

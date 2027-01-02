@@ -107,6 +107,8 @@ export function QuotaCenter({ children, light, ...nativeHost }: Props) {
   const agy = nativeHost.previewSnapshot?.agents?.antigravity
   const nowMs = useClock(snapshot, agy)
   const [selected, setSelected] = useState<QuotaAgent | null>(null)
+  // Only open-quota opens the dialog. Focus also changes while navigating
+  // to account settings and must not cover the selected account again.
   const [lastGood, setLastGood] = useState<Snapshot | null>(null)
   const [live, setLive] = useState<Snapshot | null>(null)
   const [recovered, setRecovered] = useState<Snapshot | null>(null)

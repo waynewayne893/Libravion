@@ -25,7 +25,10 @@ pub(crate) mod recovery;
 pub(crate) mod provider_storage;
 pub(crate) use trust::{
     binding::Selection, private_dir, release::{approved_root, standalone_bin}, standalone_identity,
+    standalone_publisher_identity,
 };
+#[cfg(test)]
+pub(crate) use trust::standalone_publisher_identity_for_home_test;
 #[cfg(any(test, b4_tier1a_probe))]
 pub(crate) mod tier1a_codex;
 #[cfg(any(test, b4_tier1a_probe))]

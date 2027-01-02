@@ -278,23 +278,19 @@ pub(crate) fn verify_runtime(agent: PreviewAgent) -> Result<(String, String)> {
     match agent {
         PreviewAgent::Antigravity => {
             let exe = home.join(".local/bin/agy");
-            let hex = sha256_file_hex(&exe)?;
-            if mac_environment::antigravity::version_for_digest(&hex).is_none() {
-                return Err("Antigravity 程序摘要未匹配已核验版本（1.6.2–1.6.5）".into());
-            }
-            let ok = Command::new("/usr/bin/codesign")
-                .env_clear()
-                .args([
-                    "--verify",
-                    "--strict",
-                    r#"-R=anchor apple generic and identifier "cli" and certificate leaf[subject.OU] = "EQHXZ8M8AV""#,
-                ])
-                .arg(&exe)
-                .status()
-                .is_ok_and(|s| s.success());
-            if !ok {
-                return Err("Antigravity Apple 签名核验失败".into());
-            }
+            #[cfg(not(test))]
+            let verified = crate::native::chat::standalone_publisher_identity(
+                &exe,
+                mac_environment::antigravity::REQUIREMENT,
+            );
+            #[cfg(test)]
+            let verified = crate::native::chat::standalone_publisher_identity_for_home_test(
+                &exe,
+                mac_environment::antigravity::REQUIREMENT,
+                Some(&home),
+            );
+            let (hex, _pref_fingerprint) =
+                verified.map_err(|e| format!("Antigravity 官方签名、路径或 ARM64 程序核验失败：{e}"))?;
             Ok((hex, exe.display().to_string()))
         }
         PreviewAgent::Dsh => {
@@ -346,7 +342,7 @@ const QUOTA_IDENTITY: &str = "Antigravity 本机版本、授权或连接已变�
 fn quota_identity(consent: &OptInEntry, digest: &str) -> bool {
     consent.enabled && consent.mode == "personal"
         && digest == consent.pinned_fingerprint
-        && pinned_release(PreviewAgent::Antigravity, digest).is_some()
+        && mac_environment::antigravity::is_valid_digest(digest)
 }
 
 pub(super) fn read_agy_quota_json(
@@ -362,6 +358,18 @@ pub(super) fn read_agy_quota_json(
     if !quota_identity(consent, &digest) || Path::new(&path) != exe || !consent_current() {
         return Err(QUOTA_IDENTITY.into());
     }
+    // Display-only evidence for the host snapshot; never grants a connection
+    // or a send. Recording it before the query means a timeout still leaves
+    // the independently verified runtime identity visible.
+    crate::native::quota::evidence::remember_runtime(
+        "antigravity",
+        crate::native::quota::evidence::RuntimeIdentity::verified(
+            "antigravity",
+            pinned_release(PreviewAgent::Antigravity, &digest).map(str::to_owned),
+            Some(digest.clone()),
+            "native_preview/verify_runtime",
+        ),
+    );
     let dir = tempfile::Builder::new()
         .prefix("lv-agy-quota-")
         .tempdir_in("/private/tmp")?;
@@ -373,6 +381,24 @@ pub(super) fn read_agy_quota_json(
         return Err(QUOTA_IDENTITY.into());
     }
     serde_json::from_slice(&raw).map_err(|_| "无法核对 Antigravity 额度结果。".into())
+}
+
+pub(crate) const MINIMAX_ISOLATED_ARGS: [&str; 2] = ["--profile", "libravion-iso"];
+
+pub(crate) fn check_minimax_login(data_root: &Path, isolated: bool) -> crate::Ipc<()> {
+    if let Some(consent) = opted_in_entry(data_root, PreviewAgent::MiniMaxCode) {
+        if !verify_runtime(PreviewAgent::MiniMaxCode)
+            .is_ok_and(|(digest, _)| digest == consent.pinned_fingerprint)
+        {
+            return Err("程序版本已变化，请先在账户页重新核验 MiniMax Code。".into());
+        }
+        if isolated != (consent.mode == "isolated") {
+            return Err("MiniMax Code 配置已变化，请从账户页重新选择登录方式。".into());
+        }
+    } else if isolated {
+        return Err("请先在账户页启用隔离连接。".into());
+    }
+    Ok(())
 }
 
 pub(super) fn spawn_agent(
@@ -444,8 +470,7 @@ pub(super) fn spawn_agent(
             if mode != "personal" {
                 // `--profile libravion-iso` isolates state in `~/.minimax-libravion-iso`
                 // and never touches or migrates `~/.minimax`.
-                a.push("--profile".into());
-                a.push("libravion-iso".into());
+                a.extend(MINIMAX_ISOLATED_ARGS.map(String::from));
             }
             a.push("acp".into());
             (node, a)
@@ -637,9 +662,14 @@ pub(crate) async fn enable_mac_agent_runtime(
         let expected = host.while_mac_idle(agent, || Ok(opted_in_entry(&core.data_root, agent)))?;
         let (fingerprint, path_label) = verify_runtime(agent).map_err(|e| e.to_string())?;
         let mode = if personal_profile { "personal" } else { "isolated" };
+        let release = pinned_release(agent, &fingerprint).unwrap_or(if agent == PreviewAgent::Antigravity {
+            "Google 官方签名版"
+        } else {
+            "未知版本"
+        });
         let disclosure = match agent {
             PreviewAgent::Antigravity => format!(
-                "将启用 Antigravity 本机 ACP 运行。\n路径：{path_label}\n摘要：{}\n模式：{}\n保护：发送前实时校验额度分组，0% 或受限分组硬拦截，禁止动用 AI credits；工具权限默认自动拒绝。",
+                "将启用 Antigravity {release} 本机 ACP 运行。\n路径：{path_label}\n摘要：{}\n模式：{}\n保护：发送前实时校验额度分组，0% 或受限分组硬拦截，禁止动用 AI credits；工具权限默认自动拒绝。",
                 &fingerprint[..16],
                 if personal_profile { "复用现有 Google 官方登录（禁用默认扩展与遥测）" } else { "完全隔离空目录" }
             ),
@@ -653,7 +683,7 @@ pub(crate) async fn enable_mac_agent_runtime(
                 if personal_profile { "使用个人 ~/.minimax（可能触发本地库迁移）" } else { "隔离 --profile libravion-iso（不动 ~/.minimax）" }
             ),
             PreviewAgent::CursorAgent => format!(
-                "将启用 Grok Build 旧版命令行协议核对。\n路径：{path_label}\n摘要：{}\n提示：须先在官方 CLI 执行 cursor-agent login；当前仅核对连接，不支持发送或恢复、关闭远端会话，工具权限默认拒绝。",
+                "将启用 Grok Build 旧版命令行协议核对（{release}）。\n路径：{path_label}\n摘要：{}\n提示：须先在官方 CLI 执行 cursor-agent login；当前仅核对连接，不支持发送或恢复、关闭远端会话，工具权限默认拒绝。",
                 &fingerprint[..16]
             ),
         };
@@ -1213,6 +1243,7 @@ mod tests {
         let mut transport = super::super::PreviewTransport::MacPersonal {
             inner: Box::new(observed),
             filtered: true,
+            expected_config_echo: None,
         };
         let first = transport.recv(Duration::from_secs(2)).unwrap();
         assert_eq!(
@@ -1247,6 +1278,7 @@ mod tests {
         let mut transport = super::super::PreviewTransport::MacPersonal {
             inner: Box::new(observed),
             filtered: true,
+            expected_config_echo: None,
         };
         std::thread::sleep(Duration::from_millis(120));
         assert!(transport.before_control().is_ok());
@@ -1267,11 +1299,81 @@ mod tests {
         let mut bad_transport = super::super::PreviewTransport::MacPersonal {
             inner: Box::new(observed),
             filtered: true,
+            expected_config_echo: None,
         };
         std::thread::sleep(Duration::from_millis(120));
         assert!(bad_transport.before_control().is_err());
         bad_transport.shutdown();
         assert_eq!(bad_transport.mac_personal_exit_confirmed(), Some(true));
+    }
+
+    #[test]
+    fn mac_personal_consumes_single_exact_config_echo_and_rejects_drift_or_replay() {
+        let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let cwd = dir.path().canonicalize().unwrap();
+        let expected_options = json!([{"id":"model","currentValue":"gemini-4-hydrogen"}]);
+        let echo_line = json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "config_option_update",
+                    "configOptions": expected_options
+                }
+            }
+        });
+        let drift_line = json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "s1",
+                "update": {
+                    "sessionUpdate": "config_option_update",
+                    "configOptions": [{"id":"model","currentValue":"claude-opus-5-5"}]
+                }
+            }
+        });
+        let spawn_sh = |script: String| {
+            let (session, stdin, stdout, stderr) =
+                ObserveOnlySession::spawn_interactive(Path::new("/bin/sh"), &["-c", &script], &[], &cwd).unwrap();
+            super::super::PreviewTransport::MacPersonal {
+                inner: Box::new(MacObservedAcp::attach(session, stdin, stdout, stderr)),
+                filtered: true,
+                expected_config_echo: None,
+            }
+        };
+
+        // 1. Single exact-matching echo is consumed cleanly when armed.
+        let mut ok_t = spawn_sh(format!("printf '%s\\n' '{}'; sleep 1", echo_line));
+        ok_t.arm_mac_personal_config_echo("s1", expected_options.clone());
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(ok_t.before_control().is_ok());
+        ok_t.shutdown();
+        assert_eq!(ok_t.mac_personal_exit_confirmed(), Some(true));
+
+        // 2. Replayed second config_option_update after the first is rejected.
+        let mut replay_t = spawn_sh(format!("printf '%s\\n%s\\n' '{}' '{}'; sleep 1", echo_line, echo_line));
+        replay_t.arm_mac_personal_config_echo("s1", expected_options.clone());
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(replay_t.before_control().is_err());
+        replay_t.shutdown();
+        assert_eq!(replay_t.mac_personal_exit_confirmed(), Some(true));
+
+        // 3. Drifted config_option_update is rejected even when armed.
+        let mut drift_t = spawn_sh(format!("printf '%s\\n' '{}'; sleep 1", drift_line));
+        drift_t.arm_mac_personal_config_echo("s1", expected_options.clone());
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(drift_t.before_control().is_err());
+        drift_t.shutdown();
+        assert_eq!(drift_t.mac_personal_exit_confirmed(), Some(true));
+
+        // 4. Unarmed unsolicited config_option_update is rejected.
+        let mut unarmed_t = spawn_sh(format!("printf '%s\\n' '{}'; sleep 1", echo_line));
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(unarmed_t.before_control().is_err());
+        unarmed_t.shutdown();
+        assert_eq!(unarmed_t.mac_personal_exit_confirmed(), Some(true));
     }
 
     #[test]
@@ -1468,24 +1570,37 @@ mod tests {
 }
 
 #[cfg(test)]
+impl super::Host {
+    pub(crate) fn check_relay_subscription(&self, model: &str) -> Result<()> {
+        let inner = self.inner.lock().map_err(|_| "Unavailable ACP registry")?;
+        let connection = inner.connections.get(PreviewAgent::Antigravity.key())
+            .ok_or("Missing subscription connection")?;
+        check_agy_quota_value(&self.personal_quota(connection)?, model)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn relay_test_host(root: &Path) -> Result<super::Host> {
+    // The isolated session book must not manufacture a personal opt-in.
+    // Use the same saved consent and runtime pin as the installed client.
     let agent = PreviewAgent::Antigravity;
-    let (pinned_fingerprint, _) = verify_runtime(agent)?;
-    let mut ledger = OptInLedger {
-        schema: 1,
-        ..Default::default()
-    };
-    ledger.agents.insert(
-        agent.key().into(),
-        OptInEntry {
-            enabled: true,
-            mode: "personal".into(),
-            pinned_fingerprint,
-            authorized_at: now_secs(),
-        },
-    );
-    write_opt_in(root, &ledger)?;
-    Ok(super::Host::new(root.join("native-preview")).with_mac_opt_in_root(root.to_owned()))
+    let installed = mac_desktop::root().ok_or("Missing authorized profile")?;
+    let entry = opted_in_entry(installed, agent).ok_or("Antigravity is not enabled")?;
+    let (pinned, _) = verify_runtime(agent)?;
+    if entry.mode != "personal" {
+        return Err("Antigravity personal-mode consent is missing".into());
+    }
+    if entry.pinned_fingerprint != pinned {
+        return Err("Antigravity binary changed. Reverify in Agent & Accounts before any turn.".into());
+    }
+    if marker_exists(&installed.join("mac-personal-acp"), agent)
+        || marker_exists(&installed.join("workspace-v1/native-preview"), agent)
+        || super::mac_antigravity::exit_marker_exists(&installed.join("workspace-v1/native-preview"))
+    {
+        return Err("Antigravity has unresolved process ownership".into());
+    }
+    Ok(super::Host::new(root.join("native-preview")))
 }
 
 #[cfg(test)]
@@ -1505,4 +1620,426 @@ fn unreadable_authorization_is_not_a_missing_ledger() {
     let schema = read_opt_in(dir.path()).schema;
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     assert_eq!(schema, 0);
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "Requires live local Google-signed agy 1.6.7 and existing Gemini OAuth subscription"]
+fn live_agy_1_6_7_gemini_end_to_end_validation() {
+    use crate::native_preview::{Host, Request};
+    use std::sync::{Arc, Mutex};
+
+    let req = |v: Value| serde_json::from_value::<Request>(v).expect("valid Request JSON");
+    let temp = tempfile::tempdir_in(Path::new("/private/tmp").canonicalize().unwrap()).unwrap();
+    let data_root = temp.path().join("data");
+    let preview_root = temp.path().join("native-preview");
+    fs::create_dir_all(&data_root).unwrap();
+
+    // 1. Auto-discovery & official publisher verification.
+    let (digest, path_label) = verify_runtime(PreviewAgent::Antigravity).expect("verify agy 1.6.7");
+    assert_eq!(digest, "dc6d00ab3927a299eb2acaab8495966a5546b2b03301f11f4ef174e44ce16aa5");
+    println!("CHECK 1 PASS: verified agy 1.6.7 at {path_label} ({}...)", &digest[..16]);
+
+    // 2. Stale 1.6.6 binding must fail closed.
+    let stale_ledger = OptInLedger {
+        schema: 1,
+        agents: BTreeMap::from([(
+            "antigravity".into(),
+            OptInEntry {
+                enabled: true,
+                mode: "personal".into(),
+                pinned_fingerprint: "af5cb9c6a6a336a42dbaa3333a123dafc7f2bfc2403c030a88a95295007057fc".into(),
+                authorized_at: now_secs(),
+            },
+        )]),
+    };
+    write_opt_in(&data_root, &stale_ledger).unwrap();
+    let host = Host::new(preview_root.clone()).with_mac_opt_in_root(data_root.clone());
+    assert!(
+        host.handle(req(json!({"op":"connect","agent":"antigravity"})), |_| {}).is_err(),
+        "stale 1.6.6 binding must be rejected"
+    );
+    assert!(host.close());
+    println!("CHECK 2 PASS: stale 1.6.6 binding rejected");
+
+    // 3. Re-bind to verified 1.6.7 & connect.
+    let fresh_entry = OptInEntry {
+        enabled: true,
+        mode: "personal".into(),
+        pinned_fingerprint: digest.clone(),
+        authorized_at: now_secs(),
+    };
+    let fresh_ledger = OptInLedger {
+        schema: 1,
+        agents: BTreeMap::from([("antigravity".into(), fresh_entry.clone())]),
+    };
+    write_opt_in(&data_root, &fresh_ledger).unwrap();
+    let host = Host::new(preview_root.clone()).with_mac_opt_in_root(data_root.clone());
+    let connected = host
+        .handle(req(json!({"op":"connect","agent":"antigravity"})), |_| {})
+        .expect("connect agy 1.6.7");
+    let agy_state = &connected["agents"]["antigravity"];
+    assert_eq!(agy_state["connected"], true);
+    let agy_version = agy_state["version"].as_str().expect("non-null agy version");
+    assert!(!agy_version.is_empty() && agy_version != "unknown", "unexpected version: {agy_version}");
+    println!("CHECK 3 PASS: rebound & connected, version={agy_version}");
+
+    // 4. Quota guard check BEFORE any prompt send (must allow Gemini, block Claude Opus 5.5).
+    let usage = read_agy_quota_json(&fresh_entry, || true).expect("read agy usage");
+    let gemini_quota = check_agy_quota_value(&usage, "gemini-4-hydrogen").expect("gemini quota allowed");
+    let claude_err = check_agy_quota_value(&usage, "claude-opus-5-5").expect_err("claude 0% must block");
+    println!("CHECK 4 PASS: quota guard OK | gemini={gemini_quota} | claude_blocked={claude_err}");
+
+    // 5. Open session, inspect dynamic models/efforts/modes, select cheapest Gemini + low effort.
+    let opened = host
+        .handle(req(json!({"op":"new","agent":"antigravity"})), |_| {})
+        .expect("new session");
+    let sid = opened["sessions"]
+        .as_array()
+        .and_then(|arr| arr.last())
+        .and_then(|s| s["id"].as_str())
+        .expect("session id")
+        .to_owned();
+    let catalog = &opened["agents"]["antigravity"]["catalog"];
+    let models = catalog["models"].as_array().expect("models");
+    let chosen_model = models
+        .iter()
+        .find_map(|m| m["value"].as_str().filter(|v| *v == "gemini-4-hydrogen"))
+        .or_else(|| models.iter().find_map(|m| m["value"].as_str().filter(|v| *v == "gemini-4-neon")))
+        .expect("gemini model")
+        .to_owned();
+    let has_modes = catalog["modes"].as_array().is_some_and(|m| !m.is_empty());
+    let has_claude = models.iter().any(|m| m["value"].as_str() == Some("claude-opus-5-5"));
+    assert!(has_claude, "expected claude-opus-5-5 in dynamic model catalog");
+    assert!(has_modes, "expected native modes in dynamic catalog");
+    let sel_m = host
+        .handle(req(json!({"op":"select","agent":"antigravity","id":sid,"key":"model","value":chosen_model})), |_| {})
+        .expect("select model");
+    let effort_key = sel_m["sessions"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["config"]["effortConfigId"].as_str())
+        .unwrap_or("thought_level")
+        .to_owned();
+    let _ = host
+        .handle(req(json!({"op":"select","agent":"antigravity","id":sid,"key":effort_key,"value":"low"})), |_| {})
+        .expect("select low effort");
+    let status = host.handle(req(json!({"op":"status"})), |_| {}).unwrap();
+    let next1 = status["agents"]["antigravity"]["next"].as_str().expect("next request id").to_owned();
+    let modes_summary: Vec<&str> = catalog["modes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| m["value"].as_str())
+        .collect();
+    println!("CHECK 5 PASS: session={sid} model={chosen_model} effort=low modes={modes_summary:?} models_count={}", models.len());
+
+    // 6. Real Turn 1 with streaming capture.
+    let stream_events = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let cap = stream_events.clone();
+    let turn1 = host
+        .handle(
+            req(json!({
+                "op":"send","agent":"antigravity","id":sid,"request":next1,
+                "text":"Reply with only the exact token LIBRAVION_LIVE_OK_731 and nothing else.",
+                "selection":{"model":chosen_model,"effort":"low"}
+            })),
+            |ev| cap.lock().unwrap().push(ev),
+        )
+        .expect("turn 1 send");
+    let t1_turn = turn1["sessions"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["history"].as_array())
+        .and_then(|ts| ts.last());
+    let t1_text = t1_turn
+        .and_then(|t| t["outcome"]["text"].as_str())
+        .unwrap_or("");
+    let t1_stop = t1_turn
+        .and_then(|t| t["outcome"]["stopReason"].as_str())
+        .unwrap_or("");
+    let t1_state = t1_turn
+        .and_then(|t| t["state"].as_str())
+        .unwrap_or("");
+    let captured = stream_events.lock().unwrap();
+    let stream_count = captured.len();
+    let stream_kinds: Vec<String> = captured
+        .iter()
+        .map(|ev| ev["kind"].as_str().unwrap_or("?").to_owned())
+        .collect();
+    let has_reasoning_activity = captured.iter().any(|ev| ev.get("reasoningChunks").is_some());
+    drop(captured);
+    assert!(
+        t1_text.contains("LIBRAVION_LIVE_OK_731"),
+        "unexpected turn1 state={t1_state:?} stop={t1_stop:?} reply={t1_text:?} stream_kinds={stream_kinds:?}"
+    );
+    println!("CHECK 6 PASS: turn1 state={t1_state} stop={t1_stop} streaming_events={stream_count} reasoning_activity={has_reasoning_activity} kinds={stream_kinds:?} reply={t1_text:?}");
+
+    // 7. Same-session continuous Turn 2.
+    let next2 = turn1["agents"]["antigravity"]["next"].as_str().expect("next2 request id").to_owned();
+    let turn2 = host
+        .handle(
+            req(json!({
+                "op":"send","agent":"antigravity","id":sid,"request":next2,
+                "text":"Repeat only the exact token you just sent.",
+                "selection":{"model":chosen_model,"effort":"low"}
+            })),
+            |_| {},
+        )
+        .expect("turn 2 send");
+    let t2_turn = turn2["sessions"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["history"].as_array())
+        .and_then(|ts| ts.last());
+    let t2_text = t2_turn
+        .and_then(|t| t["outcome"]["text"].as_str())
+        .unwrap_or("");
+    let t2_stop = t2_turn
+        .and_then(|t| t["outcome"]["stopReason"].as_str())
+        .unwrap_or("");
+    assert!(t2_text.contains("LIBRAVION_LIVE_OK_731"), "unexpected turn2 stop={t2_stop:?} reply={t2_text:?}");
+    println!("CHECK 7 PASS: turn2 stop={t2_stop} reply={t2_text:?}");
+
+    // 8. Disconnect, verify clean exit, reopen fresh Host and verify saved history.
+    let disc = host
+        .handle(req(json!({"op":"disconnect","agent":"antigravity"})), |_| {})
+        .expect("disconnect");
+    assert_eq!(disc["agents"]["antigravity"]["connected"], false);
+    assert!(host.close());
+    assert!(!marker_exists(&preview_root, PreviewAgent::Antigravity));
+    drop(host);
+
+    let reopened_host = Host::new(preview_root.clone()).with_mac_opt_in_root(data_root.clone());
+    let reopened = reopened_host.handle(req(json!({"op":"status"})), |_| {}).unwrap();
+    let saved_turns = reopened["sessions"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["history"].as_array())
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(saved_turns.len(), 2, "expected 2 persisted turns after reopen");
+    println!("CHECK 8 PASS: reopened fresh Host, persisted_turns={}", saved_turns.len());
+
+    // 9A. Pre-dispatch cancel during synchronous quota preflight (must NOT send prompt or write history).
+    let rc = reopened_host
+        .handle(req(json!({"op":"connect","agent":"antigravity"})), |_| {})
+        .expect("reconnect");
+    let _ = rc;
+    let new_sid = reopened_host
+        .handle(req(json!({"op":"new","agent":"antigravity"})), |_| {})
+        .expect("new cancel session")["sessions"]
+        .as_array()
+        .and_then(|arr| arr.last())
+        .and_then(|s| s["id"].as_str())
+        .unwrap()
+        .to_owned();
+    let _ = reopened_host.handle(req(json!({"op":"select","agent":"antigravity","id":new_sid,"key":"model","value":chosen_model})), |_| {}).unwrap();
+    let _ = reopened_host.handle(req(json!({"op":"select","agent":"antigravity","id":new_sid,"key":effort_key,"value":"low"})), |_| {}).unwrap();
+    let next_pre = reopened_host.handle(req(json!({"op":"status"})), |_| {}).unwrap()["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
+    let host_arc = Arc::new(reopened_host);
+    let pre_sender = host_arc.clone();
+    let pre_sid = new_sid.clone();
+    let pre_req = next_pre.clone();
+    let pre_model = chosen_model.clone();
+    let pre_worker = std::thread::spawn(move || {
+        pre_sender.handle_ipc(
+            serde_json::from_value::<Request>(json!({
+                "op":"send","agent":"antigravity","id":pre_sid,"request":pre_req,
+                "text":"PREFLIGHT_CANCEL_MUST_NOT_DISPATCH",
+                "selection":{"model":pre_model,"effort":"low"}
+            })).unwrap(),
+            |_| {},
+        )
+    });
+    std::thread::sleep(Duration::from_millis(120));
+    let pre_cancel = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":new_sid,"request":next_pre})), |_| {});
+    let pre_send = pre_worker.join().unwrap();
+    let pre_receipt_ok = pre_send.as_ref().ok().is_some_and(|v| v.get("notSent").is_some())
+        || pre_send.as_ref().err().is_some_and(|e| e.contains("已取消"));
+    let pre_history_len = host_arc.handle(req(json!({"op":"status"})), |_| {}).unwrap()["sessions"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s["id"] == new_sid))
+        .and_then(|s| s["history"].as_array())
+        .map(|h| h.len())
+        .unwrap_or(99);
+    assert!(pre_cancel.is_ok(), "CHECK 9A cancel RPC failed: {pre_cancel:?}");
+    assert!(pre_receipt_ok, "CHECK 9A expected notSent/cancelled receipt, got: {pre_send:?}");
+    assert_eq!(pre_history_len, 0, "CHECK 9A must not persist or dispatch cancelled preflight turn");
+    println!("CHECK 9A PASS: preflight cancel ok, receipt=notSent, history_len=0");
+
+    // 9B. Real in-flight provider cancel after "registered" event.
+    let next3 = host_arc.handle(req(json!({"op":"status"})), |_| {}).unwrap()["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
+    let (reg_tx, reg_rx) = std::sync::mpsc::channel::<String>();
+    let sender = host_arc.clone();
+    let sid_c = new_sid.clone();
+    let req_c = next3.clone();
+    let model_c = chosen_model.clone();
+    let worker = std::thread::spawn(move || {
+        sender.handle(
+            serde_json::from_value::<Request>(json!({
+                "op":"send","agent":"antigravity","id":sid_c,"request":req_c,
+                "text":"Count slowly from 1 to 100, writing one number per line with a short word after each number.",
+                "selection":{"model":model_c,"effort":"low"}
+            })).unwrap(),
+            |ev| {
+                if let Some(k) = ev["kind"].as_str() {
+                    let _ = reg_tx.send(k.to_owned());
+                }
+            },
+        )
+    });
+    let mut saw_registered = false;
+    while let Ok(k) = reg_rx.recv_timeout(Duration::from_secs(15)) {
+        if k == "registered" {
+            saw_registered = true;
+            break;
+        }
+    }
+    assert!(saw_registered, "CHECK 9B did not observe registered event before cancel");
+    std::thread::sleep(Duration::from_millis(300));
+    let cancel_res = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":new_sid,"request":next3})), |_| {});
+    let dup_cancel = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":new_sid,"request":next3})), |_| {});
+    let send_res = worker.join().unwrap();
+    let cancel_outcome = send_res.as_ref().ok().and_then(|v| {
+        v["sessions"]
+            .as_array()
+            .and_then(|arr| arr.iter().find(|s| s["id"] == new_sid))
+            .and_then(|s| s["history"].as_array())
+            .and_then(|ts| ts.last())
+            .map(|t| (
+                t["state"].as_str().unwrap_or("").to_owned(),
+                t["cancelRegistered"].as_bool().unwrap_or(false),
+                t["outcome"]["stopReason"].as_str().unwrap_or("").to_owned(),
+            ))
+    });
+    assert!(cancel_res.is_ok(), "CHECK 9B in-flight cancel RPC failed: {cancel_res:?}");
+    assert!(dup_cancel.is_err(), "CHECK 9B duplicate cancel must be rejected");
+    println!("CHECK 9B PASS: cancel_rpc_ok=true dup_rejected=true send_ok={} outcome={cancel_outcome:?}", send_res.is_ok());
+    let _ = host_arc.handle(req(json!({"op":"disconnect","agent":"antigravity"})), |_| {});
+    assert!(host_arc.close());
+    assert!(!marker_exists(&preview_root, PreviewAgent::Antigravity));
+    println!("CHECK 9C PASS: clean disconnect after cancel, no orphan exit marker");
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "Requires live local Google-signed agy 1.6.7 and existing Gemini OAuth subscription"]
+fn live_agy_1_6_7_cancel_9a_9b_only() {
+    use crate::native_preview::{Host, Request};
+    use std::sync::Arc;
+
+    let req = |v: Value| serde_json::from_value::<Request>(v).expect("valid Request JSON");
+    let temp = tempfile::tempdir_in(Path::new("/private/tmp").canonicalize().unwrap()).unwrap();
+    let data_root = temp.path().join("data");
+    let preview_root = temp.path().join("native-preview");
+    fs::create_dir_all(&data_root).unwrap();
+
+    let (digest, _) = verify_runtime(PreviewAgent::Antigravity).expect("verify agy 1.6.7");
+    let fresh_entry = OptInEntry {
+        enabled: true,
+        mode: "personal".into(),
+        pinned_fingerprint: digest,
+        authorized_at: now_secs(),
+    };
+    write_opt_in(&data_root, &OptInLedger {
+        schema: 1,
+        agents: BTreeMap::from([("antigravity".into(), fresh_entry)]),
+    }).unwrap();
+
+    let host_arc = Arc::new(Host::new(preview_root.clone()).with_mac_opt_in_root(data_root));
+    let connected = host_arc.handle(req(json!({"op":"connect","agent":"antigravity"})), |_| {}).expect("connect");
+    let version = connected["agents"]["antigravity"]["version"].as_str().expect("version");
+    assert!(!version.is_empty() && version != "unknown");
+    let opened = host_arc.handle(req(json!({"op":"new","agent":"antigravity"})), |_| {}).expect("new");
+    let sid = opened["sessions"].as_array().and_then(|a| a.last()).and_then(|s| s["id"].as_str()).unwrap().to_owned();
+    let chosen_model = opened["agents"]["antigravity"]["catalog"]["models"].as_array().unwrap()
+        .iter().find_map(|m| m["value"].as_str().filter(|v| *v == "gemini-4-hydrogen"))
+        .unwrap_or("gemini-4-hydrogen").to_owned();
+    let sel_m = host_arc.handle(req(json!({"op":"select","agent":"antigravity","id":sid,"key":"model","value":chosen_model})), |_| {}).unwrap();
+    let effort_key = sel_m["sessions"].as_array().and_then(|a| a.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["config"]["effortConfigId"].as_str()).unwrap_or("thought_level").to_owned();
+    let _ = host_arc.handle(req(json!({"op":"select","agent":"antigravity","id":sid,"key":effort_key,"value":"low"})), |_| {}).unwrap();
+
+    // 9A: cancel immediately during consent/codesign/quota preflight.
+    let next_pre = host_arc.handle(req(json!({"op":"status"})), |_| {}).unwrap()["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
+    let pre_sender = host_arc.clone();
+    let pre_sid = sid.clone();
+    let pre_req = next_pre.clone();
+    let pre_model = chosen_model.clone();
+    let pre_worker = std::thread::spawn(move || {
+        pre_sender.handle_ipc(
+            serde_json::from_value::<Request>(json!({
+                "op":"send","agent":"antigravity","id":pre_sid,"request":pre_req,
+                "text":"PREFLIGHT_CANCEL_MUST_NOT_DISPATCH",
+                "selection":{"model":pre_model,"effort":"low"}
+            })).unwrap(),
+            |_| {},
+        )
+    });
+    std::thread::sleep(Duration::from_millis(120));
+    let pre_cancel = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":sid,"request":next_pre})), |_| {});
+    let pre_send = pre_worker.join().unwrap();
+    let pre_receipt_ok = pre_send.as_ref().ok().is_some_and(|v| v.get("notSent").is_some())
+        || pre_send.as_ref().err().is_some_and(|e| e.contains("已取消"));
+    let pre_history_len = host_arc.handle(req(json!({"op":"status"})), |_| {}).unwrap()["sessions"]
+        .as_array().and_then(|a| a.iter().find(|s| s["id"] == sid))
+        .and_then(|s| s["history"].as_array()).map(|h| h.len()).unwrap_or(99);
+    assert!(pre_cancel.is_ok(), "CHECK 9A cancel RPC failed: {pre_cancel:?}");
+    assert!(pre_receipt_ok, "CHECK 9A unexpected receipt: {pre_send:?}");
+    assert_eq!(pre_history_len, 0, "CHECK 9A must not persist or dispatch cancelled preflight turn");
+    println!("CHECK 9A PASS: version={version} cancel_rpc_ok=true receipt=notSent history_len=0");
+
+    // 9B: real in-flight provider cancel after "registered".
+    let next3 = host_arc.handle(req(json!({"op":"status"})), |_| {}).unwrap()["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
+    let (reg_tx, reg_rx) = std::sync::mpsc::channel::<String>();
+    let sender = host_arc.clone();
+    let sid_c = sid.clone();
+    let req_c = next3.clone();
+    let model_c = chosen_model.clone();
+    let worker = std::thread::spawn(move || {
+        sender.handle(
+            serde_json::from_value::<Request>(json!({
+                "op":"send","agent":"antigravity","id":sid_c,"request":req_c,
+                "text":"Count slowly from 1 to 100, writing one number per line with a short word after each number.",
+                "selection":{"model":model_c,"effort":"low"}
+            })).unwrap(),
+            |ev| {
+                if let Some(k) = ev["kind"].as_str() {
+                    let _ = reg_tx.send(k.to_owned());
+                }
+            },
+        )
+    });
+    let mut saw_registered = false;
+    while let Ok(k) = reg_rx.recv_timeout(Duration::from_secs(30)) {
+        if k == "registered" {
+            saw_registered = true;
+            break;
+        }
+    }
+    assert!(saw_registered, "CHECK 9B did not observe registered event");
+    std::thread::sleep(Duration::from_millis(300));
+    let cancel_res = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":sid,"request":next3})), |_| {});
+    let dup_cancel = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":sid,"request":next3})), |_| {});
+    let send_res = worker.join().unwrap();
+    let cancel_outcome = send_res.as_ref().ok().and_then(|v| {
+        v["sessions"].as_array().and_then(|a| a.iter().find(|s| s["id"] == sid))
+            .and_then(|s| s["history"].as_array()).and_then(|ts| ts.last())
+            .map(|t| (
+                t["state"].as_str().unwrap_or("").to_owned(),
+                t["cancelRegistered"].as_bool().unwrap_or(false),
+                t["outcome"]["stopReason"].as_str().unwrap_or("").to_owned(),
+                t["outcome"]["businessResult"].as_str().unwrap_or("").to_owned(),
+                t["outcome"]["stopConfirmed"].as_bool().unwrap_or(false),
+            ))
+    });
+    assert!(cancel_res.is_ok(), "CHECK 9B cancel RPC failed: {cancel_res:?}");
+    assert!(dup_cancel.is_err(), "CHECK 9B duplicate cancel must fail");
+    println!("CHECK 9B PASS: cancel_rpc_ok=true dup_rejected=true send_ok={} outcome={cancel_outcome:?}", send_res.is_ok());
+
+    let _ = host_arc.handle(req(json!({"op":"disconnect","agent":"antigravity"})), |_| {});
+    assert!(host_arc.close());
+    assert!(!marker_exists(&preview_root, PreviewAgent::Antigravity));
+    println!("CHECK 9C PASS: clean disconnect after cancel, no orphan exit marker");
 }

@@ -41,6 +41,9 @@ export function GoogleAccount({ controls, disabled = false }: {
           : controls && !identity ? '主账号状态未知。' : 'Google 登录尚未配置'}</small>
       )}
       <small>主账户仅用于识别身份，与各 Agent 授权相互独立，不同步会话。</small>
+      {controls && !identity && controls.note && controls.retryStatus &&
+        <button tabIndex={0} type="button" className="control-link" disabled={locked}
+          onClick={controls.retryStatus}>重新读取 Google 登录状态</button>}
       {controls?.note && <small role="status">{controls.note}</small>}
     </>
   )

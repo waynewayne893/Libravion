@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
-import { roleNames, type Role, type Definition, type Flow, type NodeKind, type NodeSpec, type Proposal, type Ref } from './contract'
+import { outputNames, roleNames, type Output, type SessionChoice, type Role, type Definition, type Flow, type NodeKind, type NodeSpec, type Proposal, type Ref } from './contract'
 import * as host from './host'
+import { DraftAssignments, TaskEnergy } from './EnergyPanel'
+import type { EnergyFrame } from './energy'
 import { ProjectNotes } from './ProjectNotes'
 import { estimate } from './estimate'
 import { incompatible, sharedAgentInput, issue, kinds, layers, limits, lines, linkHint, newNode, policyFields } from './model'
@@ -9,13 +11,16 @@ import { AgentSelect, InputScope, NodePicker, TextField } from './Parts'
 export type Draft = Proposal & { prior: Ref | null }
 
 type EditorProps = {
+  sessions?: readonly SessionChoice[]
+  energy?: EnergyFrame | undefined
   projectId: number
   draft: Draft
   onSaved: (flow: Flow) => void
   onCancel: () => void
 }
 
-function NodeEditor({ projectId, nodes, node, update, remove, pair }: {
+function NodeEditor({ projectId, nodes, node, update, remove, pair, energy }: {
+  energy?: EnergyFrame | undefined
   projectId: number
   pair: () => void
   nodes: NodeSpec[]
@@ -27,7 +32,7 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair }: {
   const excluded = incompatible(nodes, node)
   const requires = nodes.filter(item => item.dependsOn.includes(node.id))
   function kindChanged(kind: NodeKind) {
-    update({ kind, projectNotes: undefined, agent: null, role: undefined, fallback: undefined, blindPeer: undefined })
+    update({ kind, outputs: kind === 'agent' || kind === 'human' ? node.outputs : undefined, energy: undefined, projectNotes: undefined, agent: null, role: undefined, fallback: undefined, blindPeer: undefined })
   }
 
   return <section className="lr-detail wf-stack" aria-label="编辑节点">
@@ -67,6 +72,7 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair }: {
       </>}
     </div>
     {node.kind === 'agent' && <>
+      <TaskEnergy node={node} excluded={excluded} energy={energy} update={update} />
       <small>失败后可人工切换到备用服务。改派不增加预算，也不会自动重发。</small>
       {node.blindPeer ? <p className="wf-note">与「{nodes.find(n => n.id === node.blindPeer)?.title}」使用相同资料。由不同服务在新会话独立完成，再一起交付。</p>
         : node.role === 'auditor' ? <p className="wf-note">普通复核将看到上游结果。请使用不同服务的新会话，复核意见仍需人工验收。</p>
@@ -96,6 +102,17 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair }: {
       <InputScope nodes={nodes} node={node} editing />
     </fieldset>}
     <TextField label="节点目标" rows={2} limit={limits.goal} value={node.goal} onChange={goal => update({ goal })} />
+    {(node.kind === 'agent' || node.kind === 'human') && <fieldset className="wf-deps">
+      <legend>预期交付物（可多选）</legend>
+      <div className="lr-toolbar">
+        {(Object.keys(outputNames) as Output[]).map(key => <label key={key} className="wf-check">
+          <input type="checkbox" checked={node.outputs?.includes(key) ?? false}
+            onChange={e => update({ outputs: e.target.checked
+              ? [...(node.outputs ?? []), key] : node.outputs?.filter(item => item !== key) })} />
+          {outputNames[key]}
+        </label>)}
+      </div>
+    </fieldset>}
     <TextField label="验收标准" rows={2} limit={limits.acceptance} value={node.acceptance}
       onChange={acceptance => update({ acceptance })} />
     <TextField label="节点上下文（可选）" rows={3} limit={limits.context} value={node.context}
@@ -109,19 +126,21 @@ function NodeEditor({ projectId, nodes, node, update, remove, pair }: {
 
 // Only the original generated list can opt in. Preserve all scope,
 // approval and review edges. Edits make the one-click shortcut expire.
-function independentList({ prior, definition, parallelItems }: Draft): Definition | null {
+function independentList({ prior, definition, parallelItems, parallelSources }: Draft): Definition | null {
   if (prior || !parallelItems) return null
   const nodes = definition.nodes.map(node => {
     const index = parallelItems.indexOf(node.id)
     if (index <= 0 || node.kind !== 'agent') return node
-    return { ...node, dependsOn: node.dependsOn.filter(id => id !== parallelItems[index - 1]) }
+    const preceding = (parallelSources ?? parallelItems)[index - 1]
+    return { ...node, dependsOn: node.dependsOn.filter(id => id !== preceding) }
   })
   return { ...definition, nodes, policy: { ...definition.policy, parallel: 2 } }
 }
 
-export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
+export function Editor({ projectId, sessions = [], energy, draft, onSaved, onCancel }: EditorProps) {
   const [independent] = useState(() => independentList(draft))
   const [def, setDef] = useState(draft.definition)
+  const [origin, remember] = useState(draft.origin)
   const [selected, setSelected] = useState(def.nodes[0]!.id)
   const [discard, setDiscard] = useState(false)
   const [error, setError] = useState('')
@@ -147,7 +166,7 @@ export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
 
   function pair() {
     const sibling: NodeSpec = { ...active, id: newNode(nodes).id, title: '独立复算', agent: null,
-      role: 'auditor', fallback: undefined, blindPeer: active.id }
+      role: 'auditor', fallback: undefined, energy: undefined, blindPeer: active.id }
     const next = nodes.map(n => n.dependsOn.includes(selected)
       ? { ...n, dependsOn: [...n.dependsOn, sibling.id] } : n)
     next.push(sibling)
@@ -177,7 +196,7 @@ export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
       nodes: nodes.map(node => ({ ...node, title: node.title.trim(), links: lines(node.links) })),
     }
     try {
-      onSaved(await host.save(projectId, draft.prior, definition))
+      onSaved(await host.save(projectId, draft.prior, definition, origin))
     } catch (e) {
       setError(host.problem(e, '未能确认保存结果。请返回列表核对，避免重复创建。'))
     } finally {
@@ -203,6 +222,10 @@ export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
       {draft.reasons.map((item, i) => <p key={i}>{item}</p>)}
     </div>}
     <fieldset className="wf-stack" disabled={saving}>
+      {draft.origin && <label className="wf-check">
+        <input type="checkbox" checked={!!origin} onChange={e => remember(e.target.checked ? draft.origin : undefined)} />
+        记录星座第 {draft.origin.edition} 版为起点。修改角色、依赖、并发或交付类型后，可取消关联另存。
+      </label>}
       {independent && (def === draft.definition || def === independent) && <div className="wf-note">
         <label className="wf-check">
           <input type="checkbox" aria-label="确认清单各项互不依赖" checked={def === independent}
@@ -214,7 +237,7 @@ export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
           我已核对清单，各项互不依赖，也不会争用同一资源
         </label>
         <small>勾选后最多并行两项，清单各项不再接收上一项成果。修改草稿后可在节点中逐项调整依赖。</small>
-        <ol>{nodes.filter(node => node.kind === 'agent').map(node => <li key={node.id}>{node.goal}</li>)}</ol>
+        <ol>{nodes.filter(node => draft.parallelItems?.includes(node.id)).map(node => <li key={node.id}>{node.goal}</li>)}</ol>
       </div>}
       <TextField label="工作流名称" value={def.name} limit={limits.name} onChange={name => patch({ name })} />
       <TextField label="工作流目标" rows={2} value={def.goal} limit={limits.goal} onChange={goal => patch({ goal })} />
@@ -245,13 +268,15 @@ export function Editor({ projectId, draft, onSaved, onCancel }: EditorProps) {
           {policy.maxAgentTurns === 0 ? '零轮次可保存草稿，启动前需调整预算或改为人工交付。' : '当前轮次不足，增加预算后才能启动。'}
         </p>}
       </section>
+      {!validation && plan && plan.planned > 0 && <DraftAssignments projectId={projectId} definition={def}
+        sessions={sessions} energy={energy} apply={nodes => patch({ nodes })} />}
       <div className="wf-line">
         <strong>节点与依赖 · {nodes.length} / {limits.nodes}</strong>
         <button tabIndex={0} type="button" disabled={nodes.length >= limits.nodes} onClick={add}>添加后续节点</button>
       </div>
       <div className="wf-columns">
         <NodePicker nodes={nodes} selected={selected} choose={setSelected} />
-        <NodeEditor key={projectId + '/' + selected} projectId={projectId} node={active} nodes={nodes} remove={remove} pair={pair}
+        <NodeEditor energy={energy?.projectId === projectId ? energy : undefined} key={projectId + '/' + selected} projectId={projectId} node={active} nodes={nodes} remove={remove} pair={pair}
           update={changes => patch({ nodes: nodes.map(node => node === active ? { ...node, ...changes } : node) })} />
       </div>
     </fieldset>

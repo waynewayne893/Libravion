@@ -84,6 +84,21 @@ pub(super) enum Role {
     Integrator,
 }
 
+/// Requested products are part of the reviewed task, never proof of delivery.
+/// Omit the empty list to preserve existing v1 decision and prompt bindings.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Output {
+    Plan,
+    References,
+    Dataset,
+    Script,
+    Diff,
+    Verification,
+    Argument,
+    Report,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Spec {
@@ -103,6 +118,8 @@ pub(super) struct Spec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub project_notes: Vec<crate::project_context::node_inputs::Pick>,
     pub acceptance: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<Output>,
     pub priority: u8,
     pub links: Vec<String>,
 }
@@ -136,6 +153,12 @@ pub(super) struct Node {
     pub detail: String,
     pub attempt: u8,
     pub result: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<super::handoff::Selection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub citations: Vec<super::handoff::Citation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub local_files: Vec<super::handoff::File>,
     pub evidence: Vec<String>,
     pub session_id: Option<String>,
     pub request_id: Option<String>,
@@ -157,6 +180,16 @@ pub(super) struct Snapshot {
 pub(super) struct Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accepted: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method_origin: Option<super::methods::Origin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejection_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<super::handoff::Selection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub citations: Vec<super::handoff::Citation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub local_files: Vec<super::handoff::File>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_scope: Option<String>,
     pub seq: i64,
@@ -180,6 +213,13 @@ pub(super) struct Flow {
     pub state: Status,
     pub data: Snapshot,
     pub changes: Vec<Event>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum FollowUpMode {
+    Human,
+    Auditor,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -218,6 +258,18 @@ pub(crate) struct Binding {
 pub(crate) enum Command {
     List {},
     Queue {},
+    Methods {
+        action: super::methods::Action,
+    },
+    ProjectBudget {},
+    SetBudget {
+        stamp: String,
+        change: super::budget::Change,
+    },
+    InputSources {
+        flow: Ref,
+        node_id: String,
+    },
     ReadNote {
         item: crate::project_context::node_inputs::Pick,
     },
@@ -231,12 +283,62 @@ pub(crate) enum Command {
     Read {
         id: i64,
     },
+    EarlierEvents {
+        flow: Ref,
+        before: i64,
+    },
     Propose {
         goal: String,
     },
+    ProposeReview {
+        goal: String,
+    },
+    ProposeProductivity {
+        goal: String,
+        domain: Option<super::planner::Domain>,
+        #[serde(default)]
+        split_items: bool,
+    },
+    ImportPlan {
+        payload: String,
+    },
+    Advise {
+        definition: Definition,
+    },
+    CaptureTemplate {
+        flow: Ref,
+    },
+    ProposeTemplate {
+        template: super::constellation::Template,
+        goal: String,
+    },
+    FollowUp {
+        flow: Ref,
+        node_id: String,
+        source_id: String,
+        mode: FollowUpMode,
+        question: String,
+        excerpt: String,
+    },
+    Publish {
+        flow: Ref,
+        node_id: String,
+        excerpt: String,
+    },
+    Handoff {
+        flow: Ref,
+        node_id: String,
+        source_id: String,
+        excerpt: String,
+        evidence: Vec<String>,
+        material: Option<super::handoff::Material>,
+    },
     Save {
         prior: Option<Ref>,
+        origin: Option<super::methods::Origin>,
         definition: Definition,
+        #[serde(default)]
+        requirements: Vec<super::energy::Requirement>,
     },
     Control {
         flow: Ref,
@@ -249,6 +351,14 @@ pub(crate) enum Command {
         text: String,
         evidence: Vec<String>,
         agent: Option<Provider>,
+        #[serde(default)]
+        citations: Vec<super::handoff::Citation>,
+        #[serde(default)]
+        local_files: Vec<super::handoff::File>,
+    },
+    TakeOver {
+        flow: Ref,
+        node_id: String,
     },
     Isolate {
         flow: Ref,

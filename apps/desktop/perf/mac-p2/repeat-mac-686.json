@@ -1,0 +1,306 @@
+{
+  "pairs": 3,
+  "repeatCount": 5,
+  "trials": [
+    {
+      "version": "before",
+      "pair": 1,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "cycles": [
+        {
+          "cycle": 1,
+          "peakMiB": 426.4254,
+          "restMiB": 246.0192,
+          "outputCpuPct": 42.69432
+        },
+        {
+          "cycle": 2,
+          "peakMiB": 334.6755,
+          "restMiB": 240.9099,
+          "outputCpuPct": 40.39281
+        },
+        {
+          "cycle": 3,
+          "peakMiB": 309.2849,
+          "restMiB": 229.2849,
+          "outputCpuPct": 35.23254
+        },
+        {
+          "cycle": 4,
+          "peakMiB": 297.488,
+          "restMiB": 224.5974,
+          "outputCpuPct": 37.83927
+        },
+        {
+          "cycle": 5,
+          "peakMiB": 293.0505,
+          "restMiB": 218.113,
+          "outputCpuPct": 40.01193
+        }
+      ],
+      "reads": 10,
+      "chunks": 6800,
+      "recoveryCpuPct": 1.32404,
+      "recoveryMiB": 216.363
+    },
+    {
+      "version": "before",
+      "pair": 2,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "cycles": [
+        {
+          "cycle": 1,
+          "peakMiB": 423.5192,
+          "restMiB": 246.113,
+          "outputCpuPct": 43.81698
+        },
+        {
+          "cycle": 2,
+          "peakMiB": 335.5349,
+          "restMiB": 241.2693,
+          "outputCpuPct": 44.07562
+        },
+        {
+          "cycle": 3,
+          "peakMiB": 309.5974,
+          "restMiB": 229.7536,
+          "outputCpuPct": 43.6368
+        },
+        {
+          "cycle": 4,
+          "peakMiB": 297.9255,
+          "restMiB": 224.7536,
+          "outputCpuPct": 40.88063
+        },
+        {
+          "cycle": 5,
+          "peakMiB": 293.2693,
+          "restMiB": 224.5505,
+          "outputCpuPct": 38.23465
+        }
+      ],
+      "reads": 10,
+      "chunks": 6800,
+      "recoveryCpuPct": 0.70379,
+      "recoveryMiB": 223.2068
+    },
+    {
+      "version": "before",
+      "pair": 3,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "cycles": [
+        {
+          "cycle": 1,
+          "peakMiB": 426.5661,
+          "restMiB": 243.1756,
+          "outputCpuPct": 42.32426
+        },
+        {
+          "cycle": 2,
+          "peakMiB": 335.6756,
+          "restMiB": 240.91,
+          "outputCpuPct": 42.30814
+        },
+        {
+          "cycle": 3,
+          "peakMiB": 309.2694,
+          "restMiB": 227.91,
+          "outputCpuPct": 37.3141
+        },
+        {
+          "cycle": 4,
+          "peakMiB": 312.0819,
+          "restMiB": 223.9725,
+          "outputCpuPct": 42.27961
+        },
+        {
+          "cycle": 5,
+          "peakMiB": 293.66,
+          "restMiB": 223.8475,
+          "outputCpuPct": 40.90779
+        }
+      ],
+      "reads": 10,
+      "chunks": 6800,
+      "recoveryCpuPct": 0.99156,
+      "recoveryMiB": 222.1287
+    },
+    {
+      "version": "after",
+      "pair": 1,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "cycles": [
+        {
+          "cycle": 1,
+          "peakMiB": 401.8473,
+          "restMiB": 245.1129,
+          "outputCpuPct": 38.5562
+        },
+        {
+          "cycle": 2,
+          "peakMiB": 347.3473,
+          "restMiB": 230.6286,
+          "outputCpuPct": 40.97676
+        },
+        {
+          "cycle": 3,
+          "peakMiB": 299.0661,
+          "restMiB": 224.5348,
+          "outputCpuPct": 42.48652
+        },
+        {
+          "cycle": 4,
+          "peakMiB": 293.7223,
+          "restMiB": 219.3473,
+          "outputCpuPct": 41.64841
+        },
+        {
+          "cycle": 5,
+          "peakMiB": 287.7848,
+          "restMiB": 218.3161,
+          "outputCpuPct": 43.49257
+        }
+      ],
+      "reads": 10,
+      "chunks": 6800,
+      "recoveryCpuPct": 1.42162,
+      "recoveryMiB": 211.7223
+    },
+    {
+      "version": "after",
+      "pair": 2,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "cycles": [
+        {
+          "cycle": 1,
+          "peakMiB": 416.5035,
+          "restMiB": 243.8473,
+          "outputCpuPct": 43.34431
+        },
+        {
+          "cycle": 2,
+          "peakMiB": 326.7536,
+          "restMiB": 222.6598,
+          "outputCpuPct": 44.35761
+        },
+        {
+          "cycle": 3,
+          "peakMiB": 290.9411,
+          "restMiB": 218.7536,
+          "outputCpuPct": 43.71754
+        },
+        {
+          "cycle": 4,
+          "peakMiB": 287.6286,
+          "restMiB": 216.5817,
+          "outputCpuPct": 42.88398
+        },
+        {
+          "cycle": 5,
+          "peakMiB": 296.8942,
+          "restMiB": 224.6911,
+          "outputCpuPct": 45.42638
+        }
+      ],
+      "reads": 10,
+      "chunks": 6800,
+      "recoveryCpuPct": 0.87848,
+      "recoveryMiB": 224.6911
+    },
+    {
+      "version": "after",
+      "pair": 3,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "cycles": [
+        {
+          "cycle": 1,
+          "peakMiB": 399.8629,
+          "restMiB": 258.0192,
+          "outputCpuPct": 38.4511
+        },
+        {
+          "cycle": 2,
+          "peakMiB": 396.3786,
+          "restMiB": 247.0036,
+          "outputCpuPct": 37.6768
+        },
+        {
+          "cycle": 3,
+          "peakMiB": 329.7849,
+          "restMiB": 235.1911,
+          "outputCpuPct": 37.20464
+        },
+        {
+          "cycle": 4,
+          "peakMiB": 304.488,
+          "restMiB": 221.8317,
+          "outputCpuPct": 35.24661
+        },
+        {
+          "cycle": 5,
+          "peakMiB": 290.3942,
+          "restMiB": 219.1755,
+          "outputCpuPct": 40.5325
+        }
+      ],
+      "reads": 10,
+      "chunks": 6800,
+      "recoveryCpuPct": 0.82887,
+      "recoveryMiB": 222.7692
+    }
+  ],
+  "stats": {
+    "before": {
+      "recoveryCpuPct": 0.99156,
+      "recoveryMiB": 222.1287,
+      "peakMiB": [
+        426.4254,
+        335.5349,
+        309.2849,
+        297.9255,
+        293.2693
+      ],
+      "restMiB": [
+        246.0192,
+        240.91,
+        229.2849,
+        224.5974,
+        223.8475
+      ],
+      "outputCpuPct": [
+        42.69432,
+        42.30814,
+        37.3141,
+        40.88063,
+        40.01193
+      ],
+      "highestMiB": 426.4254
+    },
+    "after": {
+      "recoveryCpuPct": 0.87848,
+      "recoveryMiB": 222.7692,
+      "peakMiB": [
+        401.8473,
+        347.3473,
+        299.0661,
+        293.7223,
+        290.3942
+      ],
+      "restMiB": [
+        245.1129,
+        230.6286,
+        224.5348,
+        219.3473,
+        219.1755
+      ],
+      "outputCpuPct": [
+        38.5562,
+        40.97676,
+        42.48652,
+        41.64841,
+        43.49257
+      ],
+      "highestMiB": 401.8473
+    }
+  }
+}

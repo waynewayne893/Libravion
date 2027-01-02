@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Libravion 工作区交互验证（仅开发用）</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      .alpha2 { display: flex; flex-direction: column; height: 100vh; }
+      #root { flex: none; }
+      .alpha2-body { flex: 1; display: flex; min-height: 0; position: relative; }
+      .alpha2-content { flex: 1; min-width: 0; overflow: auto; padding: 16px; }
+      textarea { width: 100%; font-family: Menlo, monospace; font-size: 12px; }
+      .harness-note { font-size: 12px; opacity: 0.8; }
+    </style>
+  </head>
+  <body>
+    <div class="alpha2">
+      <div id="root"></div>
+      <div class="alpha2-body">
+        <main class="alpha2-content">
+          <h1>工作区交互验证</h1>
+          <p class="harness-note">
+            合成 IPC：不启动原生客户端，不读取真实项目，不使用任何账户。
+          </p>
+          <label for="draft">草稿</label>
+          <textarea id="draft" readonly rows="8"></textarea>
+          <button id="external" type="button">模拟外部修改</button>
+        </main>
+      </div>
+    </div>
+    <!-- Dev-only harness: stubs the Tauri IPC layer for the workspace surface.
+         Not part of the shipped desktop bundle. -->
+    <script type="module">
+      import('./studio-stub.js?t=' + Date.now()).then(() => import('./studio.tsx'))
+    </script>
+  </body>
+</html>

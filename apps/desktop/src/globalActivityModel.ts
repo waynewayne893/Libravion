@@ -1,4 +1,10 @@
-import { isPreviewHostAgent, previewHostFor } from './agentCapability.ts'
+import {
+  isPreviewHostAgent,
+  presentAgentStatus,
+  previewHostFor,
+  type AgentCapabilityManifest,
+  type AgentId,
+} from './agentCapability.ts'
 import { cancelBindingKey, canRequestCancel, type CancelTurnBinding } from './harness.ts'
 import { matchesPreviewTurn } from './nativePreviewModel.ts'
 import type { PreviewStream } from './previewHost.ts'
@@ -259,4 +265,103 @@ export function canStopActivityTask(
       stop.cancelRequested !== null || stop.cancelInvokeAcceptedAt !== null ||
       stop.providerAcknowledged !== null || approvalState(session, runtime) !== null) return false
   return canRequestCancel({ capState, runtimeId, activeBinding: binding, turnActive, sentCancelKey })
+}
+
+export type ActivityAnomaly =
+  | { id: string; kind: 'agent_blocked' | 'agent_quota'; agentId: AgentId; title: string; detail: string }
+  | { id: string; kind: 'session_error' | 'session_unknown'; agentId: AgentId; session: UnifiedSession; projectId: number | null; title: string; detail: string }
+
+export type LocalResourceSummary = {
+  connectedAgents: number
+  totalAgents: number
+  runningTasks: number
+  projectCount: number
+  sessionCount: number
+}
+
+export type ActivityNavigationTarget =
+  | { kind: 'session'; session: UnifiedSession; projectId: number | null }
+  | { kind: 'project'; projectId: number }
+  | { kind: 'agent'; agentId: AgentId }
+  | { kind: 'inbox' }
+
+export function resolvePendingTarget(
+  item: { id: string; agentId: AgentId },
+  sessions: readonly UnifiedSession[],
+): ActivityNavigationTarget {
+  const match = sessions.find(session => session.key === item.id && session.agentId === item.agentId)
+  return match ? { kind: 'session', session: match, projectId: match.projectId } : { kind: 'inbox' }
+}
+
+export function partitionActivityDrawer(input: {
+  manifests?: readonly AgentCapabilityManifest[] | undefined
+  sessions: readonly UnifiedSession[]
+  running: readonly UnifiedSession[]
+  pending: readonly { id: string; agentId: AgentId }[]
+  recent: readonly UnifiedSession[]
+  projects: readonly { id: number; name: string }[]
+  workbench?: { bySession: ReadonlyMap<string, ActivityTask> } | undefined
+  composerBlock?: ((agent: AgentId) => string) | undefined
+}): {
+  anomalies: ActivityAnomaly[]
+  completedRecent: UnifiedSession[]
+  resourceSummary: LocalResourceSummary
+} {
+  const manifests = input.manifests ?? []
+  const anomalies: ActivityAnomaly[] = []
+  for (const manifest of manifests) {
+    if (manifest.availability === 'blocked_by_gate') {
+      const status = presentAgentStatus(manifest)
+      anomalies.push({
+        id: `agent-blocked:${manifest.agentId}`,
+        kind: 'agent_blocked',
+        agentId: manifest.agentId,
+        title: `${manifest.displayName} · 连接不可用`,
+        detail: status.reason ?? '请前往「Agents 与额度」检查连接状态。',
+      })
+      continue
+    }
+    const blockReason = manifest.availability === 'ready' ? input.composerBlock?.(manifest.agentId) : ''
+    if (blockReason) {
+      anomalies.push({
+        id: `agent-quota:${manifest.agentId}`,
+        kind: 'agent_quota',
+        agentId: manifest.agentId,
+        title: `${manifest.displayName} · 额度或账户受限`,
+        detail: blockReason,
+      })
+    }
+  }
+
+  const completedRecent: UnifiedSession[] = []
+  for (const session of input.recent) {
+    const task = input.workbench?.bySession.get(session.key)
+    const isFailed = session.status === 'error' || task?.status === 'FAILED'
+    const isUnknown = task?.status === 'UNKNOWN' || task?.status === 'INCOMPLETE'
+    if (isFailed || isUnknown) {
+      anomalies.push({
+        id: `session:${session.key}`,
+        kind: isFailed ? 'session_error' : 'session_unknown',
+        agentId: session.agentId,
+        session,
+        projectId: session.projectId,
+        title: session.title,
+        detail: isFailed ? '任务执行失败或中断，点击定位核对' : '任务结果待核对，点击定位检查',
+      })
+    } else {
+      completedRecent.push(session)
+    }
+  }
+
+  return {
+    anomalies,
+    completedRecent,
+    resourceSummary: {
+      connectedAgents: manifests.filter(m => m.availability === 'ready').length,
+      totalAgents: manifests.length,
+      runningTasks: input.running.length,
+      projectCount: input.projects.length,
+      sessionCount: input.sessions.length,
+    },
+  }
 }
