@@ -1680,7 +1680,9 @@ fn live_agy_1_6_7_gemini_end_to_end_validation() {
         .expect("connect agy 1.6.7");
     let agy_state = &connected["agents"]["antigravity"];
     assert_eq!(agy_state["connected"], true);
-    println!("CHECK 3 PASS: rebound & connected, version={}", agy_state["version"]);
+    let agy_version = agy_state["version"].as_str().expect("non-null agy version");
+    assert!(!agy_version.is_empty() && agy_version != "unknown", "unexpected version: {agy_version}");
+    println!("CHECK 3 PASS: rebound & connected, version={agy_version}");
 
     // 4. Quota guard check BEFORE any prompt send (must allow Gemini, block Claude Opus 5.5).
     let usage = read_agy_quota_json(&fresh_entry, || true).expect("read agy usage");
@@ -1819,10 +1821,11 @@ fn live_agy_1_6_7_gemini_end_to_end_validation() {
     assert_eq!(saved_turns.len(), 2, "expected 2 persisted turns after reopen");
     println!("CHECK 8 PASS: reopened fresh Host, persisted_turns={}", saved_turns.len());
 
-    // 9. Real cancellation check + clean exit.
+    // 9A. Pre-dispatch cancel during synchronous quota preflight (must NOT send prompt or write history).
     let rc = reopened_host
         .handle(req(json!({"op":"connect","agent":"antigravity"})), |_| {})
         .expect("reconnect");
+    let _ = rc;
     let new_sid = reopened_host
         .handle(req(json!({"op":"new","agent":"antigravity"})), |_| {})
         .expect("new cancel session")["sessions"]
@@ -1833,9 +1836,41 @@ fn live_agy_1_6_7_gemini_end_to_end_validation() {
         .to_owned();
     let _ = reopened_host.handle(req(json!({"op":"select","agent":"antigravity","id":new_sid,"key":"model","value":chosen_model})), |_| {}).unwrap();
     let _ = reopened_host.handle(req(json!({"op":"select","agent":"antigravity","id":new_sid,"key":effort_key,"value":"low"})), |_| {}).unwrap();
-    let next3 = reopened_host.handle(req(json!({"op":"status"})), |_| {}).unwrap()["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
-    let _ = rc;
+    let next_pre = reopened_host.handle(req(json!({"op":"status"})), |_| {}).unwrap()["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
     let host_arc = Arc::new(reopened_host);
+    let pre_sender = host_arc.clone();
+    let pre_sid = new_sid.clone();
+    let pre_req = next_pre.clone();
+    let pre_model = chosen_model.clone();
+    let pre_worker = std::thread::spawn(move || {
+        pre_sender.handle_ipc(
+            serde_json::from_value::<Request>(json!({
+                "op":"send","agent":"antigravity","id":pre_sid,"request":pre_req,
+                "text":"PREFLIGHT_CANCEL_MUST_NOT_DISPATCH",
+                "selection":{"model":pre_model,"effort":"low"}
+            })).unwrap(),
+            |_| {},
+        )
+    });
+    std::thread::sleep(Duration::from_millis(120));
+    let pre_cancel = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":new_sid,"request":next_pre})), |_| {});
+    let pre_send = pre_worker.join().unwrap();
+    let pre_receipt_ok = pre_send.as_ref().ok().is_some_and(|v| v.get("notSent").is_some())
+        || pre_send.as_ref().err().is_some_and(|e| e.contains("已取消"));
+    let pre_history_len = host_arc.handle(req(json!({"op":"status"})), |_| {}).unwrap()["sessions"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s["id"] == new_sid))
+        .and_then(|s| s["history"].as_array())
+        .map(|h| h.len())
+        .unwrap_or(99);
+    assert!(pre_cancel.is_ok(), "CHECK 9A cancel RPC failed: {pre_cancel:?}");
+    assert!(pre_receipt_ok, "CHECK 9A expected notSent/cancelled receipt, got: {pre_send:?}");
+    assert_eq!(pre_history_len, 0, "CHECK 9A must not persist or dispatch cancelled preflight turn");
+    println!("CHECK 9A PASS: preflight cancel ok, receipt=notSent, history_len=0");
+
+    // 9B. Real in-flight provider cancel after "registered" event.
+    let next3 = host_arc.handle(req(json!({"op":"status"})), |_| {}).unwrap()["agents"]["antigravity"]["next"].as_str().unwrap().to_owned();
+    let (reg_tx, reg_rx) = std::sync::mpsc::channel::<String>();
     let sender = host_arc.clone();
     let sid_c = new_sid.clone();
     let req_c = next3.clone();
@@ -1847,11 +1882,24 @@ fn live_agy_1_6_7_gemini_end_to_end_validation() {
                 "text":"Count slowly from 1 to 100, writing one number per line with a short word after each number.",
                 "selection":{"model":model_c,"effort":"low"}
             })).unwrap(),
-            |_| {},
+            |ev| {
+                if let Some(k) = ev["kind"].as_str() {
+                    let _ = reg_tx.send(k.to_owned());
+                }
+            },
         )
     });
-    std::thread::sleep(Duration::from_millis(800));
+    let mut saw_registered = false;
+    while let Ok(k) = reg_rx.recv_timeout(Duration::from_secs(15)) {
+        if k == "registered" {
+            saw_registered = true;
+            break;
+        }
+    }
+    assert!(saw_registered, "CHECK 9B did not observe registered event before cancel");
+    std::thread::sleep(Duration::from_millis(300));
     let cancel_res = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":new_sid,"request":next3})), |_| {});
+    let dup_cancel = host_arc.handle(req(json!({"op":"cancel","agent":"antigravity","id":new_sid,"request":next3})), |_| {});
     let send_res = worker.join().unwrap();
     let cancel_outcome = send_res.as_ref().ok().and_then(|v| {
         v["sessions"]
@@ -1859,11 +1907,17 @@ fn live_agy_1_6_7_gemini_end_to_end_validation() {
             .and_then(|arr| arr.iter().find(|s| s["id"] == new_sid))
             .and_then(|s| s["history"].as_array())
             .and_then(|ts| ts.last())
-            .map(|t| (t["state"].as_str().unwrap_or("").to_owned(), t["outcome"]["stopReason"].as_str().unwrap_or("").to_owned()))
+            .map(|t| (
+                t["state"].as_str().unwrap_or("").to_owned(),
+                t["cancelRegistered"].as_bool().unwrap_or(false),
+                t["outcome"]["stopReason"].as_str().unwrap_or("").to_owned(),
+            ))
     });
-    println!("CHECK 9 INFO: cancel_rpc_ok={} send_ok={} outcome={cancel_outcome:?}", cancel_res.is_ok(), send_res.is_ok());
+    assert!(cancel_res.is_ok(), "CHECK 9B in-flight cancel RPC failed: {cancel_res:?}");
+    assert!(dup_cancel.is_err(), "CHECK 9B duplicate cancel must be rejected");
+    println!("CHECK 9B PASS: cancel_rpc_ok=true dup_rejected=true send_ok={} outcome={cancel_outcome:?}", send_res.is_ok());
     let _ = host_arc.handle(req(json!({"op":"disconnect","agent":"antigravity"})), |_| {});
     assert!(host_arc.close());
     assert!(!marker_exists(&preview_root, PreviewAgent::Antigravity));
-    println!("CHECK 9 PASS: clean disconnect after cancel, no orphan exit marker");
+    println!("CHECK 9C PASS: clean disconnect after cancel, no orphan exit marker");
 }

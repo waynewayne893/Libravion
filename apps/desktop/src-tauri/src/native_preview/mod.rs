@@ -1505,6 +1505,16 @@ struct Active {
     cancel: bool,
 }
 
+struct ActiveGuard<'a>(&'a Mutex<Option<Active>>);
+
+impl Drop for ActiveGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = self.0.lock() {
+            *slot = None;
+        }
+    }
+}
+
 pub struct Host {
     root: PathBuf,
     book_path: PathBuf,
@@ -1526,6 +1536,8 @@ pub struct Host {
     persist_hook: Option<std::sync::Arc<dyn Fn(&Path, &Book) -> Result<(), PersistError> + Send + Sync>>,
     #[cfg(test)]
     mac_opt_in_root_override: Option<PathBuf>,
+    #[cfg(test)]
+    preflight_hook: Option<std::sync::Arc<dyn Fn(&str, &str, &str) -> Result<(), String> + Send + Sync>>,
 }
 
 #[cfg(target_os = "macos")]
@@ -1813,7 +1825,18 @@ impl Host {
             persist_hook: None,
             #[cfg(test)]
             mac_opt_in_root_override: None,
+            #[cfg(test)]
+            preflight_hook: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_preflight_hook(
+        mut self,
+        hook: impl Fn(&str, &str, &str) -> Result<(), String> + Send + Sync + 'static,
+    ) -> Self {
+        self.preflight_hook = Some(std::sync::Arc::new(hook));
+        self
     }
 
     #[cfg(test)]
@@ -2071,13 +2094,28 @@ impl Host {
             && self.mac_personal_opt_in(PreviewAgent::Antigravity).as_ref() == Some(consent))
     }
 
+    fn is_active_cancelled(&self, key: &str, id: &str, request: &str) -> bool {
+        self.active
+            .lock()
+            .ok()
+            .and_then(|slot| slot.as_ref().map(|a| a.agent == key && a.id == id && a.request == request && a.cancel))
+            .unwrap_or(false)
+    }
+
     #[cfg(target_os = "macos")]
     fn personal_quota(&self, conn: &Connection) -> crate::Result<Value> {
+        self.personal_quota_with_guard(conn, || true)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn personal_quota_with_guard(&self, conn: &Connection, extra_ok: impl Fn() -> bool) -> crate::Result<Value> {
         let OwnedProcess::MacObserved { consent, .. } = &conn.job else {
             return Err("当前连接不支持个人额度。".into());
         };
-        let result = mac_personal_acp::read_agy_quota_json(consent, || self.personal_quota_allowed(conn));
-        if result.is_err() {
+        let result = mac_personal_acp::read_agy_quota_json(consent, || {
+            self.personal_quota_allowed(conn) && extra_ok()
+        });
+        if result.is_err() && extra_ok() {
             crate::native::quota::evidence::fail("antigravity", "error");
         }
         result
@@ -3932,14 +3970,50 @@ impl Host {
         if request != expected {
             return Err("请求身份与当前快照不一致，未发送".into());
         }
+        // Register the active cancellation slot BEFORE any synchronous preflight
+        // (e.g. `agy usage --json`) so cancelling during preflight aborts immediately
+        // without mutating workflow state or dispatching `session/prompt`.
+        let _active_guard = {
+            let mut slot = self.active.lock().map_err(|_| UNKNOWN)?;
+            if slot.is_some() {
+                return Err("已有一个 Preview 轮次正在运行，请等待或取消".into());
+            }
+            *slot = Some(Active {
+                workflow: admission.is_some(),
+                agent: key.clone(),
+                id: id.to_string(),
+                request: request.to_string(),
+                cancel: false,
+            });
+            ActiveGuard(&self.active)
+        };
+        #[cfg(test)]
+        if let Some(hook) = &self.preflight_hook {
+            hook(&key, id, request)?;
+            if self.is_active_cancelled(&key, id, request) {
+                return Err("已取消；消息未发出".into());
+            }
+        }
         #[cfg(target_os = "macos")]
         if self.guard_antigravity(agent) { mac_antigravity::preflight(inner, Some(&selection.model))?; }
         #[cfg(target_os = "macos")]
         if agent == PreviewAgent::Antigravity && inner.connections.get(&key)
             .is_some_and(|conn| matches!(conn.job, OwnedProcess::MacObserved { .. })) {
+            if self.is_active_cancelled(&key, id, request) {
+                return Err("已取消；消息未发出".into());
+            }
             inner.quota.remove(&key);
             let conn = inner.connections.get(&key).ok_or(UNKNOWN)?;
-            let usage = self.personal_quota(conn).map_err(|e| e.to_string())?;
+            let usage = match self.personal_quota_with_guard(conn, || !self.is_active_cancelled(&key, id, request)) {
+                Ok(usage) => usage,
+                Err(_) if self.is_active_cancelled(&key, id, request) => {
+                    return Err("已取消；消息未发出".into());
+                }
+                Err(e) => return Err(e.to_string()),
+            };
+            if self.is_active_cancelled(&key, id, request) {
+                return Err("已取消；消息未发出".into());
+            }
             let mut view = mac_personal_acp::parse_agy_quota_view(&usage).map_err(|e| e.to_string())?;
             self.check_mac_consent(agent, conn)?;
             view["runtimeId"] = json!(conn.runtime_id);
@@ -3947,27 +4021,17 @@ impl Host {
             inner.quota.insert(key.clone(), view);
             mac_personal_acp::check_agy_quota_value(&usage, &selection.model).map_err(|e| e.to_string())?;
         }
-        {
-            let mut slot = self.active.lock().map_err(|_| UNKNOWN)?;
-            if slot.is_some() {
-                return Err("已有一个 Preview 轮次正在运行，请等待或取消".into());
-            }
-            if admission.is_some() || handoff.is_some() {
-                workflow_barrier::verify_before(self, inner, request)?;
-            }
-            if let Some(gate) = admission.as_deref_mut() {
-                workflow_access::admit(inner, gate, agent, id, request, text)?;
-            }
-            *slot = Some(Active {
-                workflow: admission.is_some(),
-                agent: key.clone(), id: id.to_string(), request: request.to_string(), cancel: false,
-            });
+        if self.is_active_cancelled(&key, id, request) {
+            return Err("已取消；消息未发出".into());
+        }
+        if admission.is_some() || handoff.is_some() {
+            workflow_barrier::verify_before(self, inner, request)?;
+        }
+        if let Some(gate) = admission.as_deref_mut() {
+            workflow_access::admit(inner, gate, agent, id, request, text)?;
         }
         let result = self.do_send(inner, index, agent, id, request, text, emit,
             admission.as_deref(), handoff.as_deref());
-        if let Ok(mut slot) = self.active.lock() {
-            *slot = None;
-        }
         result
     }
 
@@ -4339,11 +4403,17 @@ impl Host {
                 let available = verify_res.is_ok();
                 let release = verify_res.as_ref().ok().and_then(|(digest, _)|
                     mac_personal_acp::pinned_release(agent, digest));
+                let connected_version = inner.connections.get(agent.key())
+                    .map(|c| c.hello.agent_version.as_str())
+                    .filter(|v| !v.is_empty() && *v != "unknown")
+                    .map(str::to_owned);
+                let resolved_version = release.map(str::to_owned).or(connected_version);
                 let err_reason = verify_res.as_ref().err().cloned();
                 let install = match agent {
                     PreviewAgent::Antigravity => json!({
                         "kind": agent.key(),
                         "available": available,
+                        "version": resolved_version,
                         "detail": if available {
                             "已授权启用本机 Antigravity ACP（禁用默认扩展与遥测；发送前实时校验额度分组，0%/受限分组硬拦截）。"
                         } else {
@@ -4353,7 +4423,7 @@ impl Host {
                             "mode": "mac-personal-opt-in",
                             "safe": available,
                             "proven": available,
-                            "verifiedCliVersion": release,
+                            "verifiedCliVersion": resolved_version,
                             "quotaAllowed": available && inner.connections.get(agent.key())
                                 .is_some_and(|conn| self.personal_quota_allowed(conn)),
                             "stateFileContention": false,
@@ -4587,8 +4657,16 @@ impl Host {
             !blocked && install["available"] == true
         } else { self.agent_safe_to_start(agent).is_ok() };
         let conn = conn.filter(|_| !mac_unavailable);
+        let version = conn
+            .map(|c| c.hello.agent_version.as_str())
+            .filter(|v| !v.is_empty() && *v != "unknown")
+            .map(str::to_owned)
+            .or_else(|| install.pointer("/isolation/verifiedCliVersion").and_then(Value::as_str).map(str::to_owned))
+            .or_else(|| install.get("verifiedCliVersion").and_then(Value::as_str).map(str::to_owned))
+            .or_else(|| install.get("version").and_then(Value::as_str).map(str::to_owned));
         json!({
             "label": agent.label(),
+            "version": version,
             "macLifecycle": mac_lifecycle,
             "connected": conn.is_some(),
             "blocked": blocked,

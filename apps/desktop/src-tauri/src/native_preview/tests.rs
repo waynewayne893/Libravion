@@ -627,6 +627,71 @@ fn cancel_is_queued_while_prompt_is_in_flight_and_never_claims_stop_proof() {
 }
 
 #[test]
+fn preflight_cancel_aborts_before_dispatch_and_allows_subsequent_send() {
+    let root = temp_root("preflight-cancel");
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel::<()>();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let release_rx = std::sync::Mutex::new(release_rx);
+    let first_call = std::sync::atomic::AtomicBool::new(true);
+    let h = Arc::new(host_at(&root, "normal").with_preflight_hook(move |_, _, _| {
+        if first_call.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            let _ = entered_tx.send(());
+            let _ = release_rx.lock().unwrap().recv_timeout(Duration::from_secs(5));
+        }
+        Ok(())
+    }));
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+
+    let sender = Arc::clone(&h);
+    let sid_w = id.clone();
+    let req_w = next.clone();
+    let worker = std::thread::spawn(move || {
+        sender.handle_ipc(
+            parse_for(&sender, json!({"op":"send","agent":"dsh","id":sid_w,"request":req_w,"text":"must-not-send"})),
+            |_| {},
+        )
+    });
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    let cancelled = ok(&h, json!({"op":"cancel","agent":"dsh","id":id,"request":next}));
+    assert_eq!(cancelled["queued"], true);
+    assert_eq!(cancelled["stopConfirmed"], false);
+    assert!(call(&h, json!({"op":"cancel","agent":"dsh","id":id,"request":next})).is_err(), "duplicate cancel must fail");
+    let _ = release_tx.send(());
+    let receipt = worker.join().unwrap().unwrap();
+    assert!(receipt.get("notSent").is_some(), "{receipt:?}");
+    assert!(receipt["reason"].as_str().unwrap_or("").contains("已取消"), "{receipt:?}");
+    let after = ok(&h, json!({"op":"status"}));
+    assert_eq!(after["sessions"][0]["history"].as_array().unwrap().len(), 0);
+    assert_eq!(peer_prompt_count(&root, "dsh"), 0);
+
+    // Subsequent fresh send succeeds cleanly because ActiveGuard released the slot.
+    let next2 = after["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let ok_reply = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":next2,"text":"hello"}));
+    assert_eq!(ok_reply["sessions"][0]["history"].as_array().unwrap().len(), 1);
+    assert_eq!(ok_reply["sessions"][0]["history"][0]["state"], "completed");
+}
+
+#[test]
+fn cancel_race_with_normal_completion_preserves_end_turn_receipt() {
+    let root = temp_root("cancel-race");
+    let h = Arc::new(host_at(&root, "normal"));
+    ok(&h, json!({"op":"connect","agent":"dsh"}));
+    let s = ok(&h, json!({"op":"new","agent":"dsh"}));
+    let id = s["sessions"][0]["id"].as_str().unwrap().to_string();
+    let next = s["agents"]["dsh"]["next"].as_str().unwrap().to_string();
+    let done = ok(&h, json!({"op":"send","agent":"dsh","id":id,"request":next,"text":"hello"}));
+    // Late cancel after turn already completed must fail cleanly and never rewrite end_turn.
+    assert!(call(&h, json!({"op":"cancel","agent":"dsh","id":id,"request":next})).is_err());
+    let turn = &done["sessions"][0]["history"][0];
+    assert_eq!(turn["state"], "completed");
+    assert_eq!(turn["outcome"]["stopReason"], "end_turn");
+    assert_eq!(turn["cancelRegistered"], false);
+}
+
+#[test]
 fn agy_usage_parser_and_dsh_unknown_quota_are_minimal_and_honest() {
     let sample = concat!(
         "noise before json\n",
