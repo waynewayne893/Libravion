@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as host from '../workflow/host'
 import type { CollaborationTemplate } from '../workflow/collaboration'
 import { type Agent, type Flow, type WorkflowPanelProps } from '../workflow/contract'
 import { Editor, type Draft } from '../workflow/Editor'
 import { Run } from '../workflow/Run'
 import { currentSpace, expired, inspect, suggestFirst, type WorkflowScope } from './workflowScope'
+import { projectProductivity, type PanelObservation } from './adapters/productivity'
 import { nodeActionLabels } from './adapters/workflow'
 import './workflowDialog.css'
 import type { UnifiedSession } from '../unifiedSession'
@@ -139,6 +140,23 @@ export default function DesktopUniverse({ projectId, projectName, sessions, open
       if (current()) scope.refresh()
     })
   }
+  function onTakeOverNode(planetId: string, scope: WorkflowScope) {
+    void perform(scope, async (project, current) => {
+      const { flow } = await inspect(scope, project, { kind: 'open' }, host.read)
+      const previous = scope.projection.nodes?.[planetId]
+      const projected = projectProductivity(flow, scope.space, latest.current.panel).nodes[planetId]
+      if (!previous || !projected || !projected.canTakeOver || projected.id !== previous.id) {
+        throw new Error(expired)
+      }
+      const next = await host.change(project, {
+        op: 'takeOver',
+        flow: { id: flow.id, revision: flow.revision },
+        nodeId: projected.id,
+      })
+      if (!next || next.revision <= flow.revision) throw new Error(expired)
+      if (current()) scope.refresh()
+    })
+  }
   function onOpenWorkflow(scope: WorkflowScope, handoffFrom?: string) {
     void perform(scope, async (project, current) => {
       const { flow, node } = await inspect(scope, project,
@@ -180,13 +198,17 @@ export default function DesktopUniverse({ projectId, projectName, sessions, open
       close()
     })
   }
+  const panelObservation = useMemo<PanelObservation | undefined>(() => (
+    panel ? { projectId: panel.projectId, sessions: panel.sessions, energy: panel.energy } : undefined
+  ), [panel?.projectId, panel?.sessions, panel?.energy])
   return (
     <section className="workbench-universe" aria-label="协作空间" ref={surface}>
       {notice && !page && <span className="universe-workflow-notice" role="status">{notice}</span>}
       <UniverseView projectId={projectId} projectName={projectName} storage={storage}
         adapter={reader} narrow={narrow} covered={!!page && !!panel}
         energy={panel?.energy}
-        {...(panel ? { onRequestAction, onRequestControl, onOpenWorkflow, onProposeGoal, onCaptureTemplate, onProposeTemplate } : {})}
+        panelObservation={panelObservation}
+        {...(panel ? { onRequestAction, onRequestControl, onTakeOverNode, onOpenWorkflow, onProposeGoal, onCaptureTemplate, onProposeTemplate } : {})}
         sessionAction={(node, scope) => {
           const id = scope.space.planets.find(planet => planet.nodeId === node.id)?.id
           if (!id || !workflowSession(sessions, projectId, node.agent, node.sessionId)) return

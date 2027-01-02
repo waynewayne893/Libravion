@@ -51,6 +51,7 @@ import {
   type UniverseDocument,
 } from './model.ts'
 import { emptyProjection, type UniverseProjection } from './adapters/workflow.ts'
+import type { PanelObservation } from './adapters/productivity.ts'
 import type { UniverseAdapter, WorkflowSummary } from './adapters/workflow.ts'
 import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 import {
@@ -92,12 +93,14 @@ export type UniverseViewProps = {
   // offers. The space forwards the request and never performs the action.
   onRequestAction?: (planetId: string, action: string, scope: WorkflowScope, reason?: string) => void
   onRequestControl?: (control: string, scope: WorkflowScope) => void
+  onTakeOverNode?: (planetId: string, scope: WorkflowScope) => void
   onOpenWorkflow?: (scope: WorkflowScope, handoffFrom?: string) => void
   covered?: boolean
   // The energy of the project, as the host read it. It is read only: the
   // view shows what the host measured and never asks for a quota of its
   // own.
   energy?: EnergyFrame | undefined
+  panelObservation?: PanelObservation | undefined
   // The host decides whether a goal becomes a task. Without it the goal
   // stays a sentence in the panel.
   onCaptureTemplate?: (scope: WorkflowScope) => Promise<CollaborationTemplate | undefined>
@@ -136,12 +139,14 @@ export function UniverseView({
   onNotice,
   onRequestAction,
   onRequestControl,
+  onTakeOverNode,
   onProposeGoal,
   onCaptureTemplate,
   onProposeTemplate,
   onOpenWorkflow,
   covered = false,
   energy,
+  panelObservation,
 }: UniverseViewProps) {
   // The local store is read once, before the first paint. A damaged record
   // is reported and repaired by the recovery of the module, never guessed.
@@ -221,7 +226,7 @@ export function UniverseView({
   const projection = observation && observation.space === space && observation.refresh === nonce
     ? observation.value : emptyProjection
   const { planets: statuses, routes: routeStatuses, mode, note, nodes = {}, choices = [],
-    details = {}, controls = [], context = null, projectBudget = null } = projection
+    details = {}, controls = [], context = null, projectBudget = null, gates = [], issues = [] } = projection
 
   // The instances that wait for a human, or that failed. They are the ones
   // the canvas points at, in both views.
@@ -337,7 +342,7 @@ export function UniverseView({
   useEffect(() => {
     let stale = false
     if (!space) return
-    void reader.project(space, projectId, nonce).then(value => {
+    void reader.project(space, projectId, nonce, panelObservation).then(value => {
       if (!stale) setObservation({ space, refresh: nonce, value })
     }).catch(() => {
       if (!stale) setObservation({ space, refresh: nonce, value: { ...emptyProjection, note: '无法读取任务，请刷新。' } })
@@ -345,7 +350,7 @@ export function UniverseView({
     return () => {
       stale = true
     }
-  }, [reader, space, projectId, nonce])
+  }, [reader, space, projectId, nonce, panelObservation])
 
   // A single visible view watches one bound ledger. No overlapping polls,
   // context re-fetches or timer while the full Run panel owns observation.
@@ -355,14 +360,14 @@ export function UniverseView({
     let stale = false
     const poll = reader.poll
     const timer = setTimeout(() => {
-      void poll(space, projectId, nonce).then(value => {
+      void poll(space, projectId, nonce, panelObservation).then(value => {
         if (!stale) setObservation({ space, refresh: nonce, value })
       }).catch(() => {
         if (!stale) setObservation({ space, refresh: nonce, value: { ...emptyProjection, note: '运行状态已失效，请刷新。' } })
       })
     }, 3000)
     return () => { stale = true; clearTimeout(timer) }
-  }, [space, reader, projectId, nonce, projection, covered, backgrounded])
+  }, [space, reader, projectId, nonce, projection, covered, backgrounded, panelObservation])
 
   const report = useCallback(
     (message: string) => {
@@ -714,9 +719,16 @@ export function UniverseView({
       },
       review: id => nodes[id]?.handoffNodeId && bound && onOpenWorkflow ?
         () => onOpenWorkflow(bound, id) : undefined,
+      takeOver: id => {
+        const node = nodes[id]
+        const canTakeOver = Boolean(node && 'canTakeOver' in node && node.canTakeOver)
+        return canTakeOver && bound && onTakeOverNode && !replaying
+          ? () => onTakeOverNode(id, bound)
+          : undefined
+      },
       handoff,
     }),
-    [nodes, open, handoff, bound, onOpenWorkflow],
+    [nodes, open, handoff, bound, onOpenWorkflow, onTakeOverNode, replaying],
   )
 
   // The proposal that is read in the constellation panel is previewed over
@@ -1157,6 +1169,35 @@ export function UniverseView({
               {notice}
             </span>
           )}
+          {issues.length > 0 && (
+            <div className="uni-issues-strip" role="alert" aria-label="工作流异常告警">
+              {issues.map((issue) => (
+                <span key={issue} className="uni-issue-chip">{issue}</span>
+              ))}
+            </div>
+          )}
+          {gates.length > 0 && (
+            <div className="uni-gates-strip" aria-label="人工门控">
+              {gates.map((gate) => (
+                <button
+                  key={gate.id}
+                  tabIndex={0}
+                  type="button"
+                  className="uni-gate-chip"
+                  data-state={gate.state}
+                  data-taken-over={gate.continuedFrom ? 'true' : undefined}
+                  disabled={!bound || !onOpenWorkflow || replaying}
+                  onClick={() => bound && onOpenWorkflow?.(bound)}
+                >
+                  <span className="uni-gate-kind">
+                    {gate.kind === 'approval' ? '人工审批' : '人工交接'}
+                  </span>
+                  <strong>{gate.title}</strong>
+                  <span className="uni-gate-state">{gate.continuedFrom ? '已人工接管' : gate.state}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <ReplayScrubber
             timeline={timeline}
             step={replayStep}
@@ -1394,9 +1435,12 @@ export function UniverseView({
             projectEnergy={energy}
             projectBudget={projectBudget}
             routeStatuses={routeStatuses}
+            gates={gates}
+            issues={issues}
             context={context}
             sessionAction={open}
             onFocus={focusPlanet}
+            onOpenWorkflow={bound && onOpenWorkflow && !replaying ? () => onOpenWorkflow(bound) : undefined}
             onProposeGoal={scope && onProposeGoal && !replaying ?
               (agent, goal, review) => onProposeGoal(agent, goal, scope, !!review) : undefined}
           />
@@ -1417,6 +1461,8 @@ export function UniverseView({
             actionVersion={JSON.stringify([space.id, space.workflow, projection.observed?.revision])}
             readOnly={viewMode === 'run' || replaying}
             sessionAction={open}
+            onTakeOverNode={bound && onTakeOverNode && !replaying ?
+              planetId => onTakeOverNode(planetId, bound) : undefined}
             onRequestAction={bound && onRequestAction ?
               (planetId, action, _scope, reason) => onRequestAction(planetId, action, bound, reason) : undefined}
             onRequestControl={bound && onRequestControl ? control => onRequestControl(control, bound) : undefined}

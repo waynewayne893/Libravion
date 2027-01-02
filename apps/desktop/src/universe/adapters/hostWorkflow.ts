@@ -7,7 +7,8 @@
 
 import { list as listWorkflows, read as readWorkflow, problem } from '../../workflow/host.ts'
 import { categories, contextRequest } from '../../projectContextModel.ts'
-import { projectContextEntries, projectFlow } from './workflowProjection.ts'
+import { projectProductivity, type PanelObservation } from './productivity.ts'
+import { projectContextEntries } from './workflowProjection.ts'
 import type { UniverseAdapter, UniverseProjection, WorkflowSummary } from './workflow.ts'
 import type { Space } from '../model.ts'
 
@@ -51,24 +52,27 @@ async function readSnapshot(projectId: number, flowId: number, list: typeof list
 
 type Snapshot = Awaited<ReturnType<typeof readSnapshot>>
 
-export function view(space: Space, { flow, note, context }: Snapshot): UniverseProjection {
-  const projection = projectFlow(flow, space)
+export function view(space: Space, { flow, note, context }: Snapshot, panel?: PanelObservation): UniverseProjection {
+  const projection = projectProductivity(flow, space, panel)
   return {
     mode: 'live',
     ...(flow && { observed: {
       id: flow.id, projectId: flow.projectId, revision: flow.revision, state: flow.state,
       watch: flow.state === 'active' || flow.state === 'stopping' || flow.nodes.some(n => n.state === 'running'),
     } }),
-    choices: flow?.definition.nodes.map(({ id, title, agent, kind, role, goal, acceptance }) =>
-      ({ id, title, agent, kind, role, goal, acceptance })) ?? [],
+    choices: projection.choices,
     planets: projection.planets,
     routes: projection.routes,
     nodes: projection.nodes,
     details: projection.details,
     controls: projection.controls.filter(action => action !== 'delete'),
+    gates: projection.gates,
+    issues: projection.issues,
+    progress: projection.progress,
+    timeline: projection.timeline,
     // The budget of the project, as the host reported it. The capsule reads
     // it; it is never computed here.
-    projectBudget: flow?.projectBudget,
+    projectBudget: projection.projectBudget,
     context,
     note: note ?? (flow?.budgetUnavailable ? '项目预算无法核对，暂时不能按轮次与并发上限判断派发。' :
       flow?.requirementsUnavailable ? '任务要求无法核对，暂时不能按偏好标定模型。' :
@@ -90,7 +94,7 @@ export function createHostWorkflowAdapter(): UniverseAdapter {
   }
   let cached: { key: string; read: ReturnType<typeof readSnapshot> } | undefined
   return {
-    async project(space: Space, projectId: number | null, refresh?: number): Promise<UniverseProjection> {
+    async project(space: Space, projectId: number | null, refresh?: number, panel?: PanelObservation): Promise<UniverseProjection> {
       const binding = space.workflow
       if (!binding || projectId === null || space.projectId !== projectId || binding.projectId !== projectId) {
         cached = undefined
@@ -101,6 +105,10 @@ export function createHostWorkflowAdapter(): UniverseAdapter {
           nodes: {},
           details: {},
           controls: [],
+          gates: [],
+          issues: [],
+          progress: null,
+          timeline: null,
           context: null,
           note: projectId === null ? '未选择项目。可编辑本地布局，工作流与会话未连接。' : NO_BINDING,
         }
@@ -112,14 +120,14 @@ export function createHostWorkflowAdapter(): UniverseAdapter {
       if (refresh === undefined || cached?.key !== key) {
         cached = { key, read: readSnapshot(projectId, binding.flowId, list) }
       }
-      return view(space, await cached.read)
+      return view(space, await cached.read, panel)
     },
 
-    async poll(space, projectId, refresh) {
+    async poll(space, projectId, refresh, panel) {
       const binding = space.workflow
       const key = JSON.stringify([projectId, space.id, binding?.flowId, refresh])
       if (!binding || projectId !== space.projectId || projectId !== binding.projectId || cached?.key !== key)
-        return { mode: 'live', note: NO_BINDING, planets: {}, routes: {} }
+        return { mode: 'live', note: NO_BINDING, planets: {}, routes: {}, gates: [], issues: [], progress: null, timeline: null }
       const previous = cached.read
       // Share the in-flight read with any drag/zoom, not a new list or a
       // full context fetch. A change of binding discards this cache object.
@@ -133,7 +141,7 @@ export function createHostWorkflowAdapter(): UniverseAdapter {
           return { flow: null, note: problem(error, READ_FAILED), context: { entries: [], note: CONTEXT_FAILED } }
         }
       })
-      return view(space, await cached.read)
+      return view(space, await cached.read, panel)
     },
 
     async flows(projectId: number): Promise<WorkflowSummary[]> {

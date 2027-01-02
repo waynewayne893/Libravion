@@ -21,6 +21,8 @@ export type PodActions = {
   session: (planetId: string) => PodSession | null
   // Opens the unique pending Human gate of an accepted receipt, if any.
   review: (planetId: string) => (() => void) | undefined
+  // Opens explicit human takeover recovery when the node supports canTakeOver.
+  takeOver?: ((planetId: string) => (() => void) | undefined) | undefined
   // Creates the next instance of the chain and links it to the given one.
   handoff: (planetId: string, agent: Agent) => void
 }

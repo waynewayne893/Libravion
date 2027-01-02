@@ -87,6 +87,8 @@ type TracedNode = WorkflowNodeProjection & {
   branch?: BranchInfo | null
   lock?: LockInfo | null
   followUp?: FollowUpInfo | null
+  canTakeOver?: boolean | undefined
+  continuedFrom?: unknown
 }
 
 export type InspectorProps = {
@@ -118,6 +120,7 @@ export type InspectorProps = {
   // A reason travels with the request when the contract asks for one. It is
   // the last argument, so the scope the host passes keeps its place.
   onRequestAction?: ((planetId: string, action: string, scope?: unknown, reason?: string) => void) | undefined
+  onTakeOverNode?: ((planetId: string) => void) | undefined
   // The same for the controls of the whole run.
   onRequestControl?: ((control: string) => void) | undefined
   onBindWorkflow: (workflow: SpaceWorkflowBinding | null) => void
@@ -145,6 +148,7 @@ export function Inspector({
   readOnly = false,
   sessionAction,
   onRequestAction,
+  onTakeOverNode,
   actionVersion,
   onRequestControl,
   onBindWorkflow,
@@ -574,6 +578,39 @@ export function Inspector({
                     )}
                   </span>
                 )}
+              </section>
+            )}
+            {(extended.canTakeOver || status === 'failed' || allowed.includes('retry') || allowed.includes('assign') || Boolean(extended.continuedFrom)) && (
+              <section className="uni-detail-block uni-takeover" aria-label="异常接棒与单步恢复">
+                <h4>异常接棒与单步恢复</h4>
+                {Boolean(extended.continuedFrom) && (
+                  <p className="uni-detail-muted">该步骤已由人工接管，已剥离旧 Agent 星球绑定。</p>
+                )}
+                <span className="uni-detail-actions">
+                  {extended.canTakeOver && (
+                    <ConfirmAction
+                      key={actionVersion + '/' + planet.id + '/takeOver'}
+                      label="人工接管继续"
+                      question="暂停当前自动化步骤并由人工接管？原星球绑定会被剥离。"
+                      done="已提交接管请求"
+                      disabled={!onTakeOverNode}
+                      disabledReason="宿主没有提供人工接管接口。"
+                      onConfirm={() => onTakeOverNode?.(planet.id)}
+                    />
+                  )}
+                  {(allowed.includes('assign') || allowed.includes('retry')) && (
+                    <button
+                      tabIndex={0}
+                      type="button"
+                      className="uni-button"
+                      disabled={!onRequestAction}
+                      title={onRequestAction ? undefined : '宿主没有提供单步恢复接口。'}
+                      onClick={() => onRequestAction?.(planet.id, allowed.includes('assign') ? 'assign' : 'retry')}
+                    >
+                      选择其他 Agent 接棒
+                    </button>
+                  )}
+                </span>
               </section>
             )}
             {(status as PodStatus) === 'unknown' && canReconcile && (

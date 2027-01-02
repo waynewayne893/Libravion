@@ -8,7 +8,12 @@
 import type { Flow, Ref, RunState } from '../../workflow/contract.ts'
 import type { PlanetStatus, RouteStatus, Space } from '../model.ts'
 import type { SharedContextProjection } from '../sharedContext.ts'
+import type { ObservedNode, PanelObservation, projectProductivity } from './productivity.ts'
+import type { LedgerTimeline } from './replay.ts'
 import type { NodeChoice, WorkflowNodeProjection } from './workflowProjection.ts'
+
+export type ProductivityGate = ReturnType<typeof projectProductivity>['gates'][number]
+export type ProductivityProgress = ReturnType<typeof projectProductivity>['progress']
 
 // The material a node was given. It comes from the host: a note the human
 // picked or a reference the node carries.
@@ -54,7 +59,7 @@ export type UniverseProjection = {
   // The workflow nodes the host reported, keyed by the instance they stand
   // for. An instance without an entry was not reported.
   choices?: NodeChoice[]
-  nodes?: Record<string, WorkflowNodeProjection>
+  nodes?: Record<string, WorkflowNodeProjection | ObservedNode>
   // The details the host reported, keyed by the instance. An instance
   // without an entry has no details.
   details?: Record<string, PlanetDetails>
@@ -63,6 +68,14 @@ export type UniverseProjection = {
   // The budget of the project, as the host reported it. Absent means the
   // host did not report one — the capsule then says nothing.
   projectBudget?: Flow['projectBudget']
+  // Independent Human gates reported by projectProductivity (never mapped to Agent stars).
+  gates?: ProductivityGate[]
+  // Explicit host anomalies reported by projectProductivity.
+  issues?: string[]
+  // Overall workflow progress summary reported by projectProductivity.
+  progress?: ProductivityProgress
+  // Paginated ledger timeline reported by projectProductivity.
+  timeline?: LedgerTimeline | null
 }
 
 // One workflow of a project a space may be bound to.
@@ -76,9 +89,9 @@ export type WorkflowSummary = {
 }
 
 export type UniverseAdapter = {
-  project: (space: Space, projectId: number | null, refresh?: number) => Promise<UniverseProjection>
+  project: (space: Space, projectId: number | null, refresh?: number, panel?: PanelObservation) => Promise<UniverseProjection>
   // Re-read only the bound ledger while the space is visible.
-  poll?: (space: Space, projectId: number, refresh: number) => Promise<UniverseProjection>
+  poll?: (space: Space, projectId: number, refresh: number, panel?: PanelObservation) => Promise<UniverseProjection>
   // The workflows of a project, as the host reports them. Missing means the
   // host offers no list to bind.
   flows?: (projectId: number) => Promise<WorkflowSummary[]>

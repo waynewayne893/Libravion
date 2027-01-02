@@ -29,6 +29,7 @@ import {
 import { SharedContext } from './SharedContext.tsx'
 import type { PlanetStatus, RouteStatus, Space } from './model.ts'
 import type { SharedContextProjection } from './sharedContext.ts'
+import type { ProductivityGate } from './adapters/workflow.ts'
 import type { WorkflowNodeProjection } from './adapters/workflowProjection.ts'
 
 export type CommandCenterProps = {
@@ -38,6 +39,12 @@ export type CommandCenterProps = {
   nodes: Record<string, WorkflowNodeProjection>
   // The state of every relation, as the host reported it.
   routeStatuses: Record<string, RouteStatus>
+  // Independent Human gates projected by projectProductivity.
+  gates?: ProductivityGate[] | undefined
+  // Host anomalies projected by projectProductivity (executionUnavailable, publicationsUnavailable, etc.).
+  issues?: string[] | undefined
+  // Opens the workflow dialog for reviewing a Human gate or anomaly.
+  onOpenWorkflow?: (() => void) | undefined
   // The energy of the project, as the host read it. It is read only: the
   // card shows the five products and their quota windows, and it never
   // asks a provider for a reading of its own.
@@ -133,6 +140,9 @@ export function CommandCenter({
   statuses,
   nodes,
   routeStatuses,
+  gates: hostGates = [],
+  issues = [],
+  onOpenWorkflow,
   projectEnergy,
   projectBudget,
   context,
@@ -224,6 +234,53 @@ export function CommandCenter({
       </header>
       {tab === 'tasks' && (
         <div className="uni-cc-tasks">
+      {issues.length > 0 && (
+        <section className="uni-cc-group uni-cc-issues" role="alert" aria-label="异常告警">
+          <h4>
+            异常告警
+            <small>{issues.length}</small>
+          </h4>
+          <ul>
+            {issues.map((issue) => (
+              <li key={issue} className="uni-cc-item" data-status="failed">
+                <div className="uni-cc-item-head">
+                  <strong>{issue}</strong>
+                  <span className="uni-cc-state">待核对</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {hostGates.length > 0 && (
+        <section className="uni-cc-group uni-cc-human-gates" aria-label="独立人工门控">
+          <h4>
+            独立人工门控
+            <small>{hostGates.length}</small>
+          </h4>
+          <ul>
+            {hostGates.map((gate) => (
+              <li key={gate.id} className="uni-cc-item" data-status={gate.state === 'waiting' ? 'awaiting' : gate.state}>
+                <div className="uni-cc-item-head">
+                  <strong>{gate.title}</strong>
+                  <span className="uni-cc-state">{gate.kind === 'approval' ? '人工审批' : '人工交接'} · {gate.state}</span>
+                </div>
+                <small>
+                  {gate.continuedFrom ? '已由人工接管 · 已剥离原 Agent 星球绑定' : '独立门控节点（不挂在 Agent 星核上）'}
+                  {gate.rejectionReason ? ' · 驳回原因：' + gate.rejectionReason : ''}
+                </small>
+                {onOpenWorkflow && (
+                  <div className="uni-cc-actions">
+                    <button tabIndex={0} type="button" className="uni-button" onClick={onOpenWorkflow}>
+                      打开门控核对
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {sections.map((section) =>
         section.list.length === 0 ? null : (
           <section key={section.key} className="uni-cc-group">
