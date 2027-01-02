@@ -291,7 +291,7 @@ test('Codex activity and the exact stop target survive a project switch during a
 
     await act(async () => { buttonByText(root, 'Project Birch').props.onClick() })
     assert.equal(data.project, 42, 'a pending send does not block project navigation')
-    await act(async () => { buttonByText(root, 'Birch Chat').props.onClick() })
+    await act(async () => { buttonByText(root.findByProps({ 'aria-label': '主导航' }), 'Birch Chat').props.onClick() })
     assert.equal(data.session, 12)
     await act(async () => { emit('text.delta', { ...event, data: { text: 'Cedar-only delta' } }) })
     assert.doesNotMatch(textOf(root), /Cedar-only delta/, 'a background delta is never echoed in the selected session')
@@ -310,7 +310,7 @@ test('Codex activity and the exact stop target survive a project switch during a
     assert.match(textOf(root), /可见一可见二Cedar-only delta/)
     assert.match(textOf(detail()), /审批结果/)
     await act(async () => { buttonByText(root, 'Project Birch').props.onClick() })
-    await act(async () => { buttonByText(root, 'Birch Chat').props.onClick() })
+    await act(async () => { buttonByText(root.findByProps({ 'aria-label': '主导航' }), 'Birch Chat').props.onClick() })
     await act(async () => { buttonByText(drawer, '停止').props.onClick() })
     assert.equal(cancelledBindings.length, 1)
     assert.deepEqual(cancelledBindings[0], { runtimeId: activeRuntime, ...event })
@@ -375,7 +375,10 @@ for (const first of ['codex', 'dsh']) {
       })
       const root = mounted.root
       await waitFor(() => connectCalls === initialConnections + 1, 'fixture connection')
-      const click = label => act(async () => { buttonByText(root, label).props.onClick() })
+      const click = label => act(async () => {
+        const nav = root.findByProps({ 'aria-label': '主导航' })
+        buttonByText(nav, label).props.onClick()
+      })
       const start = async title => {
         await click(title)
         await act(async () => {

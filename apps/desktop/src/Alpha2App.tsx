@@ -14,7 +14,7 @@ import { WorkbenchEntry, EmptyInbox } from './WorkbenchEntry'
 import { useProjectContext } from './ProjectContext'
 import { discardApproval, type ContextRoute, type ProjectHandoff } from './projectContextModel'
 import { LocalResources } from './LocalResources'
-import { Inbox, X } from 'lucide-react'
+import { Inbox, SlidersHorizontal, X } from 'lucide-react'
 import { SessionSearchDialog } from './SessionSearchDialog'
 import { SessionOrganization } from './SessionOrganization'
 import { projectLabels } from './projectSessionTreeModel'
@@ -174,6 +174,7 @@ export type Alpha2AppProps = {
   diagnosticsPanel: ReactNode
   updatePanel?: ReactNode
   projectPanel: ReactNode
+  projectSettingsPanel?: ReactNode
   workflowHost?: import('./workflow/contract').WorkflowPanelProps | undefined
   capabilityState: HarnessCapabilityState
   previewSnapshot: PreviewSnapshot | null
@@ -211,6 +212,8 @@ export function Alpha2App(props: Alpha2AppProps) {
   const nativeShell = nativeMac()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
+  const [projectSettingsOpen, setProjectSettingsOpen] = useState(false)
+  const projectSettingsBtnRef = useRef<HTMLButtonElement>(null)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const projects = useMemo(() => projectLabels(props.projects), [props.projects])
   const [manage, setManage] = useState<UnifiedSession | 'archive' | null>(null)
@@ -295,6 +298,7 @@ export function Alpha2App(props: Alpha2AppProps) {
   useLayoutEffect(() => {
     // All four sections share the workspace scroller, even after a long account list.
     if (view !== 'session' && content.current) content.current.scrollTop = 0
+    if (view !== 'project') setProjectSettingsOpen(false)
   }, [view, settingsTab])
 
   useLayoutEffect(() => {
@@ -771,7 +775,10 @@ export function Alpha2App(props: Alpha2AppProps) {
         inboxCount={props.pendingDecisions.length}
         activityOpen={activityOpen}
         activityCount={runningSessions.length + props.pendingDecisions.length}
-        onToggleActivity={() => setActivityOpen(value => !value)}
+        onToggleActivity={() => {
+          setProjectSettingsOpen(false)
+          setActivityOpen(value => !value)
+        }}
         onOpenSettings={openPreferences}
         projects={projects}
         activeProjectId={props.activeProjectId}
@@ -815,6 +822,22 @@ export function Alpha2App(props: Alpha2AppProps) {
                   model: props.codexView.modelId, effort: props.codexView.thinking, name: props.codexView.title,
                   ready: !props.partialHistory && !props.codexView.streaming && !props.codexView.unknownOutcome && !props.codexView.processExit,
                 } : null} />
+            {view === 'project' && projectSelectionMatches && props.projectSettingsPanel ? (
+              <button tabIndex={0}
+                ref={projectSettingsBtnRef}
+                type="button"
+                className={`control-chip${projectSettingsOpen ? ' is-active' : ''}`}
+                aria-label="项目设置（高级）"
+                aria-expanded={projectSettingsOpen}
+                onClick={() => {
+                  setActivityOpen(false)
+                  setProjectSettingsOpen(value => !value)
+                }}
+              >
+                <SlidersHorizontal size={13} aria-hidden="true" />
+                <span>项目设置</span>
+              </button>
+            ) : null}
             {view === 'session' ? (
               <span className="control-chip is-static" title="纯文本对话；不会修改本地文件或自动执行任务">
                 对话模式 · 本地
@@ -824,7 +847,10 @@ export function Alpha2App(props: Alpha2AppProps) {
           runningCount={runningSessions.length}
           pendingCount={props.pendingDecisions.length}
           activityOpen={activityOpen}
-          onToggleActivity={() => setActivityOpen(value => !value)}
+          onToggleActivity={() => {
+            setProjectSettingsOpen(false)
+            setActivityOpen(value => !value)
+          }}
         />
 
         {imagePreview() && <div className="alpha2-image-preview" role="status">
@@ -1119,6 +1145,40 @@ export function Alpha2App(props: Alpha2AppProps) {
             onStopSession={stopSession}
             onOpenInbox={openInboxOverlay}
           />
+          {view === 'project' && projectSelectionMatches && projectSettingsOpen && props.projectSettingsPanel && (
+            <aside
+              className="alpha2-drawer alpha2-project-settings-drawer"
+              aria-label="项目设置（高级）"
+              onKeyDown={event => {
+                if (event.key !== 'Escape') return
+                event.stopPropagation()
+                setProjectSettingsOpen(false)
+                projectSettingsBtnRef.current?.focus()
+              }}
+            >
+              <div className="alpha2-drawer-head">
+                <div className="alpha2-drawer-title">
+                  <SlidersHorizontal size={15} aria-hidden="true" />
+                  <strong>项目设置（高级）</strong>
+                </div>
+                <button
+                  tabIndex={0}
+                  type="button"
+                  className="icon"
+                  aria-label="关闭项目设置"
+                  onClick={() => {
+                    setProjectSettingsOpen(false)
+                    projectSettingsBtnRef.current?.focus()
+                  }}
+                >
+                  <X />
+                </button>
+              </div>
+              <div className="alpha2-drawer-body" tabIndex={0} role="region" aria-label="项目高级配置">
+                {props.projectSettingsPanel}
+              </div>
+            </aside>
+          )}
         </div>
       </div>
 

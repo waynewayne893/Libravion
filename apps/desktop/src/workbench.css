@@ -219,6 +219,17 @@
 .alpha2 .alpha2-project-panel > details[open] > summary { margin-bottom: 12px; }
 .alpha2 .alpha2-project-panel .alpha2-github-card { padding: 0; border: none; }
 .alpha2 .alpha2-project-panel small { color: var(--sub); }
+.alpha2 .alpha2-project-settings-drawer { flex: 0 0 clamp(320px, 34vw, 440px); width: clamp(320px, 34vw, 440px); }
+.alpha2 .alpha2-project-settings-drawer .alpha2-drawer-body { gap: 12px; }
+.alpha2 .alpha2-project-settings-drawer .alpha2-card { min-width: 0; }
+.alpha2 .project-recent-sessions { display: grid; gap: 6px; }
+.alpha2 .project-recent-sessions-list { display: grid; gap: 4px; }
+.create-local-project { display: grid; gap: 14px; }
+.create-local-project-folder { display: grid; gap: 6px; }
+.create-local-project-label { font-size: var(--lr-type-12-5); font-weight: 500; color: var(--ink); }
+.create-local-project-folder-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.create-local-project-folder-value { font-size: var(--lr-type-12-5); color: var(--sub); overflow-wrap: anywhere; }
+.create-local-project-path { font-size: var(--lr-type-11-5); color: var(--muted); overflow-wrap: anywhere; }
 .alpha2 .workbench-entry.is-project .pc-open { font-size: var(--lr-type-13); font-weight: 550; color: var(--lr-text-link); }
 @container (max-width: 510px) {
   .alpha2 .alpha2-project-panel .alpha2-card-row:has(.alpha2-activity-actions) {

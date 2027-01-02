@@ -392,7 +392,7 @@ export function ProjectContextDialog({ projectId, destination: base, attached, o
     case 'edit': {
       const previous = page.entry && reference(page.entry)
       content = <>
-        {category === 'goal' && <small>可记录项目目标和共同约束。每个任务单独选择要引用的版本。</small>}
+        {category === 'goal' && <small>可记录项目长期说明和共同约束。每个任务单独选择要引用的版本。</small>}
         {page.entry?.publication && <p>修改后将标为人工修订。原有工作流引用会失效，已发送的内容无法撤回。</p>}
         {form(false)}
       </>

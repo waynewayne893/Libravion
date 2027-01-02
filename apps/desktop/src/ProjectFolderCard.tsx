@@ -79,6 +79,103 @@ function parseBinding(value: unknown, projectId: number): BoundFolder | null {
   return { projectId, canonicalPath: item.canonicalPath, boundAtMs: item.boundAtMs, git: parseGit(item.git) }
 }
 
+export function folderBasename(canonicalPath: string): string {
+  const parts = canonicalPath.split(/[/\\\\]/).filter(Boolean)
+  return parts.at(-1) ?? canonicalPath.trim()
+}
+
+export function resolveProjectNameFromFolder(
+  currentName: string,
+  lastAutoName: string,
+  canonicalPath: string,
+): { name: string; autoName: string } {
+  const base = folderBasename(canonicalPath).slice(0, 80)
+  const trimmed = currentName.trim()
+  if (!base) return { name: currentName, autoName: lastAutoName }
+  if (!trimmed || trimmed === lastAutoName) {
+    return { name: base, autoName: base }
+  }
+  return { name: currentName, autoName: lastAutoName }
+}
+
+export type CreateLocalProjectFormProps = {
+  name: string
+  onNameChange: (value: string) => void
+  folder: { canonicalPath: string; name: string } | null
+  picking: boolean
+  busy: boolean
+  error: string
+  previewOnly?: boolean
+  onPickFolder: () => void | Promise<void>
+  onSubmit: () => void
+}
+
+export function CreateLocalProjectForm({
+  name,
+  onNameChange,
+  folder,
+  picking,
+  busy,
+  error,
+  previewOnly = false,
+  onPickFolder,
+  onSubmit,
+}: CreateLocalProjectFormProps) {
+  const canSubmit = !busy && !picking && (name.trim().length > 0 || folder !== null)
+  return (
+    <form
+      className="edit create-local-project"
+      onSubmit={event => {
+        event.preventDefault()
+        if (canSubmit) onSubmit()
+      }}
+    >
+      <label>
+        项目名称
+        <input
+          autoFocus
+          aria-label="项目名称"
+          maxLength={80}
+          placeholder="例如：锂电碳足迹研究（选文件夹后自动回填）"
+          value={name}
+          disabled={busy || picking}
+          onChange={event => onNameChange(event.target.value)}
+        />
+      </label>
+      <div className="create-local-project-folder">
+        <span className="create-local-project-label">本地文件夹</span>
+        <div className="create-local-project-folder-row">
+          <button
+            tabIndex={0}
+            type="button"
+            className="control-chip"
+            disabled={busy || picking || previewOnly}
+            onClick={() => void onPickFolder()}
+          >
+            {picking ? '正在选择…' : folder ? '更换文件夹' : '选择本地文件夹'}
+          </button>
+          <span className="create-local-project-folder-value">
+            {previewOnly
+              ? '离线预览模式暂不支持选择本地文件夹'
+              : folder
+                ? folder.name
+                : '可选 · 选择后自动回填默认项目名'}
+          </span>
+        </div>
+        {folder && (
+          <small className="create-local-project-path">
+            <bdi>{folder.canonicalPath}</bdi>
+          </small>
+        )}
+      </div>
+      {error && <div role="alert">{error}</div>}
+      <button tabIndex={0} type="submit" className="primary" disabled={!canSubmit}>
+        {busy ? busy : '创建并开始'}
+      </button>
+    </form>
+  )
+}
+
 export function ProjectFolderCard({ projectId }: { projectId: number | null }) {
   if (projectId === null || !Number.isSafeInteger(projectId) || projectId <= 0) return null
   if (imagePreview()) return <section className="alpha2-card" aria-label="项目本地文件夹">

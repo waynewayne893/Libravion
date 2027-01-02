@@ -56,7 +56,12 @@ import { WorkflowPanel, type WorkflowPanelProps } from './WorkflowPanel'
 import { destinations, historyOnly, resolveDispatch } from './workflow/destination'
 import { energyFrame } from './workflow/energy'
 import type { SendSelection, WorkflowBinding } from './workflow/contract'
-import { ProjectFolderCard } from './ProjectFolderCard'
+import {
+  CreateLocalProjectForm,
+  folderBasename,
+  ProjectFolderCard,
+  resolveProjectNameFromFolder,
+} from './ProjectFolderCard'
 import { HumanTerminal } from './HumanTerminal'
 import { Tier1aHostSurface } from './Tier1aHostSurface'
 import { ProjectGithubMcpCard } from './ProjectGithubMcpCard'
@@ -182,7 +187,7 @@ import { AgentAccountCenter, AgentAccountDiagnostics } from './AgentAccountCente
 import { AccountRuntimeContext } from './AgentBottomDock'
 import { QuotaCenter } from './QuotaCenter'
 import { resolveProjectHandoff, type ContextRoute, type ProjectHandoff } from './projectContextModel'
-import { nativeMac, useAppearance } from './appearance'
+import { imagePreview, nativeMac, useAppearance } from './appearance'
 import { reconnectPreviewAccount, type ReconnectResult } from './accountReconnect'
 import { invalidateCodexAccount, invalidateCodexQuota, peekAgentAuth, peekCodexSnapshot, subscribeAgentAuth, subscribeCodexSnapshot } from './agentAccountStore'
 import { agentReadiness, type AccountAgentId } from './agentAccountModel'
@@ -252,7 +257,7 @@ type Snapshot = {
 
 
 const titles = {
-  project: '新建项目',
+  project: '新建本地项目',
   session: '新建会话',
   resource: '添加项目资源',
   renameProject: '重命名项目',
@@ -283,6 +288,11 @@ export function Desktop() {
   const [modal, setModal] = useState<Modal>()
   const [name, setName] = useState('')
   const [text, setText] = useState('')
+  const [draftProjectId, setDraftProjectId] = useState<number | null>(null)
+  const [draftProjectName, setDraftProjectName] = useState('')
+  const [draftFolder, setDraftFolder] = useState<{ canonicalPath: string; name: string } | null>(null)
+  const [autoProjectName, setAutoProjectName] = useState('')
+  const [folderPicking, setFolderPicking] = useState(false)
   const [resource, setResource] = useState<Resource>()
   const [catalogEpoch, setCatalogEpoch] = useState<number | null>(null)
   const [models, setModels] = useState<ModelSpec[]>([])
@@ -1005,6 +1015,13 @@ export function Desktop() {
     setError('')
     setName(initial)
     setText('')
+    if (kind === 'project') {
+      setDraftProjectId(null)
+      setDraftProjectName('')
+      setDraftFolder(null)
+      setAutoProjectName('')
+      setFolderPicking(false)
+    }
     setModal(kind)
   }
 
@@ -1026,6 +1043,66 @@ export function Desktop() {
       setDelta('')
     }
     return ok
+  }
+
+  async function pickFolderForNewProject() {
+    if (working.current || folderPicking || imagePreview()) return
+    setFolderPicking(true)
+    setError('')
+    try {
+      let projectId = draftProjectId
+      if (projectId === null) {
+        const placeholder = name.trim() || '新建本地项目'
+        const revision = projectNavigationVersion.current
+        const created = await queueSelection(() => {
+          if (revision !== projectNavigationVersion.current) throw new Error('选择已更改，请重新确认。')
+          return read({ kind: 'project', name: placeholder })
+        })
+        if (revision !== projectNavigationVersion.current || created.project === null) return
+        setData(created)
+        projectId = created.project
+        setDraftProjectId(projectId)
+        setDraftProjectName(placeholder)
+      }
+      const value = await invoke<unknown>('pick_project_folder', { projectId })
+      if (!value || typeof value !== 'object') return
+      const canonicalPath = (value as { canonicalPath?: unknown }).canonicalPath
+      if (typeof canonicalPath !== 'string' || !canonicalPath.trim()) return
+      const resolved = resolveProjectNameFromFolder(name, autoProjectName, canonicalPath)
+      setName(resolved.name)
+      setAutoProjectName(resolved.autoName)
+      setDraftFolder({ canonicalPath, name: folderBasename(canonicalPath) })
+    } catch {
+      setError('未能选择本地文件夹，请稍后重试。')
+    } finally {
+      setFolderPicking(false)
+    }
+  }
+
+  function submitNewProject() {
+    const finalName = (name.trim() || draftFolder?.name || '').trim()
+    if (!finalName || working.current || folderPicking) return
+    if (draftProjectId === null) {
+      void save({ kind: 'project', name: finalName })
+      return
+    }
+    void run('正在创建项目', async () => {
+      const targetId = draftProjectId
+      const revision = projectNavigationVersion.current
+      if (finalName !== draftProjectName) {
+        const next = await queueSelection(() => {
+          if (revision !== projectNavigationVersion.current) throw new Error('选择已更改，请重新确认。')
+          return read({ kind: 'renameProject', id: targetId, name: finalName })
+        })
+        if (revision !== projectNavigationVersion.current) return
+        setData(next)
+      }
+      setActivePreview(null)
+      setNavigationError('')
+      const location = { view: 'project', projectId: targetId } as const
+      setDestination(location)
+      rememberLocation(location)
+    })
   }
 
   const save = (edit: { kind: string } & Record<string, unknown>) =>
@@ -2600,16 +2677,17 @@ export function Desktop() {
     onDispatch: dispatchWorkflow,
   } : undefined
 
+  const projectSessions = project ? unifiedSessions.filter(item => item.projectId === project.id) : []
   const projectPanel = project ? (
     <div className="alpha2-project-panel">
       <div className="alpha2-card project-overview">
         <div className="alpha2-card-row">
           <div>
             <strong>{project.name}</strong>
-            {macWorkspace && <small>
-              {unifiedSessions.filter(item => item.projectId === project.id).length} 条可见会话
-              {' · '}{archivedSessions.filter(item => item.projectId === project.id).length} 条已归档
-            </small>}
+            <small>
+              {projectSessions.length} 条可见会话
+              {macWorkspace ? ' · ' + archivedSessions.filter(item => item.projectId === project.id).length + ' 条已归档' : ''}
+            </small>
           </div>
           <button tabIndex={0}
             aria-label="重命名项目"
@@ -2624,11 +2702,36 @@ export function Desktop() {
           project={project} disabled={!!busy || switching} change={fileProject} />
       </div>
 
-      <ProjectFolderCard projectId={project.id} />
+      {projectSessions.length > 0 && (
+        <div className="alpha2-card project-recent-sessions">
+          <strong>最近会话</strong>
+          <div className="project-recent-sessions-list">
+            {projectSessions.slice(0, 6).map(item => (
+              <button
+                tabIndex={0}
+                key={item.key}
+                type="button"
+                className="alpha2-session-row"
+                onClick={() => openUnifiedSession(item)}
+              >
+                <bdi className="alpha2-session-title">{item.title}</bdi>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {workflowHost && <WorkflowPanel key={project.id} {...workflowHost} />}
+    </div>
+  ) : (
+    <p className="alpha2-side-empty">请选择一个项目，或从左侧新建本地项目。</p>
+  )
+
+  const projectSettingsPanel = project ? (
+    <>
+      <ProjectFolderCard projectId={project.id} />
       {macWorkspace && <HumanTerminal key={'terminal-' + project.id} projectId={project.id} />}
       {!macWorkspace && projectDiagnostics}
-      {!macWorkspace && <ProjectGithubMcpCard projectId={project.id} />}
 
       <div className="alpha2-card">
         <div className="alpha2-card-row">
@@ -2664,15 +2767,15 @@ export function Desktop() {
         ))}
       </div>
 
-      {macWorkspace && <details key={project.id} className="alpha2-card project-repository">
-        <summary>GitHub 仓库与只读工具</summary>
+      <details key={'github-' + project.id} className="alpha2-card project-repository">
+        <summary>GitHub MCP 只读工具</summary>
         <ProjectGithubMcpCard projectId={project.id} />
-      </details>}
+      </details>
 
       <details className="alpha2-card">
-        <summary>项目规划与工程状态</summary>
+        <summary>项目长期说明与任务规划</summary>
         <p>
-          {activeGoal ? '当前 Goal #' + activeGoal.id + ' · rev ' + activeGoal.revision : '当前项目尚无 Goal'}
+          {activeGoal ? '当前 Goal #' + activeGoal.id + ' · rev ' + activeGoal.revision : '当前项目尚无长期说明'}
           {activeTaskSummary ? ' · Task #' + activeTaskSummary.id + ' (' + activeTaskSummary.logical + ')' : ''}
         </p>
       <ContinuityPanel
@@ -2782,10 +2885,8 @@ export function Desktop() {
         onOpenControlCenter={() => setDiagnosticsOpen(true)}
       />
       </details>
-    </div>
-  ) : (
-    <p className="alpha2-side-empty">请选择一个项目，或从左侧新建一个通用项目。</p>
-  )
+    </>
+  ) : null
   return (
     <AccountRuntimeContext.Provider value={{ ...accountHost,
       macConnection: !macHost ? undefined : macActivation.pending ? 'connecting'
@@ -2901,6 +3002,7 @@ export function Desktop() {
         diagnosticsPanel={diagnosticsPanel}
         updatePanel={<SoftwareUpdateConnected />}
         projectPanel={projectPanel}
+        projectSettingsPanel={projectSettingsPanel}
         workflowHost={workflowHost}
         capabilityState={capabilityState}
         previewSnapshot={preview.snapshot}
@@ -2914,9 +3016,22 @@ export function Desktop() {
         <Dialog
           title={titles[modal]}
           close={() => {
-            if (!busy) setModal(undefined)
+            if (!busy && !folderPicking) setModal(undefined)
           }}
         >
+          {modal === 'project' ? (
+            <CreateLocalProjectForm
+              name={name}
+              onNameChange={setName}
+              folder={draftFolder}
+              picking={folderPicking}
+              busy={!!busy}
+              error={error}
+              previewOnly={imagePreview()}
+              onPickFolder={pickFolderForNewProject}
+              onSubmit={submitNewProject}
+            />
+          ) : (
           <form
             className="edit"
             onSubmit={e => {
@@ -3061,6 +3176,7 @@ export function Desktop() {
               {busy || '保存'}
             </button>
           </form>
+          )}
         </Dialog>
       )}
     </AccountRuntimeContext.Provider>
