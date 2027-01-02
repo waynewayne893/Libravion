@@ -3164,4 +3164,47 @@ button.uni-gate-chip:disabled {
   border-color: var(--lr-accent);
 }
 
+.uni-inline-reject {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.uni-inline-reject input[type='text'] {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--lr-border-default);
+  background: var(--lr-surface-inset);
+  color: var(--lr-text-primary);
+  font-size: var(--lr-type-12);
+}
+
+.uni-inline-reject-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.uni-reject-error,
+.uni-replay-error {
+  margin: 0;
+  color: var(--lr-status-error);
+  font-size: var(--lr-type-11);
+}
+
+.uni-tpl-draft-relations {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--lr-surface-inset);
+  border: 1px solid var(--lr-border-subtle);
+  font-size: var(--lr-type-11);
+}
+
+
 

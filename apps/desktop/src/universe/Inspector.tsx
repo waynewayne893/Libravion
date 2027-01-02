@@ -6,7 +6,7 @@
 // facts are on the first screen, and the settings that rarely change are
 // folded away at the bottom.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AgentLogo } from '../AgentLogo'
 import { roleNames, type Role } from '../workflow/contract.ts'
 import type { EnergyFrame } from '../workflow/energy.ts'
@@ -89,6 +89,21 @@ type TracedNode = WorkflowNodeProjection & {
   followUp?: FollowUpInfo | null
   canTakeOver?: boolean | undefined
   continuedFrom?: unknown
+  decision?: { kind: string; reason?: string | undefined } | null | undefined
+  rejectionReason?: string | null | undefined
+}
+
+export type PreparedRejection = {
+  readonly projectId: number
+  readonly flowId: number
+  readonly revision: number
+  readonly nodeId: string
+  readonly title: string
+  readonly attempt: number
+  readonly agent: string | null
+  readonly reason: string
+  cancel: () => void
+  confirm: (current: () => boolean) => Promise<unknown>
 }
 
 export type InspectorProps = {
@@ -120,6 +135,7 @@ export type InspectorProps = {
   // A reason travels with the request when the contract asks for one. It is
   // the last argument, so the scope the host passes keeps its place.
   onRequestAction?: ((planetId: string, action: string, scope?: unknown, reason?: string) => void) | undefined
+  onPrepareRejection?: ((planetId: string, reason: string) => Promise<PreparedRejection>) | undefined
   onTakeOverNode?: ((planetId: string) => void) | undefined
   // The same for the controls of the whole run.
   onRequestControl?: ((control: string) => void) | undefined
@@ -148,6 +164,7 @@ export function Inspector({
   readOnly = false,
   sessionAction,
   onRequestAction,
+  onPrepareRejection,
   onTakeOverNode,
   actionVersion,
   onRequestControl,
@@ -164,6 +181,33 @@ export function Inspector({
   const [configOpen, setConfigOpen] = useState(false)
   // The chain of the excerpt, opened by the reader.
   const [citationOpen, setCitationOpen] = useState(false)
+  const [rejectReason, setRejectReason] = useState('')
+  const [preparedReject, setPreparedReject] = useState<PreparedRejection | null>(null)
+  const [rejectBusy, setRejectBusy] = useState(false)
+  const [rejectError, setRejectError] = useState('')
+  const [rejectLocked, setRejectLocked] = useState(false)
+  const aliveRef = useRef(true)
+  const preparedRef = useRef<PreparedRejection | null>(null)
+  const currentPlanetRef = useRef<string | null>(runtime.selectedPlanetId)
+  const currentReasonRef = useRef('')
+  preparedRef.current = preparedReject
+  currentPlanetRef.current = runtime.selectedPlanetId
+  currentReasonRef.current = rejectReason.trim()
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+      preparedRef.current?.cancel()
+    }
+  }, [])
+  useEffect(() => {
+    preparedRef.current?.cancel()
+    setPreparedReject(null)
+    setRejectReason('')
+    setRejectError('')
+    setRejectLocked(false)
+    setRejectBusy(false)
+  }, [runtime.selectedPlanetId, actionVersion])
   const planet = space.planets.find((item) => item.id === runtime.selectedPlanetId)
   const route = space.routes.find((item) => item.id === runtime.selectedRouteId)
   const node = planet ? nodes[planet.id] : undefined
@@ -473,6 +517,26 @@ export function Inspector({
             {awaitingReview && (
               <section className="uni-detail-block uni-review">
                 <h4>成果验收</h4>
+                {(extended.decision || extended.rejectionReason) && (
+                  <p className="uni-detail-muted" aria-label="验收决定记录">
+                    {extended.decision ? (
+                      <span>
+                        当前决定：
+                        {extended.decision.kind === 'rejected'
+                          ? '已驳回'
+                          : extended.decision.kind === 'accepted' || extended.decision.kind === 'approved'
+                            ? '已接受'
+                            : '待复核'}
+                      </span>
+                    ) : null}
+                    {(extended.rejectionReason || extended.decision?.reason) && (
+                      <span>
+                        {extended.decision ? ' · ' : ''}驳回原因：
+                        {extended.rejectionReason || extended.decision?.reason}
+                      </span>
+                    )}
+                  </p>
+                )}
                 {excerpt.length > 0 ? (
                   <div className="uni-review-excerpt">
                     {excerpt.map((output) => (
@@ -495,6 +559,117 @@ export function Inspector({
                   <span className="uni-detail-actions">
                     {reviewActions.map((action) => {
                       const label = nodeActionLabels[action] ?? action
+                      if (action === 'reject' && onPrepareRejection) {
+                        return (
+                          <div key={action + '/inline'} className="uni-inline-reject" aria-label="画布内联驳回">
+                            {!preparedReject ? (
+                              <>
+                                <input
+                                  type="text"
+                                  aria-label="驳回原因"
+                                  placeholder="填写本次驳回原因"
+                                  disabled={rejectBusy || rejectLocked}
+                                  value={rejectReason}
+                                  onChange={(event) => {
+                                    if (preparedRef.current) {
+                                      preparedRef.current.cancel()
+                                      setPreparedReject(null)
+                                    }
+                                    setRejectError('')
+                                    setRejectReason(event.target.value)
+                                  }}
+                                />
+                                <button
+                                  tabIndex={0}
+                                  type="button"
+                                  className="uni-button"
+                                  disabled={rejectBusy || rejectLocked || !rejectReason.trim()}
+                                  onClick={async () => {
+                                    const reason = rejectReason.trim()
+                                    if (!reason || rejectBusy || rejectLocked) return
+                                    const targetPlanetId = planet.id
+                                    setRejectBusy(true)
+                                    setRejectError('')
+                                    try {
+                                      const handle = await onPrepareRejection(targetPlanetId, reason)
+                                      if (!aliveRef.current || currentPlanetRef.current !== targetPlanetId || currentReasonRef.current !== reason) {
+                                        handle.cancel()
+                                        return
+                                      }
+                                      setPreparedReject(handle)
+                                    } catch (err) {
+                                      if (aliveRef.current) {
+                                        setRejectError(err instanceof Error ? err.message : String(err))
+                                      }
+                                    } finally {
+                                      if (aliveRef.current) setRejectBusy(false)
+                                    }
+                                  }}
+                                >
+                                  {rejectBusy ? '正在核对…' : '准备驳回'}
+                                </button>
+                              </>
+                            ) : (
+                              <div className="uni-inline-reject-confirm">
+                                <p className="uni-detail-muted">
+                                  待驳回：{preparedReject.title} · 第 {preparedReject.attempt} 次 · 原因「{preparedReject.reason}」
+                                </p>
+                                <button
+                                  tabIndex={0}
+                                  type="button"
+                                  className="uni-button is-primary"
+                                  disabled={rejectBusy || rejectLocked}
+                                  onClick={async () => {
+                                    const handle = preparedReject
+                                    setRejectBusy(true)
+                                    setRejectError('')
+                                    try {
+                                      await handle.confirm(
+                                        () =>
+                                          aliveRef.current &&
+                                          currentPlanetRef.current === planet.id &&
+                                          currentReasonRef.current === handle.reason,
+                                      )
+                                      if (aliveRef.current) {
+                                        setPreparedReject(null)
+                                        setRejectReason('')
+                                      }
+                                    } catch (err) {
+                                      if (aliveRef.current) {
+                                        setPreparedReject(null)
+                                        setRejectLocked(true)
+                                        setRejectError(err instanceof Error ? err.message : String(err))
+                                      }
+                                    } finally {
+                                      if (aliveRef.current) setRejectBusy(false)
+                                    }
+                                  }}
+                                >
+                                  {rejectBusy ? '正在提交…' : '确认驳回'}
+                                </button>
+                                <button
+                                  tabIndex={0}
+                                  type="button"
+                                  className="uni-button"
+                                  disabled={rejectBusy}
+                                  onClick={() => {
+                                    preparedRef.current?.cancel()
+                                    setPreparedReject(null)
+                                    setRejectError('')
+                                  }}
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            )}
+                            {rejectError && (
+                              <p className="uni-reject-error" role="alert">
+                                {rejectError}
+                              </p>
+                            )}
+                          </div>
+                        )
+                      }
                       const needsReason = REASON_ACTIONS.has(action)
                       return (
                         <ConfirmAction

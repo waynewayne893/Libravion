@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 import { productAgentIds } from '../productAgents.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
 import { roleNames, type Agent, type Role } from '../workflow/contract.ts'
+import type { LayoutReview, ProposedLayout } from '../workflow/layout.ts'
 import {
   builtinConstellations,
   parseConstellationProposal,
@@ -44,6 +45,9 @@ export type ConstellationProps = CollaborationActions & {
   // The proposal that is read right now, or null when there is none. The
   // canvas draws it as a ghost and never writes it down.
   onProposalChange?: ((proposal: ConstellationProposal | null) => void) | undefined
+  // De-jargonized manual draft orchestration wired to workflow/host.ts proposeLayout().
+  onProposeLayout?: ((layout: ProposedLayout, review: LayoutReview) => void) | undefined
+  onAddAgent?: ((agent: Agent) => void) | undefined
 }
 
 // A sample proposal, so the flow can be read without an agent behind it.
@@ -466,12 +470,18 @@ export function Constellation({
   onSaveProposal,
   onCopyTemplate,
   onProposalChange,
+  onProposeLayout,
+  onAddAgent,
   onDraft,
   onCapture,
   captureKey,
 }: ConstellationProps) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
+  const [draftGoal, setDraftGoal] = useState('')
+  const [draftParallel, setDraftParallel] = useState(1)
+  const [draftAgent, setDraftAgent] = useState<Agent>('codex')
+  const [draftError, setDraftError] = useState('')
   const [importText, setImportText] = useState('')
   const [exportText, setExportText] = useState('')
   const [proposalText, setProposalText] = useState('')
@@ -544,8 +554,127 @@ export function Constellation({
     setProposalIssues([])
     setProposalSource(template.builtin ? null : template.id)
   }
+  const submitManualDraft = () => {
+    if (!onProposeLayout) return
+    const goal = draftGoal.trim()
+    if (!goal) {
+      setDraftError('请填写这次协作要达成的目标。')
+      return
+    }
+    if (space.planets.length === 0) {
+      setDraftError('请先添加一个 Agent 节点。')
+      return
+    }
+    const missingRole = space.planets.find((planet) => !planet.role)
+    if (missingRole) {
+      setDraftError('请先为「' + missingRole.name + '」指定角色。')
+      return
+    }
+    setDraftError('')
+    const layout: ProposedLayout = {
+      goal,
+      planets: space.planets.map((planet) => ({
+        key: planet.id,
+        name: planet.name,
+        role: planet.role,
+        goal: (planet.goal ?? '').trim() || planet.name,
+        acceptance: '核对交付依据并确认结果',
+      })),
+      routes: space.routes.map((route) => ({
+        key: route.id,
+        sourceKey: route.sourcePlanetId,
+        targetKey: route.targetPlanetId,
+        kind: route.kind,
+      })),
+    }
+    onProposeLayout(layout, { goal, issues: [], parallel: draftParallel })
+  }
   return (
     <aside className="universe-inspector uni-tpl" aria-label="星座模板">
+      {onProposeLayout && (
+        <section className="uni-tpl-group" aria-label="手动编排星图草稿">
+          <h4>手动编排星图草稿</h4>
+          <p className="uni-tpl-boundary">
+            将当前画布编排为待审阅草稿：起始为零轮次，确认后仍需在草稿页核对每个步骤的 Agent、模型与预算。
+          </p>
+          {onAddAgent && (
+            <div className="uni-tpl-actions">
+              <select
+                aria-label="选择要添加的 Agent"
+                value={draftAgent}
+                onChange={(event) => setDraftAgent(event.target.value as Agent)}
+              >
+                {productAgentIds.map((agent) => (
+                  <option key={agent} value={agent}>
+                    {AGENT_DISPLAY_NAMES[agent]}
+                  </option>
+                ))}
+              </select>
+              <button
+                tabIndex={0}
+                type="button"
+                className="uni-button"
+                onClick={() => onAddAgent(draftAgent)}
+              >
+                添加 Agent
+              </button>
+            </div>
+          )}
+          <div className="uni-tpl-draft-relations" aria-label="指定协作关系">
+            <small>
+              指定协作关系（当前 {space.planets.length} 个 Agent · {space.routes.length} 条协作连线）
+            </small>
+            {space.routes.length > 0 ? (
+              <ul className="uni-detail-list">
+                {space.routes.map((route) => {
+                  const source = space.planets.find((p) => p.id === route.sourcePlanetId)?.name ?? route.sourcePlanetId
+                  const target = space.planets.find((p) => p.id === route.targetPlanetId)?.name ?? route.targetPlanetId
+                  return (
+                    <li key={route.id}>
+                      {source} → {target} · {routeKindLabels[route.kind] ?? route.kind}
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <p className="uni-cc-muted">尚未建立协作关系，可在画布中连接两个 Agent。</p>
+            )}
+          </div>
+          <label className="uni-field">
+            协作目标
+            <textarea
+              rows={2}
+              aria-label="草稿协作目标"
+              value={draftGoal}
+              placeholder="用一句话说明这组 Agent 要共同完成什么"
+              onChange={(event) => setDraftGoal(event.target.value)}
+            />
+          </label>
+          <label className="uni-field">
+            并发上限
+            <select
+              aria-label="草稿并发上限"
+              value={String(draftParallel)}
+              onChange={(event) => setDraftParallel(Number(event.target.value))}
+            >
+              {[1, 2, 3, 4].map((value) => (
+                <option key={value} value={value}>
+                  最多 {value} 个并行
+                </option>
+              ))}
+            </select>
+          </label>
+          {draftError && <p className="uni-cc-muted" role="alert">{draftError}</p>}
+          <button
+            tabIndex={0}
+            type="button"
+            className="uni-button is-primary"
+            onClick={submitManualDraft}
+          >
+            确认并执行
+          </button>
+        </section>
+      )}
       {(onDraft || onCapture || structures.length > 0) &&
         <CollaborationCards key={captureKey ?? space.id} templates={structures} onDraft={onDraft} onCapture={onCapture}
           save={onSaveProposal} remove={onDeleteTemplate} output={item=>setExportText(onExport(item))} />}

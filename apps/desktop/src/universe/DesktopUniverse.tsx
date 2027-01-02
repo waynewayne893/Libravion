@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as host from '../workflow/host'
 import type { CollaborationTemplate } from '../workflow/collaboration'
-import { type Agent, type Flow, type WorkflowPanelProps } from '../workflow/contract'
+import { type Agent, type EventPage, type Flow, type WorkflowPanelProps } from '../workflow/contract'
+import type { LayoutReview, ProposedLayout } from '../workflow/layout'
 import { Editor, type Draft } from '../workflow/Editor'
 import { Run } from '../workflow/Run'
-import { currentSpace, expired, inspect, suggestFirst, type WorkflowScope } from './workflowScope'
+import { currentSpace, expired, inspect, prepareCanvasRejection, suggestFirst, type WorkflowScope } from './workflowScope'
 import { projectProductivity, type PanelObservation } from './adapters/productivity'
 import { nodeActionLabels } from './adapters/workflow'
 import './workflowDialog.css'
@@ -188,6 +189,26 @@ export default function DesktopUniverse({ projectId, projectName, sessions, open
         setPage({view:'edit',scope,draft:{...draft,prior:null}})
     })
   }
+  function onProposeLayout(layout: ProposedLayout, review: LayoutReview, scope: WorkflowScope) {
+    void perform(scope, async (project, current) => {
+      const draft = await host.proposeLayout(project, layout, review)
+      if (current() && latest.current.panel?.projectId === project)
+        setPage({ view: 'edit', scope, draft: { ...draft, prior: null } })
+    })
+  }
+  async function onPrepareRejection(planetId: string, reason: string, scope: WorkflowScope) {
+    if (projectId === null || !alive.current || latest.current.panel?.projectId !== projectId) {
+      throw new Error(expired)
+    }
+    return prepareCanvasRejection(scope, projectId, planetId, reason, host)
+  }
+  async function onLoadEarlierEvents(before: number, scope: WorkflowScope): Promise<EventPage> {
+    if (projectId === null || !alive.current) throw new Error(expired)
+    currentSpace(scope, projectId)
+    const ref = scope.projection.observed
+    if (!ref || ref.projectId !== projectId) throw new Error(expired)
+    return host.earlierEvents(projectId, { id: ref.id, revision: ref.revision }, before)
+  }
   function map(flow: Flow) {
     if (!page || page.view !== 'run') return
     const scope = page.scope
@@ -208,7 +229,7 @@ export default function DesktopUniverse({ projectId, projectName, sessions, open
         adapter={reader} narrow={narrow} covered={!!page && !!panel}
         energy={panel?.energy}
         panelObservation={panelObservation}
-        {...(panel ? { onRequestAction, onRequestControl, onTakeOverNode, onOpenWorkflow, onProposeGoal, onCaptureTemplate, onProposeTemplate } : {})}
+        {...(panel ? { onRequestAction, onRequestControl, onTakeOverNode, onOpenWorkflow, onProposeGoal, onCaptureTemplate, onProposeTemplate, onProposeLayout, onPrepareRejection, onLoadEarlierEvents } : {})}
         sessionAction={(node, scope) => {
           const id = scope.space.planets.find(planet => planet.nodeId === node.id)?.id
           if (!id || !workflowSession(sessions, projectId, node.agent, node.sessionId)) return

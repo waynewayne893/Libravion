@@ -9,8 +9,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { productAgentIds } from '../productAgents.ts'
 import type { CollaborationTemplate } from '../workflow/collaboration.ts'
 import type { EnergyFrame } from '../workflow/energy.ts'
+import type { LayoutReview, ProposedLayout } from '../workflow/layout.ts'
 import type { WorkflowScope } from './workflowScope.ts'
-import type { Agent } from '../workflow/contract.ts'
+import type { Agent, EventPage } from '../workflow/contract.ts'
+import type { PreparedRejection } from './Inspector'
+import { frameAt, replayCursor, withEarlierEvents, type LedgerTimeline, type ReplayCursor } from './adapters/replay.ts'
 import { AGENT_DISPLAY_NAMES } from '../agentCapability.ts'
 import { AgentLogo } from '../AgentLogo'
 import { SpaceCanvas } from './SpaceCanvas'
@@ -94,6 +97,9 @@ export type UniverseViewProps = {
   onRequestAction?: (planetId: string, action: string, scope: WorkflowScope, reason?: string) => void
   onRequestControl?: (control: string, scope: WorkflowScope) => void
   onTakeOverNode?: (planetId: string, scope: WorkflowScope) => void
+  onProposeLayout?: (layout: ProposedLayout, review: LayoutReview, scope: WorkflowScope) => void
+  onPrepareRejection?: (planetId: string, reason: string, scope: WorkflowScope) => Promise<PreparedRejection>
+  onLoadEarlierEvents?: (before: number, scope: WorkflowScope) => Promise<EventPage>
   onOpenWorkflow?: (scope: WorkflowScope, handoffFrom?: string) => void
   covered?: boolean
   // The energy of the project, as the host read it. It is read only: the
@@ -140,6 +146,9 @@ export function UniverseView({
   onRequestAction,
   onRequestControl,
   onTakeOverNode,
+  onProposeLayout,
+  onPrepareRejection,
+  onLoadEarlierEvents,
   onProposeGoal,
   onCaptureTemplate,
   onProposeTemplate,
@@ -198,6 +207,10 @@ export function UniverseView({
   // The step of the replay on screen, or null while the space shows the
   // live run.
   const [replayStep, setReplayStep] = useState<number | null>(null)
+  const [replayCursorState, setReplayCursorState] = useState<ReplayCursor | null>(null)
+  const [mergedEarlier, setMergedEarlier] = useState<{ key: string; timeline: LedgerTimeline } | null>(null)
+  const [loadingEarlier, setLoadingEarlier] = useState(false)
+  const [earlierError, setEarlierError] = useState<string | null>(null)
   // The run that follows the space on its own. It stays off until the
   // reader asks for it.
   const [follow, setFollow] = useState(false)
@@ -226,7 +239,19 @@ export function UniverseView({
   const projection = observation && observation.space === space && observation.refresh === nonce
     ? observation.value : emptyProjection
   const { planets: statuses, routes: routeStatuses, mode, note, nodes = {}, choices = [],
-    details = {}, controls = [], context = null, projectBudget = null, gates = [], issues = [] } = projection
+    details = {}, controls = [], context = null, projectBudget = null, gates = [], issues = [],
+    timeline: baseLedgerTimeline = null } = projection
+  const ledgerKey = JSON.stringify([space?.id ?? null, projection.observed?.id ?? null, projection.observed?.revision ?? null])
+  const ledgerTimeline = mergedEarlier && mergedEarlier.key === ledgerKey
+    ? mergedEarlier.timeline
+    : baseLedgerTimeline
+
+  useEffect(() => {
+    setMergedEarlier(null)
+    setReplayCursorState(null)
+    setEarlierError(null)
+    setLoadingEarlier(false)
+  }, [ledgerKey])
 
   // The instances that wait for a human, or that failed. They are the ones
   // the canvas points at, in both views.
@@ -242,15 +267,19 @@ export function UniverseView({
     () => mergeTimeline({ planets: space?.planets ?? [], details }),
     [space?.planets, details],
   )
-  const replaying = replayStep !== null
+  const replaying = replayCursorState !== null || replayStep !== null
   // While a past step is on screen the space shows the run as it was, and
   // every write of the space is locked.
-  const boardStatuses = useMemo(
-    () => (replayStep === null
-      ? statuses
-      : timelineStatusAt({ timeline, step: replayStep, live: statuses })),
-    [replayStep, statuses, timeline],
-  )
+  const boardStatuses = useMemo(() => {
+    if (ledgerTimeline && replayCursorState) {
+      const frame = frameAt(ledgerTimeline, replayCursorState)
+      if (frame) return frame.planets
+    }
+    if (replayStep !== null) {
+      return timelineStatusAt({ timeline, step: replayStep, live: statuses })
+    }
+    return statuses
+  }, [ledgerTimeline, replayCursorState, replayStep, statuses, timeline])
   const nameOfPlanet = useCallback(
     (planetId: string) => space?.planets.find((planet) => planet.id === planetId)?.name ?? planetId,
     [space?.planets],
@@ -726,9 +755,20 @@ export function UniverseView({
           ? () => onTakeOverNode(id, bound)
           : undefined
       },
+      reject: id => {
+        const canReject = Boolean(details[id]?.allowed.includes('reject'))
+        return canReject && bound && !replaying
+          ? () => {
+              dispatch({ type: 'select/planet', id })
+              setPanel('inspector')
+              setDrawerPinned(true)
+              setFocusRequest((current) => ({ id, nonce: (current?.nonce ?? 0) + 1 }))
+            }
+          : undefined
+      },
       handoff,
     }),
-    [nodes, open, handoff, bound, onOpenWorkflow, onTakeOverNode, replaying],
+    [nodes, details, open, handoff, bound, onOpenWorkflow, onTakeOverNode, replaying, dispatch],
   )
 
   // The proposal that is read in the constellation panel is previewed over
@@ -1203,6 +1243,42 @@ export function UniverseView({
             step={replayStep}
             nameOf={nameOfPlanet}
             onStep={setReplayStep}
+            ledgerTimeline={ledgerTimeline}
+            cursorSeq={replayCursorState?.seq ?? null}
+            loadingEarlier={loadingEarlier}
+            earlierError={earlierError}
+            onSelectSeq={(seq) => {
+              if (!ledgerTimeline || seq === null) {
+                setReplayCursorState(null)
+                return
+              }
+              setReplayCursorState(replayCursor(ledgerTimeline, seq))
+            }}
+            onLoadEarlier={ledgerTimeline && ledgerTimeline.earlierBefore !== null && bound && onLoadEarlierEvents
+              ? () => {
+                  const before = ledgerTimeline.earlierBefore
+                  if (before === null || loadingEarlier) return
+                  const anchor = replayCursor(ledgerTimeline, before)
+                  const activeKey = ledgerKey
+                  setLoadingEarlier(true)
+                  setEarlierError(null)
+                  void onLoadEarlierEvents(before, bound)
+                    .then((page) => {
+                      const next = withEarlierEvents(ledgerTimeline, anchor, page)
+                      if (!next) {
+                        setEarlierError('未能合并更早事件，请刷新状态后重试。')
+                        return
+                      }
+                      setMergedEarlier({ key: activeKey, timeline: next })
+                    })
+                    .catch(() => {
+                      setEarlierError('未能加载更早事件，请稍后重试。')
+                    })
+                    .finally(() => {
+                      setLoadingEarlier(false)
+                    })
+                }
+              : undefined}
           />
         </div>
         {note && mode === 'fixture' && (
@@ -1416,6 +1492,9 @@ export function UniverseView({
               () => onCaptureTemplate(bound) : undefined}
             onDraft={scope && onProposeTemplate ?
               (doc, goal) => onProposeTemplate(doc, goal, scope) : undefined}
+            onProposeLayout={scope && onProposeLayout && !replaying ?
+              (layoutDraft, review) => onProposeLayout(layoutDraft, review, scope) : undefined}
+            onAddAgent={!replaying ? addInstance : undefined}
             templates={templates}
             onSaveTemplate={saveTemplate}
             onDeleteTemplate={deleteTemplate}
@@ -1463,6 +1542,8 @@ export function UniverseView({
             sessionAction={open}
             onTakeOverNode={bound && onTakeOverNode && !replaying ?
               planetId => onTakeOverNode(planetId, bound) : undefined}
+            onPrepareRejection={bound && onPrepareRejection && !replaying ?
+              (planetId, reason) => onPrepareRejection(planetId, reason, bound) : undefined}
             onRequestAction={bound && onRequestAction ?
               (planetId, action, _scope, reason) => onRequestAction(planetId, action, bound, reason) : undefined}
             onRequestControl={bound && onRequestControl ? control => onRequestControl(control, bound) : undefined}

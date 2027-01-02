@@ -279,10 +279,11 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
   // shape of a space.
   const review = locked ? undefined : actions?.review(planet.id)
   const takeOver = locked ? undefined : actions?.takeOver?.(planet.id)
+  const reject = locked ? undefined : actions?.reject?.(planet.id)
   const canHandoff = Boolean(!locked && !review && editable && actions)
   // The plate opens for the reader who picked the instance, and for the
   // reader who pinned it open.
-  const open = Boolean((selected || pinned) && (session || canHandoff || review || takeOver))
+  const open = Boolean((selected || pinned) && (session || canHandoff || review || takeOver || reject))
   const ring = ringState(status as PodStatus)
   const word = podStatusLabel({ status: status as PodStatus, phase, executionObserved, nodeState })
   return (
@@ -402,6 +403,8 @@ export function UniversePlanetNode({ data, selected }: NodeProps<UniverseFlowNod
                   onClick={e => { e.stopPropagation(); review() }}>交接成果</button>}
                 {takeOver && <button tabIndex={0} type="button" className="uni-pod-action nodrag"
                   onClick={e => { e.stopPropagation(); takeOver() }}>人工接管</button>}
+                {reject && <button tabIndex={0} type="button" className="uni-pod-action nodrag"
+                  onClick={e => { e.stopPropagation(); reject() }}>驳回</button>}
                 {canHandoff && (
                   <button
                     tabIndex={0}
