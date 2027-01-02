@@ -66,8 +66,39 @@ const SAMPLE_PROPOSAL = JSON.stringify(
   2,
 )
 
+// What the host declared about an instance. A field it did not declare
+// says so: the view writes no default and no estimate.
+const COMPLEXITY_LABELS: Record<string, string> = {
+  routine: '简单',
+  standard: '常规',
+  complex: '复杂',
+}
+const PREFERENCE_LABELS: Record<string, string> = {
+  balanced: '不限',
+  planning: '旗舰规划',
+  economy: '低成本执行',
+}
+
+// The backup the host named. An explicit null means the host declared
+// there is none; an absent field means it said nothing about it.
+function declaredFallback(fallback: ConstellationPlanet['fallback']): string {
+  if (fallback === undefined) return '宿主未声明'
+  if (fallback === null) return '宿主声明无回退'
+  return AGENT_DISPLAY_NAMES[fallback]
+}
+
+function declaredEnergy(energy: ConstellationPlanet['energy']): string {
+  if (!energy) return '宿主未声明'
+  const parts = [PREFERENCE_LABELS[energy.preference] ?? energy.preference]
+  if (energy.complexity) parts.push(COMPLEXITY_LABELS[energy.complexity] ?? energy.complexity)
+  if (energy.candidate) parts.push(AGENT_DISPLAY_NAMES[energy.candidate.agent] + ' / ' + energy.candidate.model)
+  return parts.join(' · ')
+}
+
 // The editor of a proposal. The human edits it before it is used, so an
-// agent never changes a space by itself.
+// agent never changes a space by itself. The agent and the dependency
+// edges are the two things a person may change; what the host declared
+// about the acceptance, the backup and the energy is shown as it stands.
 function ProposalEditor({
   proposal,
   onChange,
@@ -79,6 +110,8 @@ function ProposalEditor({
   onConfirm: () => void
   onCancel: () => void
 }) {
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const setPlanet = (index: number, patch: Partial<ConstellationPlanet>) => {
     onChange({
       ...proposal,
@@ -89,6 +122,30 @@ function ProposalEditor({
   }
   const nameOf = (key: string) =>
     proposal.planets.find((planet) => planet.key === key)?.name ?? key
+  // A dependency edge between two instances of the proposal. It is part of
+  // the picture the human is editing, and of nothing else: it is written
+  // down only when the host takes the plan.
+  const addEdge = () => {
+    if (!from || !to || from === to) return
+    onChange({
+      ...proposal,
+      routes: [
+        ...proposal.routes,
+        {
+          key: 'edge-' + proposal.routes.length + '-' + from + '-' + to,
+          sourceKey: from,
+          targetKey: to,
+          kind: 'dependency',
+          label: '任务依赖',
+        },
+      ],
+    })
+    setFrom('')
+    setTo('')
+  }
+  const removeEdge = (key: string) => {
+    onChange({ ...proposal, routes: proposal.routes.filter((route) => route.key !== key) })
+  }
   return (
     <div className="uni-proposal">
       <label className="uni-field">
@@ -160,6 +217,11 @@ function ProposalEditor({
               value={planet.goal}
               onChange={(event) => setPlanet(index, { goal: event.target.value })}
             />
+            <span className="uni-tpl-declared">
+              验收：{planet.acceptance || '宿主未声明'} · 回退：
+              {declaredFallback(planet.fallback)} · 能量：
+              {declaredEnergy(planet.energy)}
+            </span>
           </li>
         ))}
       </ul>
@@ -168,9 +230,51 @@ function ProposalEditor({
         {proposal.routes.map((route) => (
           <li key={route.key}>
             {nameOf(route.sourceKey)} → {nameOf(route.targetKey)} · {routeKindLabels[route.kind]}
+            <button
+              tabIndex={0}
+              type="button"
+              className="uni-button"
+              aria-label={'移除 ' + nameOf(route.sourceKey) + ' 到 ' + nameOf(route.targetKey) + ' 的依赖'}
+              onClick={() => removeEdge(route.key)}
+            >
+              移除
+            </button>
           </li>
         ))}
       </ul>
+      <div className="uni-proposal-edges">
+        <select
+          aria-label="依赖起点"
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+        >
+          <option value="">起点</option>
+          {proposal.planets.map((planet) => (
+            <option key={planet.key} value={planet.key}>{planet.name}</option>
+          ))}
+        </select>
+        <span>→</span>
+        <select
+          aria-label="依赖终点"
+          value={to}
+          onChange={(event) => setTo(event.target.value)}
+        >
+          <option value="">终点</option>
+          {proposal.planets.map((planet) => (
+            <option key={planet.key} value={planet.key}>{planet.name}</option>
+          ))}
+        </select>
+        <button
+          tabIndex={0}
+          type="button"
+          className="uni-button"
+          disabled={!from || !to || from === to}
+          onClick={addEdge}
+        >
+          添加依赖边
+        </button>
+      </div>
+      <ProposalConstraints proposal={proposal} />
       <div className="uni-tpl-actions">
         <button
           tabIndex={0}
@@ -185,6 +289,33 @@ function ProposalEditor({
         </button>
       </div>
     </div>
+  )
+}
+
+// What the plan needs before it can run: the instances, the gates that
+// wait for a human, and what the host declared about each instance.
+function ProposalConstraints({ proposal }: { proposal: ConstellationProposal }) {
+  const gates = proposal.routes.filter((route) => route.kind === 'gate').length
+  const declared = (read: (planet: ConstellationPlanet) => boolean) =>
+    proposal.planets.filter(read).length + ' / ' + proposal.planets.length
+  return (
+    <details className="uni-tpl-constraints">
+      <summary>
+        约束与前提 · {proposal.planets.length} 实例 · {gates} 人工门禁
+      </summary>
+      <ul>
+        <li>模型声明：{declared((planet) => Boolean(planet.model))}</li>
+        <li>验收标准：{declared((planet) => Boolean(planet.acceptance))}</li>
+        <li>能量要求：{declared((planet) => Boolean(planet.energy))}</li>
+        <li>回退策略：{declared((planet) => planet.fallback !== undefined)}</li>
+        <li>
+          {gates > 0
+            ? '有 ' + gates + ' 处人工门禁，执行前须由人确认。'
+            : '没有人工门禁。'}
+        </li>
+        <li>目标是「{proposal.goal || '宿主未声明'}」。</li>
+      </ul>
+    </details>
   )
 }
 
@@ -384,6 +515,10 @@ export function Constellation({
     setProposalIssues(parsed.issues)
   }
 
+  // The plan becomes a template of this device. The host's own interface
+  // takes a collaboration structure (steps and a policy), not a layout of
+  // instances and lines, so a layout plan is not handed over here: the
+  // gap is written down in TRACK-C-NEXT.md as a request to Track B.
   const confirmProposal = () => {
     if (!proposal) return
     onSaveProposal(
@@ -401,6 +536,7 @@ export function Constellation({
     setProposal({
       name: template.name,
       description: template.description,
+      goal: template.goal ?? '',
       rationale: template.rationale,
       planets: template.planets,
       routes: template.routes,
@@ -533,6 +669,28 @@ export function Constellation({
               setProposalIssues([])
             }}
           />
+        )}
+      </section>
+
+      <section className="uni-tpl-group">
+        <h4>保存为可复用方法</h4>
+        <p className="uni-tpl-boundary">
+          只保存协作结构：不含私人会话、账户凭据与项目预算，也不授予执行权限。
+        </p>
+        <button
+          tabIndex={0}
+          type="button"
+          className="uni-button"
+          disabled={!onCapture}
+          title={onCapture ? undefined : '当前模式仅预览结构，连接工作流宿主后可执行/保存'}
+          onClick={() => {
+            if (onCapture) void onCapture()
+          }}
+        >
+          保存为可复用方法
+        </button>
+        {!onCapture && (
+          <p className="uni-cc-muted">当前模式仅预览结构，连接工作流宿主后可执行/保存。</p>
         )}
       </section>
 

@@ -1,0 +1,278 @@
+{
+  "label": "run",
+  "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
+  "generatedAt": "2027-01-02T03:03:59.114Z",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "sizes": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 900,
+      "height": 700
+    }
+  ],
+  "states": [
+    {
+      "name": "800x560_universe-dark-800x560",
+      "file": "800x560_universe-dark-800x560.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 342,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {
+        "50": 1
+      },
+      "intervals": {
+        "50": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": null
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": false,
+      "surface": {
+        "expected": ".uni-planet",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion Universe 2.5D 验证页（仅开发用）",
+      "visibilityAtSample": "hidden",
+      "visibilityState": "hidden",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "800x560_universe-light-800x560",
+      "file": "800x560_universe-light-800x560.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 342,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {
+        "50": 1
+      },
+      "intervals": {
+        "50": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": null
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": false,
+      "surface": {
+        "expected": ".uni-planet",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion Universe 2.5D 验证页（仅开发用）",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "800x560_universe-narrow-dark-800x560",
+      "file": "800x560_universe-narrow-dark-800x560.png",
+      "lagComparable": true,
+      "requestedTheme": "light",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 342,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {
+        "50": 1
+      },
+      "intervals": {
+        "50": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": null
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": false,
+      "surface": {
+        "expected": ".uni-planet",
+        "mounted": true
+      },
+      "theme": "light",
+      "themePreference": "light",
+      "title": "Libravion Universe 2.5D 验证页（仅开发用）",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "800x560_universe-xray-dark-800x560",
+      "file": "800x560_universe-xray-dark-800x560.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 382,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {
+        "50": 1
+      },
+      "intervals": {
+        "50": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": null
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": false,
+      "surface": {
+        "expected": ".universe[data-xray='energy']",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion Universe 2.5D 验证页（仅开发用）",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    },
+    {
+      "name": "800x560_universe-replay-dark-800x560",
+      "file": "800x560_universe-replay-dark-800x560.png",
+      "lagComparable": true,
+      "requestedTheme": "dark",
+      "afterResult": "",
+      "bodyFontFamily": "-apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, PingFang SC, Hiragino Sans GB, Microsoft YaHei UI, Noto Sans CJK SC, system-ui, sans-serif",
+      "clientHeight": 560,
+      "clientWidth": 800,
+      "devicePixelRatio": 2,
+      "domNodes": 337,
+      "drag": [],
+      "dragRegions": 0,
+      "errors": [],
+      "frozenAnimations": false,
+      "harnessError": null,
+      "harnessReady": "1",
+      "hasFocus": false,
+      "innerWidth": 800,
+      "intervalFires": {
+        "50": 1
+      },
+      "intervals": {
+        "50": 1,
+        "30000": 1
+      },
+      "keyboardPanes": {
+        "activity": null,
+        "conversation": null,
+        "rail": null
+      },
+      "lag": {},
+      "overflow": [],
+      "overflowCount": 0,
+      "scriptResult": "",
+      "scrollbarWidth": 0,
+      "scrollHeight": 560,
+      "scrollWidth": 800,
+      "shellPresent": false,
+      "surface": {
+        "expected": ".universe.is-replay",
+        "mounted": true
+      },
+      "theme": "dark",
+      "themePreference": "dark",
+      "title": "Libravion Universe 2.5D 验证页（仅开发用）",
+      "visibilityAtSample": "visible",
+      "visibilityState": "visible",
+      "watch": {},
+      "attempts": 1
+    }
+  ]
+}

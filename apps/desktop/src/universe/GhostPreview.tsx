@@ -13,10 +13,17 @@ function shortName(name: string): string {
   return name.length > 9 ? name.slice(0, 8) + '…' : name
 }
 
+// The goal of an instance is cut the same way: the ghost is a picture, not
+// a text to read.
+function shortGoal(goal: string): string {
+  const text = goal.trim()
+  return text.length > 22 ? text.slice(0, 21) + '…' : text
+}
+
 export function GhostPreview({ drawing }: { drawing: GhostDrawing }) {
   // The stage keeps every card whole: the margin is measured from the
   // centre of a card, so a card at the edge of the drawing is not cut.
-  const stage = ghostStage(drawing)
+  const stage = ghostStage(drawing, { podHeight: 68 })
   const places = new Map(stage.pods.map((pod) => [pod.key, pod]))
   const at = (key: string) => places.get(key) ?? null
   return (
@@ -73,6 +80,21 @@ export function GhostPreview({ drawing }: { drawing: GhostDrawing }) {
               <text className="uni-ghost-role" x={left + 26} y={pod.y + 12}>
                 {role ?? '未设定角色'}
               </text>
+              {pod.goal && (
+                <text className="uni-ghost-goal" x={left + 26} y={pod.y + 27}>
+                  {shortGoal(pod.goal)}
+                </text>
+              )}
+              {pod.gate && (
+                <text
+                  className="uni-ghost-gate"
+                  x={left + pod.width - 8}
+                  y={pod.y + 27}
+                  textAnchor="end"
+                >
+                  人工门禁
+                </text>
+              )}
             </g>
           )
         })}

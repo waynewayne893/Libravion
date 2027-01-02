@@ -10,7 +10,9 @@
 
 import { useState, type RefObject } from 'react'
 import type { UniverseRuntime } from './store.ts'
-import type { Space, SpaceId } from './model.ts'
+import type { PlanetStatus, Space, SpaceId } from './model.ts'
+import ConstellationMiniMap from './ConstellationMiniMap.tsx'
+import { galaxyStatusLine } from './podView.ts'
 
 export type SpaceManagerProps = {
   runtime: UniverseRuntime
@@ -31,6 +33,10 @@ export type SpaceManagerProps = {
   onCopy: (id: SpaceId) => void
   onArchive: (id: SpaceId, archived: boolean) => void
   onRemove: (id: SpaceId) => void
+  // The state of the instances of the space that is open, as the host
+  // reported it. The other spaces carry no light: the host did not
+  // report them.
+  statuses?: Readonly<Record<string, PlanetStatus>> | null | undefined
 }
 
 type SpaceItemProps = {
@@ -38,6 +44,7 @@ type SpaceItemProps = {
   active: boolean
   editing: boolean
   draft: string
+  statuses: Readonly<Record<string, PlanetStatus>> | null | undefined
   onActivate: (id: SpaceId) => void
   onStartEdit: (id: SpaceId | null) => void
   onDraft: (value: string) => void
@@ -52,6 +59,7 @@ function SpaceItem({
   active,
   editing,
   draft,
+  statuses,
   onActivate,
   onStartEdit,
   onDraft,
@@ -66,6 +74,26 @@ function SpaceItem({
         'uni-space' + (active ? ' is-active' : '') + (space.archived ? ' is-archived' : '')
       }
     >
+      {/* The small map of the space: the real places of its
+          instances, and the light of the state the host reported. */}
+      <span className="uni-space-map">
+        <ConstellationMiniMap
+          planets={space.planets.map((planet) => ({
+            key: planet.id,
+            agent: planet.agent,
+            x: planet.x,
+            y: planet.y,
+          }))}
+          routes={space.routes.map((route) => ({
+            sourceKey: route.sourcePlanetId,
+            targetKey: route.targetPlanetId,
+            kind: route.kind,
+          }))}
+          width={104}
+          height={52}
+          statuses={active ? statuses : null}
+        />
+      </span>
       {editing ? (
         <input
           className="uni-space-input"
@@ -92,6 +120,7 @@ function SpaceItem({
           <small>
             {space.planets.length} 实例 · {space.routes.length} 连线
           </small>
+          <small className="uni-space-state">{galaxyStatusLine(active ? statuses : null)}</small>
         </button>
       )}
       <span className="uni-space-actions">
@@ -140,6 +169,7 @@ export function SpaceManager({
   onCopy,
   onArchive,
   onRemove,
+  statuses,
 }: SpaceManagerProps) {
   const [editing, setEditing] = useState<SpaceId | null>(null)
   const [draft, setDraft] = useState('')
@@ -176,6 +206,7 @@ export function SpaceManager({
       active={space.id === runtime.document.activeSpaceId}
       editing={editing === space.id}
       draft={draft}
+      statuses={statuses}
       onActivate={onActivate}
       onStartEdit={startEdit}
       onDraft={setDraft}

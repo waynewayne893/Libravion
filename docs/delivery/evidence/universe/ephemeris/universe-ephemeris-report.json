@@ -1,0 +1,357 @@
+{
+  "generatedAt": "2027-01-02T02:58:51.833Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "mid": {
+      "canvas": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720
+      },
+      "catHitsPlate": [],
+      "cores": 4,
+      "plates": 4,
+      "cats": [
+        "CDX·01\n协调者",
+        "AGY·01\n复核者",
+        "DSK·01\n复核者",
+        "GRK·01\n整合者"
+      ],
+      "glyphs": [
+        "rgb(102, 217, 232)",
+        "rgb(233, 236, 239)",
+        "rgb(56, 217, 169)",
+        "rgb(192, 235, 117)"
+      ],
+      "flags": [
+        {
+          "text": "成果待验收",
+          "shown": false
+        }
+      ],
+      "platesGone": false,
+      "bodies": [
+        "none",
+        "none",
+        "none",
+        "none"
+      ],
+      "corePairs": 0,
+      "cut": 0,
+      "covered": [],
+      "zoom": "near",
+      "stars": "block",
+      "halo": "radial-gradient(130% 100% at 0% 0%, rgba(30, 58, 138, 0.08), rgba(0, 0, 0, 0) 62%), radial-gradient(130% 100% at 100% 100%, rgba(30, 58, 138, 0.08), rgba(0, 0, 0, 0) 62%)",
+      "grid": "none",
+      "xray": 0,
+      "scroll": {
+        "width": 1280,
+        "client": 1280
+      }
+    },
+    "anchors": [
+      32,
+      32,
+      32,
+      32,
+      32,
+      32,
+      32,
+      32
+    ],
+    "peek": {
+      "display": "block",
+      "summary": "成果已提交，等待人工验收"
+    },
+    "pinned": {
+      "pinned": "true",
+      "body": "block"
+    },
+    "geom": {
+      "catBox": {
+        "l": 2,
+        "r": 62,
+        "t": 393,
+        "b": 422
+      },
+      "catText": {
+        "l": 3,
+        "r": 61,
+        "t": 394,
+        "b": 421
+      },
+      "plate": {
+        "l": 70,
+        "r": 236,
+        "t": 323,
+        "b": 402
+      },
+      "catText2": "CDX·01\n协调者"
+    },
+    "paper": {
+      "canvas": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720
+      },
+      "catHitsPlate": [],
+      "cores": 4,
+      "plates": 4,
+      "cats": [
+        "CDX·01\n协调者",
+        "AGY·01\n复核者",
+        "DSK·01\n复核者",
+        "GRK·01\n整合者"
+      ],
+      "glyphs": [
+        "rgb(11, 114, 133)",
+        "rgb(52, 58, 64)",
+        "rgb(8, 127, 91)",
+        "rgb(92, 148, 13)"
+      ],
+      "flags": [
+        {
+          "text": "成果待验收",
+          "shown": false
+        }
+      ],
+      "platesGone": false,
+      "bodies": [
+        "none",
+        "none",
+        "none",
+        "none"
+      ],
+      "corePairs": 0,
+      "cut": 0,
+      "covered": [],
+      "zoom": "near",
+      "stars": "none",
+      "halo": "none",
+      "grid": "none",
+      "xray": 0,
+      "scroll": {
+        "width": 1280,
+        "client": 1280
+      }
+    },
+    "xray": {
+      "canvas": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720
+      },
+      "catHitsPlate": [],
+      "cores": 4,
+      "plates": 4,
+      "cats": [
+        "CDX·01\n协调者",
+        "AGY·01\n复核者",
+        "DSK·01\n复核者",
+        "GRK·01\n整合者"
+      ],
+      "glyphs": [
+        "rgb(102, 217, 232)",
+        "rgb(233, 236, 239)",
+        "rgb(56, 217, 169)",
+        "rgb(192, 235, 117)"
+      ],
+      "flags": [
+        {
+          "text": "成果待验收",
+          "shown": false
+        }
+      ],
+      "platesGone": false,
+      "bodies": [
+        "none",
+        "none",
+        "none",
+        "none"
+      ],
+      "corePairs": 0,
+      "cut": 0,
+      "covered": [],
+      "zoom": "mid",
+      "stars": "block",
+      "halo": "radial-gradient(130% 100% at 0% 0%, rgba(30, 58, 138, 0.08), rgba(0, 0, 0, 0) 62%), radial-gradient(130% 100% at 100% 100%, rgba(30, 58, 138, 0.08), rgba(0, 0, 0, 0) 62%)",
+      "grid": "none",
+      "xray": 4,
+      "scroll": {
+        "width": 1280,
+        "client": 1280
+      }
+    },
+    "far": {
+      "canvas": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720
+      },
+      "catHitsPlate": [],
+      "cores": 20,
+      "plates": 20,
+      "cats": [
+        "CDX·04",
+        "DSK·04",
+        "AGY·04",
+        "MMX·04",
+        "GRK·04",
+        "CDX·04",
+        "DSK·04",
+        "AGY·04",
+        "MMX·04",
+        "GRK·04",
+        "CDX·04",
+        "DSK·04",
+        "AGY·04",
+        "MMX·04",
+        "GRK·04",
+        "CDX·04",
+        "DSK·04",
+        "AGY·04",
+        "MMX·04",
+        "GRK·04"
+      ],
+      "glyphs": [
+        "rgb(102, 217, 232)",
+        "rgb(56, 217, 169)",
+        "rgb(233, 236, 239)",
+        "rgb(247, 131, 172)",
+        "rgb(192, 235, 117)",
+        "rgb(102, 217, 232)",
+        "rgb(56, 217, 169)",
+        "rgb(233, 236, 239)",
+        "rgb(247, 131, 172)",
+        "rgb(192, 235, 117)",
+        "rgb(102, 217, 232)",
+        "rgb(56, 217, 169)",
+        "rgb(233, 236, 239)",
+        "rgb(247, 131, 172)",
+        "rgb(192, 235, 117)",
+        "rgb(102, 217, 232)",
+        "rgb(56, 217, 169)",
+        "rgb(233, 236, 239)",
+        "rgb(247, 131, 172)",
+        "rgb(192, 235, 117)"
+      ],
+      "flags": [
+        {
+          "text": "失败",
+          "shown": true
+        }
+      ],
+      "platesGone": true,
+      "bodies": [
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none"
+      ],
+      "corePairs": 0,
+      "cut": 20,
+      "covered": [],
+      "zoom": "far",
+      "stars": "block",
+      "halo": "radial-gradient(130% 100% at 0% 0%, rgba(30, 58, 138, 0.08), rgba(0, 0, 0, 0) 62%), radial-gradient(130% 100% at 100% 100%, rgba(30, 58, 138, 0.08), rgba(0, 0, 0, 0) 62%)",
+      "grid": "none",
+      "xray": 0,
+      "scroll": {
+        "width": 1280,
+        "client": 1280
+      }
+    },
+    "galaxy": {
+      "maps": 1,
+      "states": [
+        "1 成果待验收 · 1 运行中 · 1 已完成 · 1 状态未知"
+      ],
+      "lights": 4
+    },
+    "galaxySpaces": {
+      "spaces": 2,
+      "maps": 2
+    },
+    "narrow": {
+      "canvas": {
+        "l": 0,
+        "r": 800,
+        "t": 98,
+        "b": 560
+      },
+      "catHitsPlate": [],
+      "cores": 4,
+      "plates": 4,
+      "cats": [
+        "CDX·01\n协调者",
+        "AGY·01\n复核者",
+        "DSK·01\n复核者",
+        "GRK·01\n整合者"
+      ],
+      "glyphs": [
+        "rgb(102, 217, 232)",
+        "rgb(233, 236, 239)",
+        "rgb(56, 217, 169)",
+        "rgb(192, 235, 117)"
+      ],
+      "flags": [
+        {
+          "text": "成果待验收",
+          "shown": false
+        }
+      ],
+      "platesGone": false,
+      "bodies": [
+        "none",
+        "none",
+        "none",
+        "none"
+      ],
+      "corePairs": 0,
+      "cut": 0,
+      "covered": [],
+      "zoom": "mid",
+      "stars": "block",
+      "halo": "radial-gradient(130% 100% at 0% 0%, rgba(30, 58, 138, 0.08), rgba(0, 0, 0, 0) 62%), radial-gradient(130% 100% at 100% 100%, rgba(30, 58, 138, 0.08), rgba(0, 0, 0, 0) 62%)",
+      "grid": "none",
+      "xray": 0,
+      "scroll": {
+        "width": 800,
+        "client": 800
+      }
+    }
+  },
+  "screenshots": [
+    "01-ephemeris-mid-dark-1280x720.png",
+    "02-ephemeris-pinned-dark-1280x720.png",
+    "03-ephemeris-mid-light-1280x720.png",
+    "04-ephemeris-xray-near-1280x720.png",
+    "05-ephemeris-far-triage-1280x720.png",
+    "06-ephemeris-galaxy-switcher-1280x720.png",
+    "07-ephemeris-narrow-800x560.png"
+  ],
+  "console": []
+}

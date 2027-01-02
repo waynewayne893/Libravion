@@ -1,7 +1,7 @@
 // Dev-only entry for the Universe surface. It mounts the real component on
 // synthetic data, so the space can be exercised without a host, a project or
 // an account. Not referenced by index.html.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { productAgentIds, productForDisplay } from '../src/productAgents'
 import '../src/design-tokens.css'
@@ -80,13 +80,36 @@ const ATTENTION_EVENTS: Record<string, { label: string; state: string }> = {
   'planet-3': { label: '演示事件：复核结论等待人工确认', state: 'submitted' },
   'planet-4': { label: '演示事件：整合交付失败，等待重试', state: 'failed' },
 }
+// The sample can break an instance on demand, so the run that follows
+// the space on its own can be seen doing its work. The flag sits outside
+// the component, so every projection of the adapter reads it.
+const fault = { broken: false }
+
 const demoAdapter: UniverseAdapter = withObservation({
   ...baseAdapter,
   async project(space, projectId, refresh) {
     const projection = await baseAdapter.project(space, projectId, refresh)
-    if (!attention) return projection
     const planets = { ...projection.planets }
     const details = { ...projection.details }
+    if (fault.broken) {
+      const target = space.planets.find((item) => planets[item.id] !== 'failed')
+      if (target) {
+        planets[target.id] = 'failed'
+        details[target.id] = {
+          ...(details[target.id] ?? { inputs: [], outputs: [], events: [], allowed: [], tools: null, quota: null }),
+          events: [
+            {
+              id: 'event-fault',
+              at: 1767225600000,
+              label: '演示事件：这一步失败了',
+              state: 'failed',
+              agent: target.agent,
+            },
+          ],
+        }
+      }
+    }
+    if (!attention) return { ...projection, planets, details }
     for (const [planetId, status] of Object.entries(ATTENTION_STATES)) {
       if (!(planetId in planets)) continue
       planets[planetId] = status
@@ -203,6 +226,60 @@ const MULTIAGENT_DETAILS: Record<string, Record<string, unknown>> = {
 }
 
 // The identity of the run of every instance.
+// The five products of the project, as the host read them: the frame of
+// the project and the node of one instance carry the same slots.
+const MULTIAGENT_SLOTS = [
+  {
+    agent: 'codex',
+    ready: true,
+    models: ['gpt-6.3-astra'],
+    stoppable: 1,
+    resume: 'thread',
+    samples: [
+      {
+        group: 'Codex 订阅',
+        sampledAt: 1767000000000,
+        expires: 1767600000000,
+        allowed: true,
+        windows: [{ name: '5 小时窗口', remaining: 62, reset: 1767600000000 }],
+      },
+    ],
+  },
+  {
+    agent: 'antigravity',
+    ready: true,
+    models: ['gemini-4-neon'],
+    stoppable: 0,
+    resume: 'acp',
+    samples: [
+      {
+        group: 'Gemini Models',
+        sampledAt: 1767000000000,
+        expires: 1767600000000,
+        allowed: null,
+        windows: [{ name: '月度窗口', remaining: null, reset: null }],
+      },
+    ],
+  },
+  { agent: 'deepseek-harness', ready: false, models: [], stoppable: null, resume: null, samples: [] },
+  { agent: 'grok-build', ready: true, models: ['cursor-agent'], stoppable: 2, resume: 'acp', samples: [] },
+  { agent: 'minimax-code', ready: false, models: [], stoppable: null, resume: null, samples: [] },
+]
+
+// The budget of the project, as the host reports it: the rounds and the
+// concurrency it allows, and the limit that is already reached.
+const MULTIAGENT_BUDGET = {
+  projectId: 1,
+  revision: 6,
+  updatedAt: 1767000000000,
+  stamp: 'stamp-1',
+  limits: { maxAgentTurns: 2, parallel: 1 },
+  usedAgentTurns: 2,
+  outstanding: 1,
+  unknown: 0,
+  blocked: '已达并发上限',
+}
+
 const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
   'planet-1': {
     attempt: 1,
@@ -273,43 +350,7 @@ const MULTIAGENT_NODES: Record<string, Record<string, unknown>> = {
         { agent: 'antigravity', model: 'gemini-4-neon', checked: false, matches: false },
         { agent: 'grok-build', model: 'cursor-agent', checked: true, matches: false },
       ],
-      slots: [
-        {
-          agent: 'codex',
-          ready: true,
-          models: ['gpt-6.3-astra'],
-          stoppable: 1,
-          resume: 'thread',
-          samples: [
-            {
-              group: 'Codex 订阅',
-              sampledAt: 1767000000000,
-              expires: 1767600000000,
-              allowed: true,
-              windows: [{ name: '5 小时窗口', remaining: 62, reset: 1767600000000 }],
-            },
-          ],
-        },
-        {
-          agent: 'antigravity',
-          ready: true,
-          models: ['gemini-4-neon'],
-          stoppable: 0,
-          resume: 'acp',
-          samples: [
-            {
-              group: 'Gemini Models',
-              sampledAt: 1767000000000,
-              expires: 1767600000000,
-              allowed: null,
-              windows: [{ name: '月度窗口', remaining: null, reset: null }],
-            },
-          ],
-        },
-        { agent: 'deepseek-harness', ready: false, models: [], stoppable: null, resume: null },
-        { agent: 'grok-build', ready: true, models: ['cursor-agent'], stoppable: 2, resume: 'acp' },
-        { agent: 'minimax-code', ready: false },
-      ],
+      slots: MULTIAGENT_SLOTS,
     },
     lock: { requestId: 'req-0b44', attempt: 2, since: 1767000012000, reason: '回包未到达' },
   },
@@ -385,7 +426,16 @@ const multiagentAdapter: UniverseAdapter = withObservation({
           ],
         } as typeof projection.context)
       : projection.context
-    return { ...projection, planets, routes, details, nodes, context }
+    return {
+      ...projection,
+      planets,
+      routes,
+      details,
+      nodes,
+      context,
+      // The budget of the project, as the host reports it.
+      projectBudget: MULTIAGENT_BUDGET,
+    }
   },
 })
 
@@ -535,8 +585,32 @@ function Harness() {
   const [reduced, setReduced] = useState(false)
   const [narrow, setNarrow] = useState(false)
   const [scale, setScale] = useState(5)
+  // The sample breaks an instance on demand.
+  const [broken, setBroken] = useState(false)
   // The theme is written the same way the desktop shell writes it.
   const [theme, setTheme] = useState<'dark' | 'light'>('dark')
+  // The page announces that it is ready after the first render, so a probe
+  // never measures a page that has not mounted. The theme is written the
+  // same way the desktop shell writes it, so a probe reads the theme it
+  // asked for.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    // The page announces that it is ready once the space itself is there:
+    // the line of the run and the projection arrive a tick after the first
+    // paint, and a probe that measures earlier would find a shell.
+    const announce = () => { document.documentElement.dataset.harnessReady = '1' }
+    const fallback = window.setTimeout(announce, 1500)
+    const poll = window.setInterval(() => {
+      if (!document.querySelector('.uni-replay-range')) return
+      announce()
+      window.clearInterval(poll)
+      window.clearTimeout(fallback)
+    }, 50)
+    return () => {
+      window.clearInterval(poll)
+      window.clearTimeout(fallback)
+    }
+  }, [theme])
   return (
     <div className="harness">
       <div className="harness-tools">
@@ -571,6 +645,17 @@ function Harness() {
           窄窗
         </label>
         <label>
+          <input
+            type="checkbox"
+            checked={broken}
+            onChange={(event) => {
+              fault.broken = event.target.checked
+              setBroken(event.target.checked)
+            }}
+          />
+          让一个实例失败
+        </label>
+        <label>
           规模
           <select
             value={scale}
@@ -599,6 +684,7 @@ function Harness() {
       <div className="harness-surface">
         <span className="harness-synthetic">合成演示数据 · 非真实宿主</span>
         <UniverseView adapter={multiagent ? multiagentAdapter : demoAdapter}
+          energy={multiagent ? { projectId: 1, slots: MULTIAGENT_SLOTS } : undefined}
           projectId={1}
           projectName="临时项目"
           storage={storage}

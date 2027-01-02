@@ -294,13 +294,15 @@ test('a layout line never carries the light of a run', () => {
   )
 })
 
-test('the light of a running pod is cut to its band', () => {
+test('the arc of a running pod stays inside its core', () => {
   const css = readFileSync(new URL('../src/universe/universe.css', import.meta.url), 'utf8')
-  const rim = css.match(/\n\.uni-pod-rim\s*\{[^}]*\}/)
-  assert.ok(rim, 'the rim of the card has a rule')
-  assert.match(rim[0], /overflow:\s*hidden/, 'the band cuts the light that travels over it')
-  assert.match(rim[0], /border-radius:\s*2px/, 'the cut keeps the round edge of the band')
+  const spin = css.match(/\n\.uni-star-spin\s*\{[^}]*\}/)
+  assert.ok(spin, 'the turning arc has a rule')
+  assert.match(spin[0], /will-change:\s*transform/, 'the arc turns on its own layer')
+  const plate = css.match(/\n\.uni-star-plate\s*\{[^}]*\}/)
+  assert.ok(plate, 'the plate has a rule')
+  assert.match(plate[0], /border-radius:\s*2px/, 'the plate keeps the round edge of the band')
   const card = css.match(/\n\.uni-planet\s*\{[^}]*\}/)
-  assert.ok(card, 'the card has a rule')
-  assert.doesNotMatch(card[0], /overflow:\s*hidden/, 'the card itself never cuts its content')
+  assert.ok(card, 'the marker has a rule')
+  assert.doesNotMatch(card[0], /overflow:\s*hidden/, 'the marker itself never cuts its content')
 })

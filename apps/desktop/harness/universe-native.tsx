@@ -1,6 +1,6 @@
 // Dev-only browser exercise. The test runner provides a pipe to an isolated
 // Rust test and the two synthetic peers. Never replace a desktop IPC bridge.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../src/design-tokens.css'
 import '../src/styles.css'
@@ -15,15 +15,55 @@ import type { UnifiedSession } from '../src/unifiedSession'
 
 const test = window as unknown as {
   spacePeers: SessionChoice[]
-  spaceRequest: (msg: unknown) => Promise<void>
+  spaceRequest: (msg: unknown) => Promise<unknown>
   __TAURI_INTERNALS__: unknown
 }
-if (test.__TAURI_INTERNALS__ || !test.spaceRequest || !test.spacePeers) throw new Error('Missing synthetic peers')
-test.__TAURI_INTERNALS__ = {
-  invoke: (op: string, args: object) => test.spaceRequest({ ...args, op }),
+
+// The bridge to the isolated Rust test. The runner hands it over inside the
+// page when it drives a Chromium mirror, and as an endpoint of the server
+// when the page runs in a real WKWebView window. Both speak the same
+// protocol, so the page does not know the difference.
+async function peersOverHttp(): Promise<SessionChoice[]> {
+  const response = await fetch('/space-peers')
+  if (!response.ok) throw new Error('The peers are not available')
+  return response.json()
+}
+async function requestOverHttp(msg: unknown): Promise<unknown> {
+  const response = await fetch('/space-request', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(msg),
+  })
+  if (!response.ok) throw new Error('The host did not answer')
+  const payload = await response.json()
+  if (payload && payload.error) throw new Error(String(payload.error))
+  return payload.value
 }
 
+if (test.__TAURI_INTERNALS__) throw new Error('The page runs inside a real desktop already')
+
+async function boot() {
+  if (!test.spaceRequest || !test.spacePeers) {
+    test.spacePeers = await peersOverHttp()
+    test.spaceRequest = requestOverHttp
+  }
+  test.__TAURI_INTERNALS__ = {
+    invoke: (op: string, args: object) => test.spaceRequest({ ...args, op }),
+  }
+  createRoot(document.getElementById('root')!).render(<Exercise />)
+}
+// The title carries the reason when the bridge is not there: a probe reads
+// it without a console.
+void boot().catch((error: unknown) => {
+  document.title = 'BOOT FAILED: ' + String(error)
+})
+
 function Exercise() {
+  // The page announces that it is up, so a probe does not start before the
+  // surface is there.
+  useEffect(() => {
+    document.documentElement.dataset.harnessReady = '1'
+  }, [])
   const [ledger, setLedger] = useState(false)
   const [opened, setOpened] = useState('')
   const [projectId, select] = useState(1)
@@ -59,4 +99,3 @@ function Exercise() {
     </main>
   </>
 }
-createRoot(document.getElementById('root')!).render(<Exercise />)

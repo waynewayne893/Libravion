@@ -5,7 +5,7 @@
 // task, approves an execution or stops a process: those stay with the host
 // and with the human.
 
-import type { Ref, RunState } from '../../workflow/contract.ts'
+import type { Flow, Ref, RunState } from '../../workflow/contract.ts'
 import type { PlanetStatus, RouteStatus, Space } from '../model.ts'
 import type { SharedContextProjection } from '../sharedContext.ts'
 import type { NodeChoice, WorkflowNodeProjection } from './workflowProjection.ts'
@@ -60,6 +60,9 @@ export type UniverseProjection = {
   details?: Record<string, PlanetDetails>
   // The controls the host offers for the whole run. Empty means none.
   controls?: string[]
+  // The budget of the project, as the host reported it. Absent means the
+  // host did not report one — the capsule then says nothing.
+  projectBudget?: Flow['projectBudget']
 }
 
 // One workflow of a project a space may be bound to.
@@ -103,6 +106,9 @@ export const nodeActionLabels: Record<string, string> = {
   stop: '停止',
   dispatch: '派发',
   reconcile: '对账',
+  // The universe publishes an excerpt of an accepted result. The host names
+  // the action in English; the panel speaks Chinese.
+  publish: '发布摘录',
 }
 
 // The controls of the whole run, as the host names them.

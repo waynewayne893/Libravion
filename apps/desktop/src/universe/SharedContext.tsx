@@ -4,6 +4,7 @@
 // way to edit, add or remove an entry from here, and nothing is invented
 // when the host reported nothing.
 
+import { useState } from 'react'
 import { groupContextEntries, type SharedContextEntry, type SharedContextProjection } from './sharedContext.ts'
 import { UNKNOWN } from './podView.ts'
 
@@ -17,6 +18,8 @@ type ExcerptEntry = SharedContextEntry & {
 }
 
 export function SharedContext({ context }: { context: SharedContextProjection | null }) {
+  // The excerpt the reader opened: the chain of the record.
+  const [citation, setCitation] = useState<string | null>(null)
   if (!context) {
     return (
       <p className="uni-cc-muted">
@@ -46,9 +49,23 @@ export function SharedContext({ context }: { context: SharedContextProjection | 
               <span className="uni-chip">
                 版本 {typeof entry.version === 'number' ? 'v' + entry.version : UNKNOWN}
               </span>
-              <span className="uni-chip">
+              <button
+                tabIndex={0}
+                type="button"
+                className="uni-chip is-citation"
+                aria-expanded={citation === entry.id}
+                onClick={() => setCitation(citation === entry.id ? null : entry.id)}
+              >
                 来源 {entry.source || UNKNOWN}
-              </span>
+              </button>
+              {citation === entry.id && (
+                <p className="uni-citation">
+                  来源节点 · {entry.source || UNKNOWN} → 引用节点 · 宿主未报告
+                  <span className="uni-chip is-badge">发布计数：宿主未报告</span>
+                  <span className="uni-chip is-badge">状态：宿主未报告</span>
+                  <span className="uni-chip is-badge">权限/撤回状态：宿主未报告</span>
+                </p>
+              )}
             </div>
           ))}
           <p className="uni-context-boundary">

@@ -9,6 +9,7 @@
 import { useState } from 'react'
 import { AgentLogo } from '../AgentLogo'
 import { roleNames, type Role } from '../workflow/contract.ts'
+import type { EnergyFrame } from '../workflow/energy.ts'
 import type { Space, SpaceWorkflowBinding } from './model.ts'
 import type { UniverseRuntime } from './store.ts'
 import type { PlanetStatus, RouteStatus } from './model.ts'
@@ -41,6 +42,7 @@ import {
   parallelState,
   podStatusLabel,
   sortTraceEvents,
+  UNKNOWN,
   traceFields,
   traceTime,
   type BranchInfo,
@@ -58,6 +60,11 @@ const ROLES = Object.keys(roleNames) as Role[]
 // The controls that change the run in a way that cannot be undone. They
 // ask before they act.
 const HIGH_IMPACT_CONTROLS = new Set(['start', 'resume', 'stop', 'delete'])
+
+// The runs of a project are two kinds: the ones that are running now and
+// the ones that are history. A person must not take a finished run for the
+// current one.
+const CURRENT_RUN_STATES = new Set(['active', 'stopping', 'paused', 'draft'])
 
 // The actions that accept a result. They ask once, and they carry no
 // reason: the result is the reason.
@@ -83,6 +90,9 @@ type TracedNode = WorkflowNodeProjection & {
 }
 
 export type InspectorProps = {
+  // The energy of the project, as the host read it. The slot of this
+  // instance's product comes from it when the instance itself carried none.
+  projectEnergy?: EnergyFrame | undefined
   runtime: UniverseRuntime
   space: Space
   projectId: number | null
@@ -126,6 +136,7 @@ export function Inspector({
   statuses,
   routeStatuses,
   nodes,
+  projectEnergy,
   flows,
   choices,
   onBindNode,
@@ -147,9 +158,15 @@ export function Inspector({
   // The settings that rarely change are folded away, so the live facts of
   // the instance stay on the first screen.
   const [configOpen, setConfigOpen] = useState(false)
+  // The chain of the excerpt, opened by the reader.
+  const [citationOpen, setCitationOpen] = useState(false)
   const planet = space.planets.find((item) => item.id === runtime.selectedPlanetId)
   const route = space.routes.find((item) => item.id === runtime.selectedRouteId)
   const node = planet ? nodes[planet.id] : undefined
+  // The runs of the project, in two groups: the ones running now and the
+  // ones that are history.
+  const currentFlows = flows.filter((flow) => CURRENT_RUN_STATES.has(flow.state))
+  const pastFlows = flows.filter((flow) => !CURRENT_RUN_STATES.has(flow.state))
   if (!planet && !route) {
     return (
       <aside className="universe-inspector" aria-label="详情">
@@ -176,11 +193,24 @@ export function Inspector({
                 <option value="">不绑定</option>
                 {space.workflow && !flows.some(flow => flow.id === space.workflow?.flowId) &&
                   <option value={space.workflow.flowId} disabled>未找到已绑定的工作流</option>}
-                {flows.map((flow) => (
-                  <option key={flow.id} value={flow.id} disabled={flow.unavailable}>
-                    {flow.name}（{flow.state}）
-                  </option>
-                ))}
+                {currentFlows.length > 0 && (
+                  <optgroup label="当前运行">
+                    {currentFlows.map((flow) => (
+                      <option key={flow.id} value={flow.id} disabled={flow.unavailable}>
+                        {flow.name}（{flow.state}）
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {pastFlows.length > 0 && (
+                  <optgroup label="历史运行">
+                    {pastFlows.map((flow) => (
+                      <option key={flow.id} value={flow.id} disabled={flow.unavailable}>
+                        {flow.name}（{flow.state}）
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </dd>
             <dt>空间状态</dt>
@@ -249,6 +279,12 @@ export function Inspector({
       ].slice(0, 6)
     : []
   const status = statuses[planet?.id ?? ''] ?? 'unknown'
+  // The host reports the node state itself: a result that waits for an
+  // acceptance is not a run that waits for the next step. Only the state
+  // the projection flattened is refined — the contract keeps its own value,
+  // and every other status is the host's own verdict.
+  const podStatus: PodStatus =
+    status === 'awaiting' && node?.state === 'submitted' ? 'submitted' : (status as PodStatus)
   const roleLabel = planet?.role ? roleNames[planet.role] : '未设定角色'
   // The model the host observed wins; the one in the space is only a note.
   const modelLabel = node?.execution?.model ?? (planet?.model ? '备注 ' + planet.model : '宿主未报告模型')
@@ -260,6 +296,21 @@ export function Inspector({
   const lock = extended.lock ?? null
   const followUp = extended.followUp ?? null
   const sources = excerptSources(publication)
+  // The chain of the excerpt: the node it came from and the nodes that
+  // carry it. Both are what the host reported; nothing is guessed.
+  const citation = (() => {
+    const raw = publication?.source ?? null
+    const source = raw
+      ? space.planets.find((item) => item.nodeId === raw || item.id === raw)?.name ?? raw
+      : null
+    const entryId = publication?.entryId ?? null
+    const citing = entryId
+      ? space.planets
+          .filter((item) => (details[item.id]?.inputs ?? []).some((input) => input.id === entryId))
+          .map((item) => item.name)
+      : []
+    return { source, citing }
+  })()
   const locked = lockedBranch(branch)
   const branchChoices = branchOptions(branch)
   // The identity of the run, as far as the host reported it.
@@ -286,17 +337,30 @@ export function Inspector({
       : (detail as DetailedPlanet | undefined)?.energy ?? null
   // The shared rule, so both surfaces agree on what counts as evidence.
   const hasEnergy = hasEnergyEvidence(energy)
+  // The slot of this instance's product in the project frame, when the host
+  // reported one. The instance's own evidence comes first.
+  const frameSlots = (projectEnergy?.slots ?? []).filter((slot) => slot.agent === planet?.agent)
+  // The one line a folded block shows. It says what the host measured, or
+  // that it measured nothing — never a row of "the host did not report it".
+  const traceSummary =
+    '执行追溯 · 尝试 ' +
+    (typeof extended.attempt === 'number' ? '#' + extended.attempt : '未报告') +
+    (extended.requestId ? ' · 请求 ' + extended.requestId : '')
+  const energySummary = hasEnergy
+    ? '算力 · ' +
+      (energy?.capability ?? energy?.model ?? '宿主未报告') +
+      (energy?.quota?.state ? ' · ' + energy.quota.state : '')
+    : '算力 · 暂无观测'
   // A result that waits for a human: the excerpt, the evidence and the
   // structured actions stand together.
-  const awaitingReview =
-    (status as PodStatus) === 'submitted' || (status as PodStatus) === 'awaiting'
+  const awaitingReview = podStatus === 'submitted' || podStatus === 'awaiting'
   const allowed = detail?.allowed ?? []
   const canPublish = allowed.includes('publish')
   const canRevoke = allowed.includes('revoke')
   const reviewActions = allowed.filter(
     (action) => ACCEPT_ACTIONS.has(action) || REASON_ACTIONS.has(action),
   )
-  const canReconcile = canReconcileResult({ status: status as PodStatus, allowed })
+  const canReconcile = canReconcileResult({ status: podStatus, allowed })
   // The actions of a result live in the review area; the rest stays here.
   const genericActions = awaitingReview
     ? allowed.filter((action) => !ACCEPT_ACTIONS.has(action) && !REASON_ACTIONS.has(action))
@@ -326,7 +390,7 @@ export function Inspector({
             </span>
             <span className="uni-cockpit-status" data-status={status}>
               {podStatusLabel({
-                status: status as PodStatus,
+                status: podStatus,
                 phase,
                 executionObserved: !!node?.execution,
                 nodeState: node?.state,
@@ -369,32 +433,10 @@ export function Inspector({
             )}
           </div>
           <div className="uni-cockpit-blocks">
-            <section className="uni-detail-block uni-trace">
-              <h4>执行追溯</h4>
-              <div className="uni-trace-row">
-                {trace.map((field) => (
-                  <span className="uni-trace-field" key={field.key}>
-                    <span className="uni-trace-key">{field.label}</span>
-                    <span className="uni-trace-value">{field.value}</span>
-                  </span>
-                ))}
-              </div>
-            </section>
-            {hasEnergy && (
-              <div className="uni-detail-block">
-                <EnergyCard
-                  agent={planet.agent}
-                  model={energy?.model ?? null}
-                  capability={energy?.capability ?? null}
-                  quota={{ ...(detail?.quota ?? {}), ...(energy?.quota ?? {}) }}
-                  budget={energy?.budget ?? null}
-                  stats={energy?.stats ?? null}
-                  suggestion={energy?.suggestion ?? null}
-                  slots={energy?.slots ?? null}
-                  candidates={energy?.candidates ?? null}
-                />
-              </div>
-            )}
+            {/* The trace and the evidence are folded: one line each, and the
+                detail only when a person asks for it. */}
+
+
             <section className="uni-detail-block">
               <h4>人工干预动作</h4>
               {genericActions.length > 0 ? (
@@ -476,53 +518,9 @@ export function Inspector({
                 )}
               </section>
             )}
-            {((status as PodStatus) === 'done' || extended.publicationCount !== undefined) && (
-              <section className="uni-detail-block uni-excerpt">
-                <h4>成果摘录</h4>
-                <div className="uni-review-excerpt">
-                  {excerpt.length > 0 ? (
-                    excerpt.map((output) => <p key={output.id}>{output.label}</p>)
-                  ) : (
-                    <p className="uni-detail-muted">宿主未报告成果原文。</p>
-                  )}
-                </div>
-                <div className="uni-review-evidence">
-                  {sources.map((source) => (
-                    <span className="uni-chip" key={source.key}>
-                      {source.label} {source.value}
-                    </span>
-                  ))}
-                </div>
-                {typeof extended.publicationCount === 'number' && (
-                  <p className="uni-detail-muted">已发布摘录 {extended.publicationCount} 份</p>
-                )}
-                {(canPublish || canRevoke) && (
-                  <span className="uni-detail-actions">
-                    {canPublish && (
-                      <ConfirmAction
-                        label="发布摘录"
-                        question="把这段成果发布为项目共享摘录？"
-                        done="已转交发布"
-                        disabled={!onRequestAction}
-                        disabledReason="宿主没有提供这个操作的接口。"
-                        onConfirm={() => onRequestAction?.(planet.id, 'publish')}
-                      />
-                    )}
-                    {canRevoke && (
-                      <ConfirmAction
-                        label="逐级撤销"
-                        question="撤销这段摘录？原因会随请求交给宿主。"
-                        reason={{ label: '原因', placeholder: '写下这次撤销的原因' }}
-                        done={null}
-                        disabled={!onRequestAction}
-                        disabledReason="宿主没有提供这个操作的接口。"
-                        onConfirm={(reason) => onRequestAction?.(planet.id, 'revoke', reason)}
-                      />
-                    )}
-                  </span>
-                )}
-              </section>
-            )}
+
+
+
             {branchChoices.length > 0 && (
               <section className="uni-detail-block uni-branch">
                 <h4>人工分支</h4>
@@ -578,6 +576,26 @@ export function Inspector({
                 )}
               </section>
             )}
+            {(status as PodStatus) === 'unknown' && canReconcile && (
+              <section className="uni-detail-block uni-reconcile">
+                <h4>待对账</h4>
+                <p className="uni-detail-muted">
+                  宿主没有报告这个实例的结果。未知结果不会被自动重发：先核实，再决定。
+                </p>
+                <span className="uni-detail-actions">
+                  <button
+                    tabIndex={0}
+                    type="button"
+                    className="uni-button"
+                    disabled={!onRequestAction}
+                    title={onRequestAction ? undefined : '宿主没有提供这个操作的接口。'}
+                    onClick={() => onRequestAction?.(planet.id, 'reconcile')}
+                  >
+                    核实对账
+                  </button>
+                </span>
+              </section>
+            )}
             {followUp && (
               <p className="uni-detail-muted">补查待办：{followUpLabel(followUp)}</p>
             )}
@@ -600,26 +618,106 @@ export function Inspector({
                 )}
               </section>
             )}
-            {(status as PodStatus) === 'unknown' && canReconcile && (
-              <section className="uni-detail-block uni-reconcile">
-                <h4>待对账</h4>
+
+
+
+
+            {((status as PodStatus) === 'done' || extended.publicationCount !== undefined) && (
+              <section className="uni-detail-block uni-excerpt">
+                <h4>成果摘录</h4>
+                <div className="uni-review-excerpt">
+                  {excerpt.length > 0 ? (
+                    excerpt.map((output) => <p key={output.id}>{output.label}</p>)
+                  ) : (
+                    <p className="uni-detail-muted">宿主未报告成果原文。</p>
+                  )}
+                </div>
+                <div className="uni-review-evidence">
+                  {sources.map((source) => (
+                    <button
+                      key={source.key}
+                      tabIndex={0}
+                      type="button"
+                      className="uni-chip is-citation"
+                      aria-expanded={citationOpen}
+                      onClick={() => setCitationOpen((value) => !value)}
+                    >
+                      {source.label} {source.value}
+                    </button>
+                  ))}
+                </div>
+                {citationOpen && (
+                  <p className="uni-citation">
+                    来源节点 · {citation.source ?? UNKNOWN} → 引用节点 ·{' '}
+                    {citation.citing.length > 0 ? citation.citing.join('、') : UNKNOWN}
+                  </p>
+                )}
                 <p className="uni-detail-muted">
-                  宿主没有报告这个实例的结果。未知结果不会被自动重发：先核实，再决定。
+                  <span className="uni-chip is-badge">
+                    状态 {podStatusLabel({ status: status as PodStatus })}
+                  </span>
+                  {typeof extended.publicationCount === 'number' && (
+                    <span className="uni-chip is-badge">已发布摘录 {extended.publicationCount} 份</span>
+                  )}
+                  <span className="uni-chip is-badge">权限/撤回状态：宿主未报告</span>
                 </p>
-                <span className="uni-detail-actions">
-                  <button
-                    tabIndex={0}
-                    type="button"
-                    className="uni-button"
-                    disabled={!onRequestAction}
-                    title={onRequestAction ? undefined : '宿主没有提供这个操作的接口。'}
-                    onClick={() => onRequestAction?.(planet.id, 'reconcile')}
-                  >
-                    核实对账
-                  </button>
-                </span>
+                {(canPublish || canRevoke) && (
+                  <span className="uni-detail-actions">
+                    {canPublish && (
+                      <ConfirmAction
+                        label="发布摘录"
+                        question="把这段成果发布为项目共享摘录？"
+                        done="已转交发布"
+                        disabled={!onRequestAction}
+                        disabledReason="宿主没有提供这个操作的接口。"
+                        onConfirm={() => onRequestAction?.(planet.id, 'publish')}
+                      />
+                    )}
+                    {canRevoke && (
+                      <ConfirmAction
+                        label="逐级撤销"
+                        question="撤销这段摘录？原因会随请求交给宿主。"
+                        reason={{ label: '原因', placeholder: '写下这次撤销的原因' }}
+                        done={null}
+                        disabled={!onRequestAction}
+                        disabledReason="宿主没有提供这个操作的接口。"
+                        onConfirm={(reason) => onRequestAction?.(planet.id, 'revoke', undefined, reason)}
+                      />
+                    )}
+                  </span>
+                )}
               </section>
             )}
+            <section className="uni-detail-block">
+              <h4>输出成果</h4>
+              {detail && detail.outputs.length > 0 ? (
+                <ul className="uni-detail-list">
+                  {detail.outputs.map((output) => (
+                    <li key={output.id}>{output.label}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="uni-detail-muted">宿主未报告输出成果。</p>
+              )}
+            </section>
+            <section className="uni-detail-block">
+              <h4>输入资料</h4>
+              {detail && detail.inputs.length > 0 ? (
+                <ul className="uni-detail-list">
+                  {detail.inputs.map((input) => (
+                    <li key={input.id}>
+                      {input.label}
+                      <span className="uni-detail-muted">
+                        {' · '}
+                        {input.kind === 'note' ? '笔记' : '引用'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="uni-detail-muted">宿主未报告输入资料。</p>
+              )}
+            </section>
             <section className="uni-detail-block">
               <h4>最近运行事件</h4>
               {events.length > 0 ? (
@@ -645,36 +743,33 @@ export function Inspector({
                 <p className="uni-detail-muted">宿主未报告运行事件。</p>
               )}
             </section>
-            <section className="uni-detail-block">
-              <h4>输入资料</h4>
-              {detail && detail.inputs.length > 0 ? (
-                <ul className="uni-detail-list">
-                  {detail.inputs.map((input) => (
-                    <li key={input.id}>
-                      {input.label}
-                      <span className="uni-detail-muted">
-                        {' · '}
-                        {input.kind === 'note' ? '笔记' : '引用'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="uni-detail-muted">宿主未报告输入资料。</p>
+            <details className="uni-detail-block uni-fold">
+              <summary className="uni-fold-summary">{traceSummary}</summary>
+              <div className="uni-trace-row">
+                {trace.map((field) => (
+                  <span className="uni-trace-field" key={field.key}>
+                    <span className="uni-trace-key">{field.label}</span>
+                    <span className="uni-trace-value">{field.value}</span>
+                  </span>
+                ))}
+              </div>
+            </details>
+            <details className="uni-detail-block uni-fold">
+              <summary className="uni-fold-summary">{energySummary}</summary>
+              {hasEnergy && (
+                <EnergyCard
+                  agent={planet.agent}
+                  model={energy?.model ?? null}
+                  capability={energy?.capability ?? null}
+                  quota={{ ...(detail?.quota ?? {}), ...(energy?.quota ?? {}) }}
+                  budget={energy?.budget ?? null}
+                  stats={energy?.stats ?? null}
+                  suggestion={energy?.suggestion ?? null}
+                  slots={energy?.slots ?? (frameSlots.length > 0 ? frameSlots : null)}
+                  candidates={energy?.candidates ?? null}
+                />
               )}
-            </section>
-            <section className="uni-detail-block">
-              <h4>输出成果</h4>
-              {detail && detail.outputs.length > 0 ? (
-                <ul className="uni-detail-list">
-                  {detail.outputs.map((output) => (
-                    <li key={output.id}>{output.label}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="uni-detail-muted">宿主未报告输出成果。</p>
-              )}
-            </section>
+            </details>
           </div>
           <section className="uni-cockpit-config">
             <button

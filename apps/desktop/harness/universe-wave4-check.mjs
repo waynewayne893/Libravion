@@ -228,12 +228,13 @@ try {
     "  const submitted = byStatus('submitted');",
     "  const running = byStatus('running');",
     "  const unknown = byStatus('unknown');",
-    "  const rim = submitted ? submitted.querySelector('.uni-pod-rim') : null;",
+    "  const ring = submitted ? submitted.querySelector('.uni-star-ring') : null;",
     "  return {",
     "    pods: pods.length,",
     "    submitted: Boolean(submitted),",
     "    submittedCapsule: submitted ? capsule(submitted) : '',",
-    "    submittedRim: rim ? getComputedStyle(rim).backgroundImage : '',",
+    "    submittedRim: ring ? getComputedStyle(ring).stroke : '',",
+    "    theme: document.documentElement.getAttribute('data-theme') || 'dark',",
     "    runningCapsule: running ? capsule(running) : '',",
     "    unknownCapsule: unknown ? capsule(unknown) : '',",
     "    runtimeRoutes: document.querySelectorAll('.uni-route.is-runtime').length,",
@@ -241,17 +242,18 @@ try {
     "    layoutAnimations: [...document.querySelectorAll('.uni-route.is-layout')].map(n => getComputedStyle(n).animationName),",
     "    layoutFilters: [...document.querySelectorAll('.uni-route.is-layout')].map(n => getComputedStyle(n).filter),",
     "    layoutActive: [...document.querySelectorAll('.uni-route.is-layout')].filter(n => n.classList.contains('is-active')).length,",
-    "    layoutMarkers: [...document.querySelectorAll('.uni-route.is-layout')].map(n => n.getAttribute('marker-end') || ''),",
+    "    layoutMarkers: [...document.querySelectorAll('.uni-route.is-layout')].map(n => { const head = n.parentElement ? n.parentElement.querySelector('.uni-route-head') : null; return head ? (head.getAttribute('class') || '') : ''; }),",
+    "    routeCount: document.querySelectorAll('.uni-route').length,",
+    "    headCount: document.querySelectorAll('.uni-route-head').length,",
     "    dispatched: (() => {",
     "      const pod = document.querySelector('.uni-planet[data-phase=dispatched]');",
     "      if (!pod) return null;",
-    "      const rim = pod.querySelector('.uni-pod-rim');",
-    "      const dot = pod.querySelector('.uni-pod-dot');",
-    "      const thread = rim ? getComputedStyle(rim, '::after') : null;",
+    "      const spin = pod.querySelector('.uni-star-spin');",
+    "      const thread = spin ? getComputedStyle(spin.querySelector('svg') || spin) : null;",
     "      return {",
     "        thread: thread ? thread.animationName : '',",
     "        threadOpacity: thread ? thread.opacity : '',",
-    "        dot: dot ? getComputedStyle(dot).animationName : '',",
+    "        locks: pod.querySelectorAll('.uni-star-locks').length,",
     "      };",
     "    })(),",
     "    layoutHint: (() => {",
@@ -269,7 +271,10 @@ try {
   assert.equal(space.pods, 4, 'the space shows its instances')
   assert.equal(space.submitted, true, 'a result waits for an acceptance')
   assert.equal(space.submittedCapsule, '成果待验收', 'the capsule says what it waits for')
-  assert.match(space.submittedRim, /234, 179, 8/, 'the rim of the result wears the amber')
+  assert.ok(
+    space.theme === 'light' ? space.submittedRim === 'rgb(183, 121, 31)' : space.submittedRim === 'rgb(242, 184, 75)',
+    'the ring of the result wears the amber',
+  )
   assert.equal(space.runningCapsule, '已派发等待响应', 'a run the host only registered is not running')
   assert.equal(space.unknownCapsule, '在途 · 未观测', 'a run the host did not confirm is in flight, not unknown')
   assert.ok(space.runtimeRoutes >= 1, 'the real dependency carries the run')
@@ -286,21 +291,25 @@ try {
   )
   assert.ok(
     space.layoutMarkers.every((marker) => !marker.includes('-active')),
+  assert.equal(space.headCount, space.routeCount, 'every relation carries one head'),
+  assert.ok(space.layoutMarkers.every((marker) => marker.includes('is-')), 'every relation names its kind in the head'),
     'the head of a layout line is not the head of a running one',
   )
   assert.ok(space.dispatched, 'the run the host only registered is on the canvas')
   assert.equal(space.dispatched.thread, 'none', 'a registered run does not travel yet')
-  assert.equal(space.dispatched.dot, 'none', 'a registered run does not breathe yet')
+  assert.equal(space.dispatched.locks, 0, 'a registered run does not wear the brackets of a result')
 
   // ---- the light of a running pod stays inside its band ------------------
   const spill = await evalJson([
     "(() => {",
     "  const pod = document.querySelector('.uni-planet.is-running');",
-    "  const rim = pod ? pod.querySelector('.uni-pod-rim') : null;",
-    "  if (!pod || !rim) return { found: false };",
+    "  const core = pod ? pod.querySelector('.uni-star-core') : null;",
+    "  const spin = pod ? pod.querySelector('.uni-star-spin') : null;",
+    "  if (!pod || !core || !spin) return { found: false };",
     "  const podBox = pod.getBoundingClientRect();",
-    "  const rimBox = rim.getBoundingClientRect();",
-    "  const region = { x: Math.round(podBox.left - 130), y: Math.round(rimBox.top - 3), width: 120, height: 8 };",
+    "  const coreBox = core.getBoundingClientRect();",
+    "  const spinBox = spin.getBoundingClientRect();",
+    "  const region = { x: Math.round(podBox.left - 130), y: Math.round(coreBox.top - 3), width: 120, height: 8 };",
     "  const busy = [];",
     "  for (let dx = 4; dx < region.width; dx += 12) {",
     "    for (const dy of [2, 5]) {",
@@ -312,13 +321,13 @@ try {
     "      }",
     "    }",
     "  }",
-    "  return { found: true, overflow: getComputedStyle(rim).overflow, busy: [...new Set(busy)], region };",
+    "  return { found: true, inside: spinBox.left >= coreBox.left - 1 && spinBox.right <= coreBox.right + 1 && spinBox.top >= coreBox.top - 1 && spinBox.bottom <= coreBox.bottom + 1, busy: [...new Set(busy)], region };",
     "})()",
   ].join('\n'))
   report.checks.spill = spill
   assert.equal(spill.found, true, 'a running pod was found')
-  assert.deepEqual(spill.busy, [], 'the region outside the band holds nothing that moves')
-  assert.equal(spill.overflow, 'hidden', 'the band cuts the light that travels over it')
+  assert.deepEqual(spill.busy, [], 'the region outside the core holds nothing that moves')
+  assert.equal(spill.inside, true, 'the arc of a run stays inside the core')
   const spillFirst = await snapRegion(spill.region)
   await sleep(500)
   const spillSecond = await snapRegion(spill.region)
@@ -344,7 +353,7 @@ try {
     "  const drawer = document.querySelector('.universe-drawer');",
     "  const excerpt = document.querySelector('.uni-review-excerpt');",
     "  const chips = [...document.querySelectorAll('.uni-review-evidence .uni-chip')].map(n => (n.innerText || '').trim());",
-    "  const trace = [...document.querySelectorAll('.uni-trace-field')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim());",
+    "  const trace = [...document.querySelectorAll('.uni-trace-field')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim());",
     "  const buttons = [...document.querySelectorAll('.uni-review .uni-button')].map(n => (n.innerText || '').trim());",
     "  return {",
     "    drawer: Boolean(drawer),",
@@ -404,19 +413,19 @@ try {
   const energy = await evalJson([
     "(() => {",
     "  const card = document.querySelector('.uni-detail .uni-energy');",
-    "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
+    "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const suggest = document.querySelector('.uni-energy-suggest');",
     "  const hint = document.querySelector('.uni-energy-hint');",
-    "  const slots = card ? [...card.querySelectorAll('.uni-energy-slot')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
-    "  const windows = card ? [...card.querySelectorAll('.uni-energy-windows .uni-chip')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
+    "  const slots = card ? [...card.querySelectorAll('.uni-energy-slot')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim()) : [];",
+    "  const windows = card ? [...card.querySelectorAll('.uni-energy-windows .uni-chip')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const reconcile = document.querySelector('.uni-reconcile');",
-    "  const candidates = [...document.querySelectorAll('.uni-detail .uni-energy-candidate')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim());",
+    "  const candidates = [...document.querySelectorAll('.uni-detail .uni-energy-candidate')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim());",
     "  return {",
     "    card: Boolean(card),",
     "    candidates,",
     "    rows,",
-    "    suggest: suggest ? (suggest.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
-    "    hint: hint ? (hint.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
+    "    suggest: suggest ? (suggest.textContent || '').replace(/\\s+/g, ' ').trim() : '',",
+    "    hint: hint ? (hint.textContent || '').replace(/\\s+/g, ' ').trim() : '',",
     "    slots,",
     "    windows,",
     "    reconcile: reconcile ? (reconcile.innerText || '').replace(/\\s+/g, ' ').trim() : '',",
@@ -461,6 +470,18 @@ try {
   ].join('\n'))
   assert.equal(commandOpened.opened, true, 'the command center opened')
   await sleep(1000)
+  // The compute of the project lives in its own tab: the tasks come
+  // first. The gate opens that tab before it reads the evidence.
+  const energyTab = await evalJson([
+    "(() => {",
+    "  const tab = window.__lr.byText('.uni-cc-tab', '算力');",
+    "  if (!tab) return { opened: false };",
+    "  window.__lr.click(tab);",
+    "  return { opened: true };",
+    "})()",
+  ].join('\n'))
+  assert.equal(energyTab.opened, true, 'the command center has a tab for the compute')
+  await sleep(600)
   const command = await evalJson([
     "(() => {",
     "  const box = (n) => { const r = n.getBoundingClientRect(); return { left: r.left, right: r.right }; };",
@@ -517,7 +538,7 @@ try {
   const fallback = await evalJson([
     "(() => {",
     "  const card = document.querySelector('.uni-detail .uni-energy');",
-    "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.innerText || '').replace(/\\s+/g, ' ').trim()) : [];",
+    "  const rows = card ? [...card.querySelectorAll('.uni-energy-row')].map(n => (n.textContent || '').replace(/\\s+/g, ' ').trim()) : [];",
     "  const slots = card ? card.querySelectorAll('.uni-energy-slot').length : 0;",
     "  const source = rows.find(row => row.startsWith('额度来源')) || '';",
     "  return { card: Boolean(card), rows, slots, source };",
@@ -530,7 +551,13 @@ try {
     'the model the host reported is shown',
   )
   assert.ok(fallback.source.includes('宿主未报告'), 'the rows the host did not report say so')
-  assert.equal(fallback.slots, 0, 'the details carry no products, so none are invented')
+  // The details of this instance carry no products; the card shows the
+  // slot the project frame reports for its product, and nothing else.
+  assert.equal(fallback.slots, 1, 'the card shows the slot of the project frame')
+  assert.ok(
+    fallback.rows.some((row) => row.includes('Grok Build')),
+    'the slot names the product of the instance',
+  )
 
   // The selection goes back to the instance the energy belongs to, so the
   // pictures after this step keep the same framing as before.
@@ -700,7 +727,7 @@ try {
     "(() => {",
     "  const pod = document.querySelector('.uni-planet[data-agent=codex]');",
     "  if (!pod) return { picked: false };",
-    "  window.__lr.click(pod);",
+    "  window.__lr.click(pod.querySelector('.uni-star-core'));",
     "  return { picked: true };",
     "})()",
   ].join('\n'))

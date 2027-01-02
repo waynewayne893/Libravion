@@ -233,6 +233,7 @@ test('the node projection still carries the fields the card and the cockpit read
   assertFields(source, 'WorkflowNodeProjection', [
     'agent', 'id', 'title', 'kind', 'state', 'detail',
     'sessionId', 'handoffNodeId', 'attempt', 'requestId', 'execution',
+    'publicationCount', 'followUp', 'routes', 'requirement',
   ])
 })
 
@@ -318,7 +319,7 @@ test('the wiring list still matches what the core has and has not brought over',
     ...fieldNames(declaration(adapters, 'UniverseProjection') ?? ''),
   ])
   for (const name of [
-    'publicationCount', 'followUp', 'projectBudget', 'budget', 'energy',
+    'budget', 'energy',
     'role', 'fallback', 'acceptance', 'goal',
     'publication', 'branch', 'lock', 'stalePreview',
   ]) {
@@ -338,9 +339,11 @@ test('the wiring list still matches what the core has and has not brought over',
     assert.ok(!contracted.has(name), 'the core contract now defines ' + name + ': move it to the A class')
   }
 
-  // The note chain still does not cover the two flags.
-  assert.ok(!host.includes('budgetUnavailable'), 'the note chain now covers budgetUnavailable')
-  assert.ok(!host.includes('requirementsUnavailable'), 'the note chain now covers requirementsUnavailable')
+  // The note chain covers the two flags: a host that cannot report the
+  // budget or the requirements says so in the panel instead of saying
+  // nothing.
+  assert.ok(host.includes('budgetUnavailable'), 'the note chain no longer covers budgetUnavailable')
+  assert.ok(host.includes('requirementsUnavailable'), 'the note chain no longer covers requirementsUnavailable')
 
   // The delivery document still lists every one of them. The ranked
   // candidates the view waits for are on the list too: a wiring list that

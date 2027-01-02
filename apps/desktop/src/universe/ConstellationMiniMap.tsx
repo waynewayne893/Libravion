@@ -5,7 +5,7 @@
 // and the relations are drawn with the line of their kind. The picture is
 // a view of a shape, never a run.
 
-import type { RouteKind } from './model.ts'
+import type { PlanetStatus, RouteKind } from './model.ts'
 import { linkDash, normalizeLayout, podAccent } from './spatial.ts'
 
 export type ConstellationMiniMapProps = {
@@ -13,6 +13,9 @@ export type ConstellationMiniMapProps = {
   routes: readonly { sourceKey: string; targetKey: string; kind: RouteKind }[]
   width?: number
   height?: number
+  // The state of every instance, as the host reported it. A space the
+  // host did not report carries no light at all.
+  statuses?: Readonly<Record<string, PlanetStatus>> | null | undefined
 }
 
 export function ConstellationMiniMap({
@@ -20,6 +23,7 @@ export function ConstellationMiniMap({
   routes,
   width = 132,
   height = 76,
+  statuses,
 }: ConstellationMiniMapProps) {
   const layout = normalizeLayout(
     planets.map((planet) => ({ key: planet.key, x: planet.x, y: planet.y })),
@@ -66,15 +70,26 @@ export function ConstellationMiniMap({
       {planets.map((planet) => {
         const place = at(planet.key)
         if (!place) return null
+        const status = statuses ? statuses[planet.key] : undefined
         return (
-          <circle
-            key={planet.key}
-            className="uni-minimap-node"
-            cx={place.x}
-            cy={place.y}
-            r={4.5}
-            fill={podAccent(planet.agent)}
-          />
+          <g key={planet.key}>
+            {status && (
+              <circle
+                className={'uni-minimap-light is-' + status}
+                cx={place.x}
+                cy={place.y}
+                r={7.2}
+                fill="none"
+              />
+            )}
+            <circle
+              className="uni-minimap-node"
+              cx={place.x}
+              cy={place.y}
+              r={4.5}
+              fill={podAccent(planet.agent)}
+            />
+          </g>
         )
       })}
       {planets.length === 0 && (

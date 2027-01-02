@@ -210,4 +210,96 @@ export function EnergyCard({
   )
 }
 
+
+// ---- the perspective of the compute (the x-ray) ---------------------------
+
+// The read-only perspective of one instance, as the host reported it. Every
+// part is what the host said: a field it did not report says so, and the
+// view writes no estimate of its own.
+export type XrayView = {
+  // The capability of the model, in the host's own words.
+  capability: string
+  // The state of the quota window, in the host's own words.
+  window: string
+  // The agent the host recommends to hand the work over to.
+  suggestion: string
+  // The budget of the project, as the host counts it.
+  budget: string
+}
+
+// The note that says the suggestion is a note and never an action.
+export const XRAY_SUGGESTION_NOTE = '只读建议，不自动切换'
+
+// The field that has the focus keeps its own keys: the perspective of the
+// compute must not open while somebody is writing.
+export function isTextField(target: {
+  tagName?: string | null | undefined
+  isContentEditable?: boolean | null | undefined
+} | null | undefined): boolean {
+  if (!target) return false
+  const tag = (target.tagName || '').toUpperCase()
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable === true
+}
+
+// What a key does to the perspective of the compute: the key holds it while
+// it is down and lets it go when it comes up.
+export function xrayKeyIntent(input: {
+  key: string
+  phase: 'down' | 'up'
+  target?: { tagName?: string | null | undefined; isContentEditable?: boolean | null | undefined } | null
+}): 'hold' | 'release' | null {
+  if ((input.key || '').toLowerCase() !== 'e') return null
+  if (input.phase === 'down') return isTextField(input.target) ? null : 'hold'
+  return 'release'
+}
+
+// What a gesture of the reader does to the follow: it steps back, and it
+// says so only when the follow was on.
+export function followAfterGesture(followOn: boolean): {
+  follow: boolean
+  notice: string | null
+} {
+  return followOn
+    ? { follow: false, notice: '已暂停跟焦：画布交给你了。' }
+    : { follow: false, notice: null }
+}
+
+// The room the perspective of the compute takes under the card of an
+// instance. The card grows by it, so a card never lies on another one.
+export const XRAY_HEIGHT = 92
+
+// The capability of the model the host reported. The words are the host's.
+export function xrayCapability(evidence: EnergyEvidence | null | undefined): string {
+  if (!evidence) return UNKNOWN
+  if (evidence.capability) return evidence.capability
+  if (evidence.model) return evidence.model
+  return UNKNOWN
+}
+
+// The state of the quota window, in the host's own words. The view does not
+// turn it into a balance and does not count down to a reset.
+export function xrayWindow(evidence: EnergyEvidence | null | undefined): string {
+  const quota = evidence?.quota
+  if (!quota) return UNKNOWN
+  const parts = [quota.label, quota.state].filter(
+    (part): part is string => typeof part === 'string' && part.trim().length > 0,
+  )
+  return parts.length > 0 ? parts.join(' · ') : UNKNOWN
+}
+
+// The agent the host recommends to hand the work over to. The order is the
+// host's: the recommendation comes first, and the first candidate is the
+// next thing it named.
+export function xraySuggestion(evidence: EnergyEvidence | null | undefined): string {
+  const suggestion = evidence?.suggestion ?? evidence?.candidates?.[0]
+  if (!suggestion) return UNKNOWN
+  const agent = suggestion.agent
+    ? AGENT_DISPLAY_NAMES[suggestion.agent as Agent] ?? suggestion.agent
+    : null
+  const parts = [agent, suggestion.model ?? null].filter(
+    (part): part is string => typeof part === 'string' && part.trim().length > 0,
+  )
+  return parts.length > 0 ? parts.join(' / ') : UNKNOWN
+}
+
 export default EnergyCard

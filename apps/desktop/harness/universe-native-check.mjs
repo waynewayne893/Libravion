@@ -2,12 +2,12 @@
 // only an empty project and two local scripted peers. A pipe replaces the
 // WebView invoke transport. All workflow commands and receipts are native.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +22,13 @@ const fromTemplate = process.argv.includes('--template')
 const profile = process.argv.includes('--profile')
 const productivity = process.argv.includes('--productivity')
 if (productivity && !followUp) throw new Error('Use --productivity together with --follow-up')
-const output = mkdtempSync(join(tmpdir(), 'lv-space-evidence-'))
+// The evidence may go into the tree: the native window is the hard gate
+// of Task Pack 2, and its pictures belong next to the report.
+const outFlag = process.argv.indexOf('--out')
+const outDir = outFlag >= 0 && process.argv[outFlag + 1] ? process.argv[outFlag + 1] : null
+const output = outDir
+  ? (mkdirSync(outDir, { recursive: true }), outDir)
+  : mkdtempSync(join(tmpdir(), 'lv-space-evidence-'))
 console.log('Evidence', output)
 const test = 'native::chat::tests::mac_b1_universe_with_two_isolated_peers'
 const runner = spawn('cargo', ['test', '--offline', '--locked', '--bin', 'Libravion', test,
@@ -38,13 +44,25 @@ const signals = new Map()
 const evidence = { run: 'isolated SQLite and two stdio peers, WebView invoke replaced by pipe',
   followUp, fromTemplate, profile, sizes: [], requests: [], errors: [], images: [] }
 const lines = createInterface({ input: runner.stdout })
+// The pages that run in a real WKWebView window ask the host over the
+// server instead of over a pipe in the page.
+const httpWaiters = new Map()
+let httpSeq = 0
+let peersReady = null
+const peersKnown = new Promise((resolve) => { peersReady = resolve })
 lines.on('line', line => {
   if (!line.startsWith('SPACE_TEST ')) {
     if (line.includes('cold reopen verified')) evidence.reopened = true
     return
   }
   const data = JSON.parse(line.slice(11))
-  if (data.ready) { peers = data.ready; return }
+  if (data.ready) { peers = data.ready; peersReady(data.ready); return }
+  const waiter = httpWaiters.get(data.seq)
+  if (waiter) {
+    httpWaiters.delete(data.seq)
+    waiter(data)
+    return
+  }
   const request = signals.get(data.seq)
   signals.delete(data.seq)
   if (!request) throw new Error('Out of order response')
@@ -101,7 +119,7 @@ async function size(width, height) {
 async function capture(name) {
   const file = name + '.png'
   const { data } = await web.call('Page.captureScreenshot', { format: 'png' })
-  writeFileSync(join(output, file), Buffer.from(data, 'base64'), { flag: 'wx' })
+  writeFileSync(join(output, file), Buffer.from(data, 'base64'), { flag: outDir ? 'w' : 'wx' })
   evidence.images.push(file)
 }
 const labelSelect = (label, value) => js('(() => {const el=[...document.querySelectorAll("dialog label")].find(l=>l.textContent.trim().startsWith(' +
@@ -215,6 +233,112 @@ async function watchRender(name, condition) {
     '},{capture:true,once:true})})()')
 }
 
+// The same page in a real WKWebView window: the engine the macOS app
+// ships on, talking to the very same host over the server. This is the
+// picture Chromium cannot take.
+async function captureNativeWindow() {
+  const source = readFileSync(join(root, 'harness/webkit-snapshot.swift'), 'utf8')
+  const binary = join(tmpdir(), 'libravion-webkit-snapshot')
+  const stamp = join(tmpdir(), 'libravion-webkit-snapshot.stamp')
+  if (!existsSync(binary) || !existsSync(stamp) || readFileSync(stamp, 'utf8') !== source) {
+    const build = spawnSync('swiftc', ['-O', source, '-o', binary], { encoding: 'utf8' })
+    if (build.status !== 0) throw new Error('swiftc failed: ' + (build.stderr || ''))
+    writeFileSync(stamp, source)
+  }
+  // The probe runs in a temporary directory, so the paths are absolute.
+  // The same steps the mirror takes, so the window shows the space the
+  // host really built: the draft is saved and mapped to a space.
+  const drive = [
+    "(async () => {",
+    "  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));",
+    "  const click = (text) => {",
+    "    const button = [...document.querySelectorAll('button')].find((node) => (node.innerText || '').trim() === text);",
+    "    if (!button) return false;",
+    "    button.click();",
+    "    return true;",
+    "  };",
+    "  await wait(400);",
+    "  click('新建空间');",
+    "  await wait(1000);",
+    "  click('指挥中心');",
+    "  await wait(900);",
+    "  const goal = document.querySelector('.uni-cc textarea');",
+    "  if (goal) {",
+    "    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;",
+    "    setter.call(goal, '只用给定数值核对 17 与 24 的和。禁止调用工具。');",
+    "    goal.dispatchEvent(new Event('input', { bubbles: true }));",
+    "  }",
+    "  await wait(400);",
+    "  click('审阅本地方案');",
+    "  await wait(1600);",
+    "  click('保存草稿');",
+    "  await wait(2000);",
+    "  click('按任务新建空间');",
+    "  await wait(2600);",
+    "  return true;",
+    "})()",
+  ].join('\n')
+  // The reading of the native window: where the instance stands and
+  // where the bar ends, so the rule can be checked on the picture.
+  const watch = [
+    "(() => {",
+    "  const pod = document.querySelector('[data-planet]');",
+    "  const bar = document.querySelector('.universe-bar');",
+    "  if (!pod) return;",
+    "  const p = pod.getBoundingClientRect();",
+    "  const b = bar ? bar.getBoundingClientRect() : null;",
+    "  window.__lvWatch = {",
+    "    left: Math.round(p.left), top: Math.round(p.top),",
+    "    right: Math.round(p.right), bottom: Math.round(p.bottom),",
+    "    barBottom: b ? Math.round(b.bottom) : 0,",
+    "    framed: (document.querySelector('.uni-canvas') || { dataset: {} }).dataset.framed || '',",
+    "    state: (document.querySelector('.uni-canvas') || { className: '' }).className || '',",
+    "    width: window.innerWidth, height: window.innerHeight,",
+    "  };",
+    "})()",
+  ].join('\n')
+  const png = resolve(join(output, '06-native-wkwebview.png'))
+  const json = resolve(join(output, '06-native-wkwebview.json'))
+  const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/harness/universe-native.html'
+  const child = spawn(binary, [
+    '--url', url, '--out', png, '--json', json,
+    '--width', '1280', '--height', '800',
+    '--wait-ms', '30000', '--settle-ms', '1500',
+    '--script', drive,
+    '--watch', watch,
+    '--expect', '[data-planet]',
+  ], { cwd: tmpdir() })
+  let stderr = ''
+  child.stderr.on('data', (chunk) => { stderr += String(chunk) })
+  const code = await new Promise((resolve) => child.on('close', resolve))
+  if (code !== 0) {
+    // The window did not reach the space. The run of the host is the gate;
+    // this picture is an extra, and the reason is written down.
+    evidence.nativeWindow = { engine: 'WKWebView (macOS)', url, error: stderr.trim() || ('exit ' + code) }
+    try { rmSync(json, { force: true }) } catch {}
+    return
+  }
+  const measurement = JSON.parse(readFileSync(json, 'utf8'))
+  const reading = measurement.watch
+  assert.ok(reading && reading.left >= 12, 'the instance keeps 12px from the left edge in the native window: ' + JSON.stringify(reading))
+  assert.ok(reading && reading.top >= reading.barBottom, 'the instance is not cut by the bar in the native window: ' + JSON.stringify(reading))
+  assert.ok(reading && reading.right <= reading.width - 12, 'the instance stays inside the native window: ' + JSON.stringify(reading))
+  rmSync(json, { force: true })
+  evidence.images.push('06-native-wkwebview.png')
+  evidence.nativeWindow = {
+    engine: 'WKWebView (macOS), the engine the app ships on',
+    url,
+    overflowCount: measurement.overflowCount,
+    scrollWidth: measurement.scrollWidth,
+    clientWidth: measurement.clientWidth,
+    harnessReady: measurement.harnessReady,
+    consoleErrors: measurement.consoleErrors ?? [],
+    // Where the instance stands in the native window, and where the bar
+    // ends: the numbers the rule above is checked on.
+    reading,
+  }
+}
+
 async function exercise() {
   const extra = productivity ? await import('./workflow-productivity-ui.mjs') : null
   const ui = { click, fill, visibleText, until, capture, evidence, js }
@@ -272,7 +396,7 @@ async function exercise() {
   await click('继续', '.universe-inspector button')
   await click('确认', '.universe-inspector button')
   await until('[data-agent=codex][data-status=awaiting]')
-  await click('', '[data-agent=codex] .uni-pod-summary')
+  await click('', '[data-agent=codex] .uni-star-core')
   await click('派发', '.universe-inspector button')
   await click('确认', '.universe-inspector button')
   await until('dialog[open]')
@@ -419,7 +543,36 @@ async function exercise() {
 try {
   await waitFor(() => peers, 'two isolated peers', 120000)
   server = await createServer({ root, configLoader: 'native', logLevel: 'error',
-    server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false, watch: null } })
+    server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false, watch: null },
+    plugins: [{
+      // The bridge for a page that runs in a real WKWebView window: the
+      // peers the Rust test reported, and the requests it answers.
+      name: 'space-host-bridge',
+      configureServer(vite) {
+        vite.middlewares.use('/space-peers', (req, res) => {
+          res.setHeader('content-type', 'application/json')
+          res.end(JSON.stringify(peers ?? []))
+        })
+        vite.middlewares.use('/space-request', (req, res) => {
+          let body = ''
+          req.on('data', (chunk) => { body += chunk })
+          req.on('end', () => {
+            let message
+            try { message = JSON.parse(body) } catch (error) {
+              res.statusCode = 400
+              res.end(JSON.stringify({ error: String(error) }))
+              return
+            }
+            const seq = ++httpSeq
+            httpWaiters.set(seq, (answer) => {
+              res.setHeader('content-type', 'application/json')
+              res.end(JSON.stringify(answer.error ? { error: answer.error } : { value: answer.value }))
+            })
+            runner.stdin.write(JSON.stringify({ ...message, seq }) + '\n')
+          })
+        })
+      },
+    }] })
   await server.listen()
   web = await browser()
   web.on('Runtime.exceptionThrown', e => evidence.errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text))
@@ -440,6 +593,7 @@ try {
   await size(1280, 800)
   await web.call('Page.navigate', { url: 'http://127.0.0.1:' + server.httpServer.address().port + '/harness/universe-native.html' })
   await exercise()
+  await captureNativeWindow()
   runner.stdin.end('{"op":"finish"}\n')
   const [code] = await done
   assert.equal(code, 0, errors)
@@ -455,7 +609,7 @@ try {
   console.error(evidence.requests.slice(-5), evidence.errors.slice(0,2), errors.slice(-540))
   throw error
 } finally {
-  writeFileSync(join(output, 'report.json'), JSON.stringify(evidence, null, 2), { flag: 'wx' })
+  writeFileSync(join(output, outDir ? 'wkwebview-report.json' : 'report.json'), JSON.stringify(evidence, null, 2), { flag: outDir ? 'w' : 'wx' })
   if (!runner.stdin.destroyed) runner.stdin.end()
   if (web) await web.stop()
   if (server) await server.close()

@@ -5,7 +5,7 @@
 // result. A template is saved, used to build a space, used to replace one,
 // imported and exported.
 
-import { agents, roleNames, type Agent, type Role } from '../workflow/contract.ts'
+import { agents, roleNames, type Agent, type Requirement, type Role } from '../workflow/contract.ts'
 import { isCollaboration, type CollaborationTemplate } from '../workflow/collaboration.ts'
 import { productForDisplay } from '../productAgents.ts'
 import {
@@ -36,8 +36,48 @@ export type ConstellationPlanet = {
   // The model the instance runs on. A template may replace it.
   model: string
   goal: string
+  // What the host declared the instance must deliver. Missing means the
+  // host did not declare it: the view says so and writes no default.
+  acceptance?: string
+  // The agent the host named as the backup of this instance. Missing means
+  // the host did not name one.
+  fallback?: Agent | null
+  // The complexity, the model preference and the model a human marked.
+  // Missing means the host did not declare it.
+  energy?: Requirement
   x: number
   y: number
+}
+
+// The requirement a host declared for an instance. A malformed record is
+// not a requirement: it is read as no requirement at all, and the view
+// then says the host declared none.
+const COMPLEXITIES: Requirement['complexity'][] = ['routine', 'standard', 'complex']
+const PREFERENCES: Requirement['preference'][] = ['balanced', 'planning', 'economy']
+
+function parseRequirement(raw: unknown): Requirement | null {
+  if (!raw || typeof raw !== 'object') return null
+  const item = raw as { complexity?: unknown; preference?: unknown; candidate?: unknown }
+  if (typeof item.complexity !== 'string' ||
+      !COMPLEXITIES.includes(item.complexity as Requirement['complexity'])) return null
+  if (typeof item.preference !== 'string' ||
+      !PREFERENCES.includes(item.preference as Requirement['preference'])) return null
+  const requirement: Requirement = {
+    complexity: item.complexity as Requirement['complexity'],
+    preference: item.preference as Requirement['preference'],
+  }
+  if (item.candidate && typeof item.candidate === 'object') {
+    const candidate = item.candidate as { agent?: unknown; model?: unknown }
+    if (typeof candidate.agent === 'string' &&
+        agents.includes(productForDisplay(candidate.agent) as Agent) &&
+        typeof candidate.model === 'string') {
+      requirement.candidate = {
+        agent: productForDisplay(candidate.agent) as Agent,
+        model: candidate.model,
+      }
+    }
+  }
+  return requirement
 }
 
 export type ConstellationRoute = {
@@ -56,6 +96,9 @@ export type ConstellationTemplate = {
   version: number
   planets: ConstellationPlanet[]
   routes: ConstellationRoute[]
+  // The goal of the plan, as the proposer stated it. Absent means the
+  // host did not state one.
+  goal?: string
   // Why this shape was proposed. It comes from the agent that suggested the
   // constellation and stays with the template as a note.
   rationale: string
@@ -369,6 +412,7 @@ export function parseConstellation(raw: unknown, origin:'public'|'local'|'propos
       issues.push('模板中的实例身份未知或重复，已忽略。')
       return
     }
+    const energy = parseRequirement(item.energy)
     planets.push({
       key: item.key,
       agent: productForDisplay(item.agent) as Agent,
@@ -376,6 +420,18 @@ export function parseConstellation(raw: unknown, origin:'public'|'local'|'propos
       role: typeof item.role === 'string' && Object.hasOwn(roleNames,item.role) ? item.role : null,
       model: typeof item.model === 'string' ? item.model : '',
       goal: typeof item.goal === 'string' ? item.goal : '',
+      // What the host declared. A field it did not declare stays absent.
+      ...(typeof item.acceptance === 'string' && item.acceptance.trim()
+        ? { acceptance: item.acceptance.trim() }
+        : {}),
+      // A backup the host named, or an explicit "no backup". Absent means
+      // the host said nothing about it.
+      ...(item.fallback === null
+        ? { fallback: null }
+        : typeof item.fallback === 'string' && agents.includes(productForDisplay(item.fallback) as Agent)
+        ? { fallback: productForDisplay(item.fallback) as Agent }
+        : {}),
+      ...(energy ? { energy } : {}),
       x: typeof item.x === 'number' && Number.isFinite(item.x) ? item.x : 0,
       y: typeof item.y === 'number' && Number.isFinite(item.y) ? item.y : 0,
     })
@@ -420,6 +476,7 @@ export function parseConstellation(raw: unknown, origin:'public'|'local'|'propos
     description: typeof source.description === 'string' ? source.description : '',
     version: CONSTELLATION_VERSION,
     planets, routes,
+    goal: typeof source.goal === 'string' ? source.goal : '',
     rationale: typeof source.rationale === 'string' ? source.rationale : '',
     builtin: false,
   }
@@ -433,6 +490,8 @@ export function parseConstellation(raw: unknown, origin:'public'|'local'|'propos
 export type ConstellationProposal = {
   name: string
   description: string
+  // The goal of the plan, as the proposer states it.
+  goal: string
   // Why the agent proposes this arrangement.
   rationale: string
   planets: ConstellationPlanet[]
@@ -466,6 +525,7 @@ export function parseConstellationProposal(raw: unknown): {
     proposal: {
       name: parsed.template.name,
       description: parsed.template.description,
+      goal,
       rationale: typeof source.rationale === 'string' ? source.rationale : '',
       planets: parsed.template.planets,
       routes: parsed.template.routes,
@@ -487,6 +547,7 @@ export function proposalToTemplate(
     version: CONSTELLATION_VERSION,
     planets: proposal.planets,
     routes: proposal.routes,
+    goal: proposal.goal,
     rationale: proposal.rationale.trim(),
     builtin: false,
   }

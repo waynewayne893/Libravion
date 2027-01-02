@@ -28,6 +28,55 @@ export function podAccent(agent: string): string {
   return POD_ACCENTS[agent] ?? POD_ACCENTS.codex!
 }
 
+/* The star of an agent ------------------------------------------------ */
+
+// The core of an instance is a star. Five providers have a star of their
+// own; every other agent is an uncatalogued star until it is named.
+export type StarKind = 'codex' | 'antigravity' | 'deepseek' | 'minimax' | 'grok' | 'uncataloged'
+
+export const STAR_CATALOG: Record<string, { kind: StarKind; prefix: string }> = {
+  codex: { kind: 'codex', prefix: 'CDX' },
+  antigravity: { kind: 'antigravity', prefix: 'AGY' },
+  'deepseek-harness': { kind: 'deepseek', prefix: 'DSK' },
+  'minimax-code': { kind: 'minimax', prefix: 'MMX' },
+  'grok-build': { kind: 'grok', prefix: 'GRK' },
+}
+
+// The prefix of an agent that is not in the catalogue yet.
+export const UNCATEGORIZED_PREFIX = 'UNC'
+
+/** The star of an agent, or the uncatalogued one. */
+export function starKind(agent: string | null | undefined): StarKind {
+  return STAR_CATALOG[agent ?? '']?.kind ?? 'uncataloged'
+}
+
+/** The prefix of the catalogue an agent belongs to. */
+export function starPrefix(agent: string | null | undefined): string {
+  return STAR_CATALOG[agent ?? '']?.prefix ?? UNCATEGORIZED_PREFIX
+}
+
+/**
+ * How close the board is read.
+ *
+ * Far away the space shows its stars and its states, in the middle it
+ * shows the words of the instances, and close by it shows everything.
+ */
+export function zoomBand(zoom: number): 'far' | 'mid' | 'near' {
+  if (!Number.isFinite(zoom)) return 'near'
+  if (zoom < 0.6) return 'far'
+  if (zoom < 1) return 'mid'
+  return 'near'
+}
+
+/**
+ * The number of an instance in the catalogue of its agent: the prefix of
+ * the star and the number of the instance among the stars of that agent.
+ */
+export function starNumber(agent: string | null | undefined, ordinal: number): string {
+  const count = Number.isFinite(ordinal) && ordinal > 0 ? Math.floor(ordinal) : 1
+  return starPrefix(agent) + '\u00b7' + String(count).padStart(2, '0')
+}
+
 export type PodPoint = { key: string; x: number; y: number }
 export type PodLink = { from: string; to: string; kind: RouteKind }
 
@@ -123,6 +172,7 @@ export type GhostProposal = {
     agent: string
     name: string
     role: string | null
+    goal: string
     x: number
     y: number
   }[]
@@ -134,6 +184,10 @@ export type GhostPod = {
   agent: string
   name: string
   role: string | null
+  // The goal of the instance, as the proposal states it.
+  goal: string
+  // Whether a human gate waits at this instance.
+  gate: boolean
   // The place of the pod in the drawing, between 0 and 1.
   x: number
   y: number
@@ -163,6 +217,10 @@ export function ghostDrawing(proposal: GhostProposal): GhostDrawing {
   const places = new Map(layout.points.map((point) => [point.key, point]))
   const spanX = layout.width || 1
   const spanY = layout.height || 1
+  // A human gate waits at the instance a gate line points at.
+  const gates = new Set(
+    proposal.routes.filter((route) => route.kind === 'gate').map((route) => route.targetKey),
+  )
   return {
     pods: proposal.planets.map((planet) => {
       const place = places.get(planet.key)
@@ -171,6 +229,8 @@ export function ghostDrawing(proposal: GhostProposal): GhostDrawing {
         agent: planet.agent,
         name: planet.name,
         role: planet.role,
+        goal: planet.goal ?? '',
+        gate: gates.has(planet.key),
         x: place ? place.x / spanX : 0,
         y: place ? place.y / spanY : 0,
       }
@@ -192,6 +252,10 @@ export type GhostStagePod = {
   agent: string
   name: string
   role: string | null
+  // The goal of the instance, as the proposal states it.
+  goal: string
+  // Whether a human gate waits at this instance.
+  gate: boolean
   // The centre of the card on the stage.
   x: number
   y: number
@@ -248,6 +312,8 @@ export function ghostStage(
         agent: pod.agent,
         name: pod.name,
         role: pod.role,
+        goal: pod.goal ?? '',
+        gate: Boolean(pod.gate),
         x: place ? place.x : padX,
         y: place ? place.y : padY,
         width: podWidth,

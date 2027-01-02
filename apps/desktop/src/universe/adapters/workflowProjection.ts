@@ -17,7 +17,14 @@ import {
   type PlanetMaterial,
 } from './workflow.ts'
 
-export type NodeChoice = Pick<NodeSpec, 'id' | 'title' | 'agent' | 'kind'>
+export type NodeChoice = Pick<NodeSpec, 'id' | 'title' | 'agent' | 'kind'> & {
+  // What the host's own node spec says about this node. It is read only:
+  // the view shows the role, the goal and the acceptance, it never writes
+  // them back.
+  role?: NodeSpec['role']
+  goal?: string
+  acceptance?: string
+}
 export type WorkflowNodeProjection = {
   agent: Agent | null
   id: string
@@ -31,6 +38,15 @@ export type WorkflowNodeProjection = {
   attempt?: number
   requestId?: string | null
   execution?: NodeRun['execution']
+  // How many excerpts the host published from this node.
+  publicationCount?: NodeRun['publicationCount']
+  // The one follow-up a human may still take before the first approval.
+  followUp?: NodeRun['followUp']
+  // The routes this run carries, as the host counted them.
+  routes?: NodeRun['routes']
+  // What the node asked for: complexity, model preference and the model a
+  // human marked.
+  requirement?: NodeSpec['energy']
 }
 
 export type FlowProjection = {
@@ -152,6 +168,12 @@ export function projectFlow(flow: Flow | null, space: Space): FlowProjection {
       detail: run.detail,
       sessionId: run.sessionId,
       attempt: run.attempt, requestId: run.requestId, execution: run.execution,
+      // The host's own numbers, read as they come: a field it did not
+      // report stays absent and the view says so.
+      publicationCount: run.publicationCount,
+      followUp: run.followUp,
+      routes: run.routes,
+      requirement: spec?.energy,
       ...(handoffs.length === 1 && { handoffNodeId: handoffs[0]!.id }),
     }
     details[planet.id] = detailsOf(spec, run, events, nodeId)

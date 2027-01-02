@@ -1,0 +1,472 @@
+{
+  "generatedAt": "2027-01-01T20:09:34.997Z",
+  "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
+  "browser": "Chrome/159.0.8154.113",
+  "node": "v24.24.0",
+  "platform": "darwin",
+  "checks": {
+    "live": {
+      "canvas": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720,
+        "w": 1280,
+        "h": 622
+      },
+      "stage": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720,
+        "w": 1280,
+        "h": 622
+      },
+      "capsule": {
+        "l": 557,
+        "r": 723,
+        "t": 110,
+        "b": 138,
+        "w": 167,
+        "h": 28
+      },
+      "dock": {
+        "l": 395,
+        "r": 885,
+        "t": 668,
+        "b": 704,
+        "w": 490,
+        "h": 36
+      },
+      "pods": 4,
+      "leftmost": 132,
+      "rightmost": 1148,
+      "topmost": 206,
+      "bottommost": 638,
+      "capsuleHitsTitles": 0,
+      "capsuleHitsPods": 0,
+      "dockHitsPods": 0,
+      "dockHitsBodies": 0,
+      "podPairs": 0,
+      "compact": false,
+      "zoom": "near",
+      "xray": null,
+      "bars": 0,
+      "barText": "",
+      "banner": "实时",
+      "locked": {
+        "add": false,
+        "kinds": false,
+        "layout": false,
+        "undo": true,
+        "redo": true
+      },
+      "dockGap": 16,
+      "window": {
+        "w": 1280,
+        "h": 720
+      }
+    },
+    "narrow": {
+      "canvas": {
+        "l": 0,
+        "r": 800,
+        "t": 98,
+        "b": 560,
+        "w": 800,
+        "h": 462
+      },
+      "stage": {
+        "l": 0,
+        "r": 800,
+        "t": 98,
+        "b": 560,
+        "w": 800,
+        "h": 462
+      },
+      "capsule": {
+        "l": 320,
+        "r": 480,
+        "t": 110,
+        "b": 134,
+        "w": 161,
+        "h": 24
+      },
+      "dock": {
+        "l": 155,
+        "r": 645,
+        "t": 509,
+        "b": 544,
+        "w": 490,
+        "h": 35
+      },
+      "pods": 4,
+      "leftmost": 60,
+      "rightmost": 740,
+      "topmost": 196,
+      "bottommost": 485,
+      "capsuleHitsTitles": 0,
+      "capsuleHitsPods": 0,
+      "dockHitsPods": 0,
+      "dockHitsBodies": 0,
+      "podPairs": 0,
+      "compact": true,
+      "zoom": "mid",
+      "xray": null,
+      "bars": 0,
+      "barText": "",
+      "banner": "实时",
+      "locked": {
+        "add": false,
+        "kinds": false,
+        "layout": false,
+        "undo": true,
+        "redo": true
+      },
+      "dockGap": 16,
+      "window": {
+        "w": 800,
+        "h": 560
+      }
+    },
+    "replay": {
+      "canvas": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720,
+        "w": 1280,
+        "h": 622
+      },
+      "stage": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720,
+        "w": 1280,
+        "h": 622
+      },
+      "capsule": {
+        "l": 557,
+        "r": 723,
+        "t": 110,
+        "b": 138,
+        "w": 167,
+        "h": 28
+      },
+      "dock": {
+        "l": 395,
+        "r": 885,
+        "t": 668,
+        "b": 704,
+        "w": 490,
+        "h": 36
+      },
+      "pods": 4,
+      "leftmost": 132,
+      "rightmost": 1148,
+      "topmost": 209,
+      "bottommost": 641,
+      "capsuleHitsTitles": 0,
+      "capsuleHitsPods": 0,
+      "dockHitsPods": 0,
+      "dockHitsBodies": 0,
+      "podPairs": 0,
+      "compact": false,
+      "zoom": "near",
+      "xray": null,
+      "bars": 0,
+      "barText": "",
+      "banner": "历史回放中 · #3 · 只读",
+      "locked": {
+        "add": true,
+        "kinds": true,
+        "layout": true,
+        "undo": true,
+        "redo": true
+      },
+      "dockGap": 16,
+      "window": {
+        "w": 1280,
+        "h": 720
+      }
+    },
+    "xray": {
+      "canvas": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720,
+        "w": 1280,
+        "h": 622
+      },
+      "stage": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720,
+        "w": 1280,
+        "h": 622
+      },
+      "capsule": {
+        "l": 557,
+        "r": 723,
+        "t": 110,
+        "b": 138,
+        "w": 167,
+        "h": 28
+      },
+      "dock": {
+        "l": 395,
+        "r": 885,
+        "t": 668,
+        "b": 704,
+        "w": 490,
+        "h": 36
+      },
+      "pods": 4,
+      "leftmost": 214,
+      "rightmost": 1066,
+      "topmost": 200,
+      "bottommost": 644,
+      "capsuleHitsTitles": 0,
+      "capsuleHitsPods": 0,
+      "dockHitsPods": 0,
+      "dockHitsBodies": 0,
+      "podPairs": 0,
+      "compact": false,
+      "zoom": "mid",
+      "xray": "energy",
+      "bars": 4,
+      "barText": "模型能力宿主未报告 窗口状态宿主未报告 接棒建议宿主未报告（只读建议，不自动切换） 轮次预算轮次 2/2 · 并发 1",
+      "banner": "实时",
+      "locked": {
+        "add": false,
+        "kinds": false,
+        "layout": false,
+        "undo": true,
+        "redo": true
+      },
+      "dockGap": 16,
+      "window": {
+        "w": 1280,
+        "h": 720
+      }
+    },
+    "xrayLight": {
+      "canvas": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720,
+        "w": 1280,
+        "h": 622
+      },
+      "stage": {
+        "l": 0,
+        "r": 1280,
+        "t": 98,
+        "b": 720,
+        "w": 1280,
+        "h": 622
+      },
+      "capsule": {
+        "l": 557,
+        "r": 723,
+        "t": 110,
+        "b": 138,
+        "w": 167,
+        "h": 28
+      },
+      "dock": {
+        "l": 395,
+        "r": 885,
+        "t": 668,
+        "b": 704,
+        "w": 490,
+        "h": 36
+      },
+      "pods": 4,
+      "leftmost": 214,
+      "rightmost": 1066,
+      "topmost": 200,
+      "bottommost": 644,
+      "capsuleHitsTitles": 0,
+      "capsuleHitsPods": 0,
+      "dockHitsPods": 0,
+      "dockHitsBodies": 0,
+      "podPairs": 0,
+      "compact": false,
+      "zoom": "mid",
+      "xray": "energy",
+      "bars": 4,
+      "barText": "模型能力宿主未报告 窗口状态宿主未报告 接棒建议宿主未报告（只读建议，不自动切换） 轮次预算轮次 2/2 · 并发 1",
+      "banner": "实时",
+      "locked": {
+        "add": false,
+        "kinds": false,
+        "layout": false,
+        "undo": true,
+        "redo": true
+      },
+      "dockGap": 16,
+      "window": {
+        "w": 1280,
+        "h": 720
+      }
+    },
+    "ghost": {
+      "layer": true,
+      "pods": 3,
+      "clipped": 0,
+      "goals": 3,
+      "realOpacity": 0.38,
+      "ghosting": true
+    },
+    "far": {
+      "canvas": {
+        "l": 0,
+        "r": 1440,
+        "t": 98,
+        "b": 900,
+        "w": 1440,
+        "h": 802
+      },
+      "stage": {
+        "l": 0,
+        "r": 1440,
+        "t": 98,
+        "b": 900,
+        "w": 1440,
+        "h": 802
+      },
+      "capsule": null,
+      "dock": {
+        "l": 475,
+        "r": 965,
+        "t": 848,
+        "b": 884,
+        "w": 490,
+        "h": 36
+      },
+      "pods": 20,
+      "leftmost": 479,
+      "rightmost": 961,
+      "topmost": 423,
+      "bottommost": 571,
+      "capsuleHitsTitles": 0,
+      "capsuleHitsPods": 0,
+      "dockHitsPods": 0,
+      "dockHitsBodies": 0,
+      "podPairs": 17,
+      "compact": false,
+      "zoom": "far",
+      "xray": null,
+      "bars": 0,
+      "barText": "",
+      "banner": "实时",
+      "locked": {
+        "add": false,
+        "kinds": false,
+        "layout": false,
+        "undo": false,
+        "redo": true
+      },
+      "dockGap": 16,
+      "window": {
+        "w": 1440,
+        "h": 900
+      }
+    },
+    "follow": {
+      "failed": true,
+      "pill": "1 个节点失败 · 点击定位",
+      "offset": 0
+    },
+    "roundTrip": {
+      "before": {
+        "selected": "planet-1",
+        "transform": "translate(270.682px, 224.513px) scale(0.25)",
+        "zoom": "far"
+      },
+      "after": {
+        "selected": "planet-1",
+        "transform": "translate(270.682px, 224.513px) scale(0.25)",
+        "zoom": "far"
+      }
+    },
+    "pillAfterFocus": {
+      "canvas": {
+        "l": 0,
+        "r": 800,
+        "t": 98,
+        "b": 347,
+        "w": 800,
+        "h": 249
+      },
+      "stage": {
+        "l": 0,
+        "r": 800,
+        "t": 98,
+        "b": 347,
+        "w": 800,
+        "h": 249
+      },
+      "capsule": {
+        "l": 325,
+        "r": 475,
+        "t": 110,
+        "b": 134,
+        "w": 150,
+        "h": 24
+      },
+      "dock": {
+        "l": 155,
+        "r": 645,
+        "t": 297,
+        "b": 331,
+        "w": 490,
+        "h": 35
+      },
+      "pods": 20,
+      "leftmost": 118,
+      "rightmost": 642,
+      "topmost": 952,
+      "bottommost": 1113,
+      "capsuleHitsTitles": 0,
+      "capsuleHitsPods": 0,
+      "dockHitsPods": 0,
+      "dockHitsBodies": 0,
+      "podPairs": 17,
+      "compact": true,
+      "zoom": "far",
+      "xray": null,
+      "bars": 0,
+      "barText": "",
+      "banner": "实时",
+      "locked": {
+        "add": false,
+        "kinds": false,
+        "layout": false,
+        "undo": false,
+        "redo": true
+      },
+      "dockGap": 16,
+      "window": {
+        "w": 800,
+        "h": 560
+      }
+    }
+  },
+  "screenshots": [
+    "01-pack2-live-dark-1280x720.png",
+    "01b-pack2-pinned-plate-1280x720.png",
+    "02-pack2-narrow-light-800x560.png",
+    "03-pack2-replay-readonly-1280x720.png",
+    "04-pack2-energy-xray-1280x720.png",
+    "04b-pack2-energy-xray-light-1280x720.png",
+    "05-pack2-ghost-preview-1280x720.png",
+    "06-pack2-far-and-reduced-motion-1440x900.png"
+  ],
+  "console": []
+}
