@@ -241,3 +241,21 @@
   display: block; color: var(--sub); font: var(--lr-type-12)/1.6 var(--font-sans);
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere; margin-block: 5px;
 }
+
+.alpha2 .alpha2-resource-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.alpha2 .alpha2-resource-tile {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--lr-radius-lg);
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.alpha2 .alpha2-resource-tile small { font-size: var(--lr-type-11); color: var(--sub); }
+.alpha2 .alpha2-resource-tile strong { font-size: var(--lr-type-14); color: var(--ink); font-variant-numeric: tabular-nums; }
+.alpha2 .alpha2-resource-note { margin: 6px 0 0; font-size: var(--lr-type-11); color: var(--muted); }
+.alpha2 .alpha2-anomaly-card { border-color: var(--lr-comp-status-warn-border); }

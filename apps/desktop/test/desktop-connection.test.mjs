@@ -435,7 +435,7 @@ for (const first of ['codex', 'dsh']) {
       })
       const drawer = root.findByProps({ 'aria-label': '全局 Agent 活动' })
       // A background task of unknown outcome now also appears under attention.
-      const cards = () => drawer.findAllByType('section')[0].findAll(node => node.props.className === 'alpha2-activity-card')
+      const cards = () => drawer.findByProps({ 'aria-label': '进行中' }).findAll(node => node.props.className === 'alpha2-activity-card')
       assert.equal(cards().length, 2)
       const origin = cards().find(card => textOf(card).includes(codexFirst ? 'Cedar Chat' : 'Birch DSH'))
       const stop = buttonByText(origin, '停止').props.onClick
@@ -851,7 +851,7 @@ for (const outcome of ['missing', 'saved', 'pending', 'retyped', 'foreign']) {
               node.props['aria-label']?.startsWith('全局 Agent 活动')).props.onClick()
           })
           const drawer = root.findByProps({ 'aria-label': '全局 Agent 活动' })
-          assert.match(textOf(drawer), /需要你处理 · 1.*Session A/)
+          assert.match(textOf(drawer), /待我确认 · 1.*Session A/)
         } else {
           assert.match(textOf(root), /saved once/)
           assert.equal(root.findByProps({ 'data-stage': 'completed' }).children.join(''), '已完成')

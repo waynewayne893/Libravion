@@ -195,17 +195,20 @@ for (const mode of ['offline', 'unknown', 'isolated', 'unavailable']) {
         // Even calling the handler directly must not reach IPC.
         await click(name)
       }
-      const picker = root.findByProps({ id: 'session-model' })
-      assert.equal(picker.props.disabled, true)
-      if (mode !== 'unknown') {
-        assert.equal(picker.props.value, '')
-        assert.deepEqual(picker.findAllByType('option').map(item => item.props.value), [''])
-        await act(async () => { picker.props.onChange({ target: { value: 'ds' } }) })
+      const picker = root.findAllByProps({ id: 'session-model' })[0]
+      if (mode === 'unknown') {
+        assert.ok(picker)
+        assert.equal(picker.props.disabled, true)
+      } else {
+        // FE-04: when native capability discovery returns zero models, hide the decoy select.
+        assert.equal(picker, undefined)
       }
       await click('History two')
       await act(async () => { input().onChange({ target: { value: 'draft two' } }) })
       assert.equal(buttonByText(root, '发送').props.disabled, true)
-      assert.equal(root.findByProps({ id: 'session-model' }).props.disabled, true)
+      const secondPicker = root.findAllByProps({ id: 'session-model' })[0]
+      if (mode === 'unknown') assert.equal(secondPicker?.props.disabled, true)
+      else assert.equal(secondPicker, undefined)
       await click('发送')
       await click('History one')
       assert.equal(input().value, 'draft one')

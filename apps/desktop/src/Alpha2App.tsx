@@ -1138,12 +1138,31 @@ export function Alpha2App(props: Alpha2AppProps) {
             workbench={props.workbench}
             sessions={props.sessions}
             projects={projects}
+            manifests={props.manifests}
+            composerBlock={props.composerBlock}
             running={runningSessions}
             pending={props.pendingDecisions}
             recent={recentSessions}
             onOpenSession={openSession}
             onStopSession={stopSession}
             onOpenInbox={openInboxOverlay}
+            onOpenAgentSettings={agentId => {
+              focusAgent(agentId)
+              openAgents()
+            }}
+            onNavigateTarget={target => {
+              if (target.kind === 'session') {
+                setRequestedProjectId(target.projectId)
+                openSession(target.session)
+              } else if (target.kind === 'project') {
+                openProject(target.projectId)
+              } else if (target.kind === 'agent') {
+                focusAgent(target.agentId)
+                openAgents()
+              } else {
+                openInboxOverlay()
+              }
+            }}
           />
           {view === 'project' && projectSelectionMatches && projectSettingsOpen && props.projectSettingsPanel && (
             <aside
