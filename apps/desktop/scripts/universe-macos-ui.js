@@ -88,6 +88,81 @@
     await click('returnSpace', () => button('返回空间'))
     await wait('closed', () => !one('dialog[open]'))
   }
+  // Use Tauri controls throughout, including the browser File API. The
+  // fixture is generated in memory. No path or user file is ever selected.
+  async function productivity() {
+    const panel = () => one('.workflow-panel')
+    const find = selector => panel()?.querySelector(selector)
+    const has = value => panel()?.innerText.includes(value)
+    const action = label => [...panel().querySelectorAll('button')].find(b => b.textContent.trim() === label)
+    const press = (name,label) => click(name, () => action(label))
+    const field = label => find('[aria-label="' + label + '"]')
+    const edit = (el,value) => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,value)
+      el.dispatchEvent(new Event('input',{bubbles:true}))
+    }
+    async function pick(label,value) {
+      const input = await wait('picker', () => field(label))
+      const data = new DataTransfer()
+      data.items.add(new File(['row,value\nWK_LOCAL_ONLY,' + value + '\n'],'local.csv'))
+      input.files = data.files
+      input.dispatchEvent(new Event('change',{bubbles:true}))
+      await wait('cleared', () => !input.value && !input.files.length)
+    }
+    await click('cedar', () => one('.alpha2-project-row[title=Cedar]'))
+    await click('flow', () => find('.wf-toggle'))
+    if (stage02Round === 1) {
+      await wait('emptyList', () => has('还没有保存的工作流'))
+      await press('budget','项目工作流预算')
+      edit(await wait('limit', () => field('项目累计轮次上限')),'0')
+      await press('check','核对新上限')
+      await press('apply','确认项目预算')
+      await wait('zero', () => has('项目累计轮次已达上限'))
+      await click('templates', () => find('.wf-templates')?.parentElement.querySelector('summary'))
+      await click('manual', () => [...panel().querySelectorAll('.wf-templates button')].find(b => b.textContent.includes('通用交付')))
+      await press('save','保存草稿')
+      await press('start','启动工作流')
+      edit(await wait('delivery', () => field('交付结果')),'WebKit offline report')
+      await click('register', () => field('登记本地交付文件'))
+      await pick('选择本地交付文件','41')
+      await wait('record', () => has('移除 local.csv'))
+      await press('complete','提交交付结果')
+      await wait('stored', () => has('已完成 1 / 2'))
+      await click('review', () => panel().querySelectorAll('nav[aria-label="节点与依赖"] .lr-row')[1])
+    } else {
+      await click('reopen', () => [...panel().querySelectorAll('button.lr-row')].find(b => b.textContent.includes('通用交付')))
+      if (stage02Round === 2) {
+        await wait('declined', () => innerWidth <= 805 && has('Check the local file') && has('项目累计轮次已达上限'))
+        await press('retry','重试失败节点')
+        await press('resume','继续运行')
+      }
+    }
+    if (stage02Round < 3) {
+      const opinion = await wait('approval', () => field('审批意见（拒绝时必填）'))
+      await wait('unverified', () => field('审批文件核对')?.innerText.includes('未核对 1') && has('WebKit offline report'))
+      await click('details', () => [...panel().querySelectorAll('summary')].find(s => s.textContent.includes('本地交付文件')))
+      const reject = stage02Round === 1
+      await pick('复核 local.csv',reject ? '40' : '41')
+      await wait('compared', () => field('审批文件核对')?.innerText.includes(reject ? '异常 1' : '一致 1') &&
+        has(reject ? '文件核对异常' : '本次文件名、大小和 SHA-256 一致'))
+      await wait('contained', () => !panel().textContent.includes('WK_LOCAL_ONLY') &&
+        panel().scrollWidth <= panel().clientWidth + 1)
+      edit(opinion,reject ? 'Check the local file' : 'Verified offline')
+      await press('decide',reject ? '拒绝并记录原因' : '批准')
+    }
+    await wait('durable', () => !action('批准') && !action('确认发送一轮') && has('Agent 已用 0 / 0 轮') &&
+      has('项目累计轮次已达上限') && (stage02Round === 1
+        ? has('Check the local file') && action('重试失败节点')
+        : has('已完成 2 / 2') && has('Verified offline')))
+    if (stage02Round === 3) {
+      await click('other', () => one('.alpha2-project-row[title=Birch]'))
+      await click('otherList', () => find('.wf-toggle'))
+      await wait('isolated', () => has('还没有保存的工作流') && !panel().textContent.includes('WebKit offline report'))
+      await press('otherBudget','项目工作流预算')
+      await wait('noCeiling', () => has('当前仅按各工作流限制') && !has('项目累计轮次已达上限'))
+    }
+    return 'OK-' + passed.join(',')
+  }
   async function run() {
     const space = () => one('.workbench-links button[aria-label="协作空间"]')
     const back = () => button('返回工作台')
@@ -96,6 +171,7 @@
     await wait('mac', () => window.__LIBRAVION_MAC__ && !window.__LIBRAVION_IMAGE_PREVIEW__)
     await wait('shell', () => one('.alpha2'))
     if (one('.alpha2.is-collapsed')) await click('rail', () => one('button[aria-label="展开侧栏"]'))
+    if (productivitySmoke) return productivity()
     if (stage02Round === 2) {
       await wait('narrow', () => innerWidth <= 805)
       await click('birch', () => one('.alpha2-project-row[title=Birch]'))

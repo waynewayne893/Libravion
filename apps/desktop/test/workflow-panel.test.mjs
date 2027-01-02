@@ -1359,6 +1359,30 @@ test('a project switch or unrelated host response cannot expose an old workflow'
   assert.doesNotMatch(ui.text(), /其他项目记录|单节点计划/)
 })
 
+test('the first enabled start on a newly saved run is usable at commit and remains single-flight', async t => {
+  const { useRun } = await loadDesktopModule('/src/workflow/useRun.ts')
+  const initial = fixture()
+  const started = fixture(initial.definition, {state:'active',revision:2,controls:['pause','stop']})
+  const start = {op:'control',flow:{id:9,revision:1},action:'start'}
+  function FirstInteraction(props) {
+    const run = useRun(props)
+    // Match the earliest possible interaction with the enabled start
+    // button. WebKit can observe it before passive effects have run.
+    React.useLayoutEffect(() => {
+      assert.ok(!run.disabled && run.flow.controls.includes('start'))
+      void run.change(start)
+      void run.change(start)
+    },[])
+    return React.createElement('div',null,run.flow.state)
+  }
+  const ui = await mount(t,req => {
+    assert.ok(req.op === 'control' || req.op === 'read')
+    return started
+  },{ id:9, initial, visible:true },FirstInteraction)
+  assert.deepEqual(ui.calls.filter(c=>c.request.op==='control').map(c=>c.request),[start])
+  assert.equal(ui.text(),'active')
+})
+
 test('late reads cannot revert a newer acknowledgement, and draft copies do not inherit a turn budget', async t => {
   const delayed = Promise.withResolvers()
   let flow = single()

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Flow, Ref, SendSelection, WorkflowPanelProps } from './contract'
 import * as host from './host'
 
@@ -67,7 +67,9 @@ export function useRun({ projectId, id, initial, visible, onBack, onDispatch, se
     }
   }, [id, projectId])
 
-  useEffect(() => {
+  // The first render can already contain a saved draft with enabled
+  // controls. Register (and retire) them in the same commit as the DOM.
+  useLayoutEffect(() => {
     mounted.current = true
     return () => { mounted.current = false; epoch.current++ }
   }, [])
