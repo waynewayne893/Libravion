@@ -31,9 +31,30 @@
   min-height: 60px;
 }
 
-.alpha2 .alpha2-composer :is(.agent-picker, .agent-picker-trigger, .control-chip, .control-select, .alpha2-controlbar-tail) {
+.alpha2 .alpha2-composer :is(.agent-picker, .agent-capability-capsule, .agent-picker-trigger, .control-chip, .control-select, .alpha2-controlbar-tail) {
   min-width: 0;
   max-width: 100%;
+}
+
+.alpha2 .alpha2-composer .agent-capability-capsule {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--lr-radius-lg);
+  background: var(--inset);
+}
+
+.alpha2 .alpha2-composer .agent-capability-capsule > .control-select {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 2px;
+}
+
+.alpha2 .alpha2-composer .agent-capability-capsule .control-chip {
+  border-color: transparent;
+  background: transparent;
 }
 
 .alpha2 .alpha2-composer .agent-picker-trigger .control-chip > span:last-of-type {

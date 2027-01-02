@@ -157,150 +157,158 @@ export function AgentPicker({
 
   return (
     <div className="agent-picker" ref={root}>
-      <div className="agent-picker-trigger">
-        {lockAgent ? (
-          <span className="control-chip is-static" id={`${idPrefix}-agent`}>
-            {current && <AgentBadge manifest={current} />}
-            <span>{current?.displayName ?? 'Agent'}</span>
-          </span>
-        ) : (
-          <button tabIndex={0}
-            type="button"
-            id={`${idPrefix}-agent`}
-            ref={triggerRef}
-            className="control-chip"
-            aria-label={current ? '选择 Agent，当前为 ' + current.displayName : '选择 Agent'}
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            aria-controls={open ? listId : undefined}
-            disabled={disabled}
-            onClick={event => {
-              event?.currentTarget?.focus?.({ preventScroll: true })
-              setOpen(value => !value)
-            }}
+      <div
+        className="agent-capability-capsule"
+        role="group"
+        aria-label="当前 Agent 独立原生配置"
+        data-agent-id={agentId}
+        data-locked={lockAgent ? 'true' : 'false'}
+      >
+        <div className="agent-picker-trigger">
+          {lockAgent ? (
+            <span className="control-chip is-static" id={`${idPrefix}-agent`}>
+              {current && <AgentBadge manifest={current} />}
+              <span>{current?.displayName ?? 'Agent'}</span>
+            </span>
+          ) : (
+            <button tabIndex={0}
+              type="button"
+              id={`${idPrefix}-agent`}
+              ref={triggerRef}
+              className="control-chip"
+              aria-label={current ? '选择 Agent，当前为 ' + current.displayName : '选择 Agent'}
+              aria-haspopup="listbox"
+              aria-expanded={open}
+              aria-controls={open ? listId : undefined}
+              disabled={disabled}
+              onClick={event => {
+                event?.currentTarget?.focus?.({ preventScroll: true })
+                setOpen(value => !value)
+              }}
+            >
+              {current && <AgentBadge manifest={current} />}
+              <span>{current?.displayName ?? '选择 Agent'}</span>
+              <ChevronDown size={13} />
+            </button>
+          )}
+
+          <FloatingPanel
+            anchor={triggerRef.current}
+            open={open}
+            onDismiss={() => setOpen(false)}
+            className="agent-picker-pop"
+            role="listbox"
+            id={listId}
+            ariaLabel="选择 Agent"
+            initialFocusSelector='[aria-selected="true"]'
           >
-            {current && <AgentBadge manifest={current} />}
-            <span>{current?.displayName ?? '选择 Agent'}</span>
-            <ChevronDown size={13} />
-          </button>
+              <p className="agent-picker-group">选择对话的 Agent</p>
+              {usable.map(manifest => (
+                <button tabIndex={0}
+                  key={manifest.agentId}
+                  type="button"
+                  role="option"
+                  disabled={disabled || !!unavailable?.(manifest)}
+                  title={unavailable?.(manifest) || undefined}
+                  aria-selected={manifest.agentId === agentId}
+                  className={`agent-picker-item${manifest.agentId === agentId ? ' is-selected' : ''}`}
+                  onClick={() => {
+                    if (disabled || unavailable?.(manifest)) return
+                    onAgentChange(manifest.agentId)
+                    setOpen(false)
+                    triggerRef.current?.focus()
+                  }}
+                >
+                  <AgentBadge manifest={manifest} size="lg" />
+                  <span className="agent-picker-item-text">
+                    <strong>{manifest.displayName}</strong>
+                    <small>{unavailable?.(manifest) || presentAgentStatus(manifest).label}</small>
+                  </span>
+                  {!unavailable?.(manifest) && <span className={`status-dot ${presentAgentStatus(manifest).tone}`} aria-hidden="true" />}
+                </button>
+              ))}
+
+              {blocked.length > 0 && (
+                <>
+                  <p className="agent-picker-group">暂不可用</p>
+                  {blocked.map(manifest => (
+                    <div key={manifest.agentId} className="agent-picker-item is-locked">
+                      <AgentBadge manifest={manifest} size="lg" />
+                      <span className="agent-picker-item-text">
+                        <strong>
+                          {manifest.displayName} <Lock size={12} />
+                        </strong>
+                        <small>{presentAgentStatus(manifest).reason}</small>
+                      </span>
+                      <button tabIndex={0}
+                        type="button"
+                        className="control-link"
+                        onClick={() => {
+                          setOpen(false)
+                          window.dispatchEvent(
+                            new CustomEvent('libravion:open-agent-settings', { detail: manifest.agentId }),
+                          )
+                        }}
+                      >
+                        查看原因
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
+          </FloatingPanel>
+        </div>
+
+        {current && current.models.length > 0 && (
+          <label className="control-select">
+            <span className="sr-only">模型</span>
+            <select
+              id={`${idPrefix}-model`}
+              aria-label="模型"
+              value={model ? modelId : ''}
+              title={model?.label}
+              disabled={disabled}
+              onChange={event => {
+                const selected = findModel(current, event.target.value)
+                if (!disabled && selected) onModelChange(selected.id)
+              }}
+            >
+              {!model && <option value="" disabled>请选择模型</option>}
+              {current.models.map(item => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
 
-        <FloatingPanel
-          anchor={triggerRef.current}
-          open={open}
-          onDismiss={() => setOpen(false)}
-          className="agent-picker-pop"
-          role="listbox"
-          id={listId}
-          ariaLabel="选择 Agent"
-          initialFocusSelector='[aria-selected="true"]'
-        >
-            <p className="agent-picker-group">选择对话的 Agent</p>
-            {usable.map(manifest => (
-              <button tabIndex={0}
-                key={manifest.agentId}
-                type="button"
-                role="option"
-                disabled={disabled || !!unavailable?.(manifest)}
-                title={unavailable?.(manifest) || undefined}
-                aria-selected={manifest.agentId === agentId}
-                className={`agent-picker-item${manifest.agentId === agentId ? ' is-selected' : ''}`}
-                onClick={() => {
-                  if (disabled || unavailable?.(manifest)) return
-                  onAgentChange(manifest.agentId)
-                  setOpen(false)
-                  triggerRef.current?.focus()
-                }}
-              >
-                <AgentBadge manifest={manifest} size="lg" />
-                <span className="agent-picker-item-text">
-                  <strong>{manifest.displayName}</strong>
-                  <small>{unavailable?.(manifest) || presentAgentStatus(manifest).label}</small>
-                </span>
-                {!unavailable?.(manifest) && <span className={`status-dot ${presentAgentStatus(manifest).tone}`} aria-hidden="true" />}
-              </button>
-            ))}
-
-            {blocked.length > 0 && (
-              <>
-                <p className="agent-picker-group">暂不可用</p>
-                {blocked.map(manifest => (
-                  <div key={manifest.agentId} className="agent-picker-item is-locked">
-                    <AgentBadge manifest={manifest} size="lg" />
-                    <span className="agent-picker-item-text">
-                      <strong>
-                        {manifest.displayName} <Lock size={12} />
-                      </strong>
-                      <small>{presentAgentStatus(manifest).reason}</small>
-                    </span>
-                    <button tabIndex={0}
-                      type="button"
-                      className="control-link"
-                      onClick={() => {
-                        setOpen(false)
-                        window.dispatchEvent(
-                          new CustomEvent('libravion:open-agent-settings', { detail: manifest.agentId }),
-                        )
-                      }}
-                    >
-                      查看原因
-                    </button>
-                  </div>
-                ))}
-              </>
-            )}
-        </FloatingPanel>
+        {efforts.length > 0 && (
+          <label className="control-select">
+            <span className="sr-only">思考强度</span>
+            <select
+              id={`${idPrefix}-thinking`}
+              aria-label="思考强度"
+              title="思考强度"
+              value={selectedEffort?.value ?? ''}
+              disabled={disabled}
+              onChange={event => {
+                const selected = efforts.find(option => option.value === event.target.value)
+                if (!disabled && selected) onThinkingChange(selected.value)
+              }}
+            >
+              {!selectedEffort && <option value="" disabled>请选择思考强度</option>}
+              {efforts.map(option => (
+                <option key={option.value} value={option.value}>
+                  思考 · {option.level ? THINKING_LEVEL_LABELS[option.level] : option.label}
+                  {option.level && efforts.some(item => item !== option && item.level === option.level)
+                    ? ' (' + option.value + ')' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
-
-      {current && (lockAgent || current.models.length > 0) && (
-        <label className="control-select">
-          <span className="sr-only">模型</span>
-          <select
-            id={`${idPrefix}-model`}
-            aria-label="模型"
-            value={model ? modelId : ''}
-            title={model?.label}
-            disabled={disabled || current.models.length === 0}
-            onChange={event => {
-              const selected = findModel(current, event.target.value)
-              if (!disabled && selected) onModelChange(selected.id)
-            }}
-          >
-            {!model && <option value="" disabled>{current.models.length ? '请选择模型' : '暂无可用模型'}</option>}
-            {current.models.map(item => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
-      {efforts.length > 0 && (
-        <label className="control-select">
-          <span className="sr-only">思考强度</span>
-          <select
-            id={`${idPrefix}-thinking`}
-            aria-label="思考强度"
-            title="思考强度"
-            value={selectedEffort?.value ?? ''}
-            disabled={disabled}
-            onChange={event => {
-              const selected = efforts.find(option => option.value === event.target.value)
-              if (!disabled && selected) onThinkingChange(selected.value)
-            }}
-          >
-            {!selectedEffort && <option value="" disabled>请选择思考强度</option>}
-            {efforts.map(option => (
-              <option key={option.value} value={option.value}>
-                思考 · {option.level ? THINKING_LEVEL_LABELS[option.level] : option.label}
-                {option.level && efforts.some(item => item !== option && item.level === option.level)
-                  ? ' (' + option.value + ')' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {current && <QuotaButton agentId={agentId} modelId={modelId} />}
     </div>
   )

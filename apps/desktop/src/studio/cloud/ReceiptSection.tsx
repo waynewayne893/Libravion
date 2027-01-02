@@ -58,9 +58,7 @@ export function ReceiptSection({
     <section className="studio-cloud-section" aria-label="任务回执与重启恢复">
       <div className="studio-cloud-header">
         <h3>任务回执台账</h3>
-        <button tabIndex={0} type="button" onClick={() => setManualOpen((v) => !v)}>
-          {manualOpen ? '收起登记' : '登记原生回执'}
-        </button>
+        <span className="studio-cloud-badge">{receipts.length} 条</span>
       </div>
       <p className="studio-cloud-hint">
         按仓库、环境与原生任务 ID 持久化回执。退出恢复或提交结果未知时会自动锁定重发，需先核对远端状态。
@@ -72,54 +70,59 @@ export function ReceiptSection({
         </div>
       )}
 
-      <div className="studio-row">
-        <input
-          aria-label="筛选仓库"
-          placeholder="仓库 owner/repo"
-          value={filterRepo}
-          onChange={(e) => setFilterRepo(e.target.value)}
-        />
-        <input
-          aria-label="筛选环境"
-          placeholder="环境 ID"
-          value={filterEnv}
-          onChange={(e) => setFilterEnv(e.target.value)}
-        />
-        <input
-          aria-label="筛选原生任务 ID"
-          placeholder="原生任务 ID"
-          value={filterTaskId}
-          onChange={(e) => setFilterTaskId(e.target.value)}
-        />
-      </div>
-      <div className="studio-row">
-        <label className="studio-cloud-check">
+      <details className="studio-cloud-advanced">
+        <summary>高级配置 · 回执筛选与原生登记</summary>
+        <div className="studio-row">
           <input
-            type="checkbox"
-            checked={onlyBlocked}
-            onChange={(e) => setOnlyBlocked(e.target.checked)}
+            aria-label="筛选仓库"
+            placeholder="仓库 owner/repo"
+            value={filterRepo}
+            onChange={(e) => setFilterRepo(e.target.value)}
           />
-          仅显示防重发锁定项
-        </label>
-        <button
-          tabIndex={0}
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            onFilter({
-              repository: filterRepo,
-              environment: filterEnv,
-              nativeTaskId: filterTaskId,
-              onlyBlocked,
-            })
-          }
-        >
-          查询回执
-        </button>
-      </div>
+          <input
+            aria-label="筛选环境"
+            placeholder="环境 ID"
+            value={filterEnv}
+            onChange={(e) => setFilterEnv(e.target.value)}
+          />
+          <input
+            aria-label="筛选原生任务 ID"
+            placeholder="原生任务 ID"
+            value={filterTaskId}
+            onChange={(e) => setFilterTaskId(e.target.value)}
+          />
+        </div>
+        <div className="studio-row">
+          <label className="studio-cloud-check">
+            <input
+              type="checkbox"
+              checked={onlyBlocked}
+              onChange={(e) => setOnlyBlocked(e.target.checked)}
+            />
+            仅显示防重发锁定项
+          </label>
+          <button
+            tabIndex={0}
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              onFilter({
+                repository: filterRepo,
+                environment: filterEnv,
+                nativeTaskId: filterTaskId,
+                onlyBlocked,
+              })
+            }
+          >
+            查询回执
+          </button>
+          <button tabIndex={0} type="button" onClick={() => setManualOpen((v) => !v)}>
+            {manualOpen ? '收起登记' : '登记原生回执'}
+          </button>
+        </div>
 
-      {manualOpen && (
-        <div className="studio-cloud-card">
+        {manualOpen && (
+          <div className="studio-cloud-card">
           <h4>登记原生 CLI 回执</h4>
           <div className="studio-row">
             <select
@@ -187,8 +190,9 @@ export function ReceiptSection({
               保存回执
             </button>
           </div>
-        </div>
-      )}
+          </div>
+        )}
+      </details>
 
       {receipts.length === 0 ? (
         <p className="studio-cloud-empty">暂无匹配的任务回执。</p>
@@ -206,21 +210,24 @@ export function ReceiptSection({
                   <span className="studio-cloud-badge" data-status={item.status}>
                     {receiptStatusLabel(item.status)}
                   </span>
-                  <span className="studio-cloud-source" data-source={item.evidenceSource}>
-                    {evidenceLabel(item.evidenceSource)}
-                  </span>
                   {item.recoveredAfterExit && (
                     <span className="studio-cloud-badge warn">退出恢复</span>
                   )}
                 </div>
-                <div className="studio-cloud-meta">
-                  <span>{item.repository}</span>
-                  <span>环境 {item.environment}</span>
-                  <span>分支 {item.branch}</span>
-                  <span>目标 {item.workflowOrTarget}</span>
-                  {item.nativeTaskId && <span>任务 #{item.nativeTaskId}</span>}
-                </div>
                 <p className="studio-cloud-detail">{item.statusDetail}</p>
+                <details className="studio-cloud-receipt-meta">
+                  <summary>底层回执明细</summary>
+                  <div className="studio-cloud-meta">
+                    <span className="studio-cloud-source" data-source={item.evidenceSource}>
+                      {evidenceLabel(item.evidenceSource)}
+                    </span>
+                    <span>{item.repository}</span>
+                    <span>环境 {item.environment}</span>
+                    <span>分支 {item.branch}</span>
+                    <span>目标 {item.workflowOrTarget}</span>
+                    {item.nativeTaskId && <span>任务 #{item.nativeTaskId}</span>}
+                  </div>
+                </details>
                 <div className="studio-row">
                   {item.provider === 'github-actions' && item.nativeTaskId && (
                     <>

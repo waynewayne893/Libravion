@@ -32,6 +32,7 @@ import './cloud.css'
 export function CloudPanel({ project, launch, reference, transport }: CloudPanelProps) {
   const client = transport ?? tauriCloudTransport
 
+  const [executionMode, setExecutionMode] = useState<'local' | 'cloud'>('cloud')
   const [repo, setRepo] = useState(() => readLastRepo())
   const [branch, setBranch] = useState('main')
   const [environment, setEnvironment] = useState('github-actions')
@@ -293,6 +294,41 @@ export function CloudPanel({ project, launch, reference, transport }: CloudPanel
 
   return (
     <div className="studio-cloud">
+      <div className="studio-cloud-mode" role="group" aria-label="执行环境切换">
+        <button
+          tabIndex={0}
+          type="button"
+          className={executionMode === 'local' ? 'is-active' : ''}
+          aria-pressed={executionMode === 'local'}
+          onClick={() => setExecutionMode('local')}
+        >
+          本机执行
+        </button>
+        <button
+          tabIndex={0}
+          type="button"
+          className={executionMode === 'cloud' ? 'is-active' : ''}
+          aria-pressed={executionMode === 'cloud'}
+          onClick={() => setExecutionMode('cloud')}
+        >
+          云端执行
+        </button>
+      </div>
+
+      {executionMode === 'local' ? (
+        <section className="studio-cloud-section studio-cloud-local-card" aria-label="本机执行说明">
+          <h3>本机执行（默认）</h3>
+          <p className="studio-cloud-hint">
+            日常对话与任务默认在本机运行，不触发远程环境启动或额外云端计费。如需启动 Codex Cloud、Antigravity Remote、Codespaces 或查询 GitHub Actions，请切换到云端执行。
+          </p>
+          <div className="studio-row">
+            <button tabIndex={0} type="button" onClick={() => setExecutionMode('cloud')}>
+              切换到云端执行
+            </button>
+          </div>
+        </section>
+      ) : (
+      <>
       {(notice || error) && (
         <div
           className={'studio-cloud-alert ' + (error ? 'error' : 'info')}
@@ -315,7 +351,12 @@ export function CloudPanel({ project, launch, reference, transport }: CloudPanel
       )}
 
       <section className="studio-cloud-section" aria-label="云端会话">
-        <h3>云端会话</h3>
+        <div className="studio-cloud-header">
+          <h3>云端会话</h3>
+          <span className="studio-cloud-badge">
+            {codexEnv.trim() || remoteProject.trim() || codespaceName.trim() ? '已填自定义环境' : '默认环境'}
+          </span>
+        </div>
         <p className="studio-cloud-hint">
           通过官方 CLI 选择工作环境并启动。后台执行与恢复取决于供应商回执；此处不会自动重发。
         </p>
@@ -328,12 +369,6 @@ export function CloudPanel({ project, launch, reference, transport }: CloudPanel
           我已核对原生账户、费用及写入影响，授权本次启动
         </label>
         <div className="studio-row">
-          <input
-            value={codexEnv}
-            onChange={(e) => setCodexEnv(e.target.value)}
-            placeholder="已保存的 Codex 环境 ID（可选）"
-            aria-label="Codex Cloud 环境"
-          />
           <button
             tabIndex={0}
             type="button"
@@ -342,14 +377,6 @@ export function CloudPanel({ project, launch, reference, transport }: CloudPanel
           >
             Codex Cloud
           </button>
-        </div>
-        <div className="studio-row">
-          <input
-            value={remoteProject}
-            onChange={(e) => setRemoteProject(e.target.value)}
-            placeholder="Antigravity 远程项目 ID（可选）"
-            aria-label="Antigravity 项目"
-          />
           <button
             tabIndex={0}
             type="button"
@@ -358,14 +385,6 @@ export function CloudPanel({ project, launch, reference, transport }: CloudPanel
           >
             Antigravity Remote
           </button>
-        </div>
-        <div className="studio-row">
-          <input
-            value={codespaceName}
-            onChange={(e) => setCodespaceName(e.target.value)}
-            placeholder="已有 Codespace 名称"
-            aria-label="Codespace 名称"
-          />
           <button
             tabIndex={0}
             type="button"
@@ -378,6 +397,33 @@ export function CloudPanel({ project, launch, reference, transport }: CloudPanel
             列出 Codespace
           </button>
         </div>
+        <details className="studio-cloud-advanced">
+          <summary>高级配置（环境 ID、远程项目 ID 与 Codespace 名称）</summary>
+          <div className="studio-row">
+            <input
+              value={codexEnv}
+              onChange={(e) => setCodexEnv(e.target.value)}
+              placeholder="已保存的 Codex 环境 ID（可选）"
+              aria-label="Codex Cloud 环境"
+            />
+          </div>
+          <div className="studio-row">
+            <input
+              value={remoteProject}
+              onChange={(e) => setRemoteProject(e.target.value)}
+              placeholder="Antigravity 远程项目 ID（可选）"
+              aria-label="Antigravity 项目"
+            />
+          </div>
+          <div className="studio-row">
+            <input
+              value={codespaceName}
+              onChange={(e) => setCodespaceName(e.target.value)}
+              placeholder="已有 Codespace 名称"
+              aria-label="Codespace 名称"
+            />
+          </div>
+        </details>
         {codespaces.length > 0 && (
           <ul className="studio-cloud-list">
             {codespaces.map((cs) => (
@@ -483,6 +529,8 @@ export function CloudPanel({ project, launch, reference, transport }: CloudPanel
           })
         }
       />
+      </>
+      )}
     </div>
   )
 }
