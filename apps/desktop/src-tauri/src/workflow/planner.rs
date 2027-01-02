@@ -691,3 +691,128 @@ pub(super) fn propose(goal: String) -> Result<Value> {
     }
     Ok(proposal)
 }
+
+/// Deterministic open-coordination import: accepts either raw JSON or a
+/// Markdown document containing a single fenced ```json block, parses strictly
+/// into `Definition` (`deny_unknown_fields`), and validates via the existing
+/// Rust Core `validation::validate()` gate. Never auto-starts or calls an LLM.
+pub(super) fn import_plan(payload: String) -> Result<Value> {
+    if payload.trim().is_empty() || payload.len() > 65_536 {
+        return Err("导入方案须为 1..=65536 字节的 JSON 或 Markdown（含 ```json 代码块）。".into());
+    }
+    let (json_text, source) = extract_json_fence(&payload)?;
+    let def: Definition = serde_json::from_str(json_text)
+        .map_err(|e| format!("方案 JSON 格式不符合 System Definition 约束：{e}"))?;
+    validate(&def)?;
+    Ok(json!({
+        "definition": def,
+        "status": "draft",
+        "autoStart": false,
+        "source": source,
+        "reasons": [
+            "已通过本地 Rust Core 校验并生成草稿方案，未调用任何模型。",
+            "请在 Universe 确认节点、依赖与 Agent 分配后再手动启动。"
+        ]
+    }))
+}
+
+fn extract_json_fence(input: &str) -> Result<(&str, &'static str)> {
+    let trimmed = input.trim();
+    if trimmed.starts_with('{') {
+        return Ok((trimmed, "json"));
+    }
+    let Some(start_marker) = trimmed.find("```json") else {
+        return Err("未找到 JSON 对象或 ```json 代码块，已拒绝导入。".into());
+    };
+    let after_marker = &trimmed[start_marker + "```json".len()..];
+    let after_newline = after_marker
+        .strip_prefix("\r\n")
+        .or_else(|| after_marker.strip_prefix('\n'))
+        .ok_or("Markdown ```json 代码块后需换行。")?;
+    let Some(end_offset) = after_newline.find("```") else {
+        return Err("Markdown ```json 代码块未闭合，已拒绝导入。".into());
+    };
+    let body = after_newline[..end_offset].trim();
+    if after_newline[end_offset + 3..].contains("```json") {
+        return Err("仅支持单个 ```json 代码块，请先合并为唯一方案。".into());
+    }
+    if !body.starts_with('{') {
+        return Err("Markdown ```json 代码块内容必须是 JSON 对象。".into());
+    }
+    Ok((body, "markdown"))
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+
+    fn sample_json() -> String {
+        json!({
+            "name": "测试导入方案",
+            "goal": "验证无模型调用的确定性方案导入",
+            "nodes": [
+                {
+                    "id": "plan",
+                    "title": "梳理任务",
+                    "kind": "agent",
+                    "agent": null,
+                    "dependsOn": [],
+                    "goal": "整理结构",
+                    "context": "",
+                    "acceptance": "无遗漏",
+                    "priority": 5,
+                    "links": []
+                },
+                {
+                    "id": "accept",
+                    "title": "人工验收",
+                    "kind": "approval",
+                    "agent": null,
+                    "dependsOn": ["plan"],
+                    "goal": "确认草稿",
+                    "context": "",
+                    "acceptance": "Human 确认",
+                    "priority": 5,
+                    "links": []
+                }
+            ],
+            "policy": {
+                "parallel": 1,
+                "maxAgentTurns": 1,
+                "maxRetries": 0,
+                "ttlMinutes": 60,
+                "maxDepth": 4,
+                "delegation": false
+            }
+        }).to_string()
+    }
+
+    #[test]
+    fn import_plan_accepts_raw_json_and_markdown_fence_as_draft_only() {
+        let raw = import_plan(sample_json()).unwrap();
+        assert_eq!(raw["status"], "draft");
+        assert_eq!(raw["autoStart"], false);
+        assert_eq!(raw["source"], "json");
+
+        let md = format!("# 外部协调方案\n\n```json\n{}\n```\n", sample_json());
+        let parsed = import_plan(md).unwrap();
+        assert_eq!(parsed["status"], "draft");
+        assert_eq!(parsed["autoStart"], false);
+        assert_eq!(parsed["source"], "markdown");
+        assert_eq!(parsed["definition"], raw["definition"]);
+    }
+
+    #[test]
+    fn import_plan_rejects_unknown_fields_cycles_and_multiple_fences() {
+        let with_autostart = sample_json().replace("\"delegation\":false", "\"delegation\":false,\"autoStart\":true");
+        assert!(import_plan(with_autostart).is_err());
+
+        let cyclic = sample_json().replace("\"dependsOn\":[]", "\"dependsOn\":[\"accept\"]");
+        assert!(import_plan(cyclic).is_err());
+
+        let two_fences = format!("```json\n{}\n```\n```json\n{}\n```", sample_json(), sample_json());
+        assert!(import_plan(two_fences).is_err());
+
+        assert!(import_plan("plain text without json".into()).is_err());
+    }
+}

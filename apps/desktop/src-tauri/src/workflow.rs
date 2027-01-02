@@ -101,6 +101,12 @@ fn execute(
         Propose { goal } => planner::propose(goal)?,
         ProposeReview { goal } => planner::review(goal)?,
         ProposeProductivity { goal, domain, split_items } => planner::productivity(goal, domain, split_items)?,
+        ImportPlan { payload } => {
+            let value = planner::import_plan(payload)?;
+            let def: model::Definition = serde_json::from_value(value["definition"].clone())?;
+            let _ = Flow::draft(project, def)?;
+            value
+        }
         Advise { definition } => routing::advise(&tx, project, definition)?,
         CaptureTemplate { flow } => constellation::capture(store, host, project, flow, now)?,
         ProposeTemplate { template, goal } => template.propose(project, goal)?,

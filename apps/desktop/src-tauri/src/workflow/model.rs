@@ -299,6 +299,9 @@ pub(crate) enum Command {
         #[serde(default)]
         split_items: bool,
     },
+    ImportPlan {
+        payload: String,
+    },
     Advise {
         definition: Definition,
     },
