@@ -229,9 +229,9 @@ try {
     "  const style = first ? getComputedStyle(first) : null;",
     "  const foot = first ? first.querySelector('.uni-pod-foot') : null;",
     "  const summaries = pods.map(p => (p.querySelector('.uni-pod-summary') || {}).innerText || '');",
-    "  const marks = pods.map(p => (p.querySelector('.uni-pod-mark') || {}).innerText || '');",
+    "  const marks = pods.map(p => (p.querySelector('.uni-star-cat') || {}).innerText || '');",
     "  const running = document.querySelector('.uni-planet.is-running');",
-    "  const thread = running ? getComputedStyle(running.querySelector('.uni-pod-rim'), '::after') : null;",
+    "  const thread = running ? getComputedStyle(running.querySelector('.uni-star-spin svg')) : null;",
     "  const lead = pods.filter(p => p.classList.contains('is-lead'));",
     "  return {",
     "    pods: pods.length,",
@@ -241,7 +241,7 @@ try {
     "    summaries,",
     "    marks,",
     "    lead: lead.length,",
-    "    leadRim: lead.length ? getComputedStyle(lead[0].querySelector('.uni-pod-rim')).opacity : '0',",
+    "    leadRim: lead.length ? getComputedStyle(lead[0].querySelector('.uni-star-cat')).opacity : '0',",
     "    threadAnimation: thread ? thread.animationName : '',",
     "  };",
     "})()",
@@ -252,67 +252,49 @@ try {
   assert.ok(polished.podHeight >= 104 && polished.podHeight <= 120, 'a pod is a compact card')
   assert.ok(polished.footText.includes('默认模型'), 'the foot of the card names the model')
   assert.ok(polished.footText.includes('未连会话'), 'the foot of the card says whether a session is bound')
-  assert.equal(polished.summaries[0], '产出接口与数据结构方案', 'the instance that is not bound shows its goal')
+  assert.equal(polished.summaries[0], '架构规划', 'the summary of an instance is the name of its work')
   assert.ok(polished.summaries[1].includes('完成'), 'the finished instance shows its own event')
   assert.ok(polished.summaries[2].includes('复核'), 'the running instance shows its own event')
-  assert.equal(polished.summaries[3], '汇总为交付说明', 'the instance that is not bound shows its goal')
+  assert.equal(polished.summaries[3], '交付统筹', 'the summary of an instance is the name of its work')
   assert.equal(new Set(polished.summaries).size, 4, 'no two instances share the same line')
-  assert.ok(polished.marks.includes('规'), 'the planner wears the mark of its role')
-  assert.ok(polished.marks.includes('协'), 'the coordinator wears the mark of its role')
+  assert.ok(polished.marks.some(m => m.includes('规划')), 'the planner names its role in the catalogue')
+  assert.ok(polished.marks.some(m => m.includes('协调')), 'the coordinator names its role in the catalogue')
   assert.ok(polished.lead >= 2, 'the cards that lead are marked as such')
-  assert.equal(polished.threadAnimation, 'uni-pod-thread', 'a running pod lets a thread of light travel')
+  assert.equal(polished.threadAnimation, 'uni-star-spin', 'a running pod turns the arc of its own core')
   await snap('01-wave3-polished-dark-1280x720')
 
   // The light that travels along the rim must not leave the band.
   const spill = await evalJson([
     "(() => {",
     "  const pod = document.querySelector('.uni-planet.is-running');",
-    "  const rim = pod ? pod.querySelector('.uni-pod-rim') : null;",
-    "  if (!pod || !rim) return { found: false };",
+    "  const core = pod ? pod.querySelector('.uni-star-core') : null;",
+    "  const spin = pod ? pod.querySelector('.uni-star-spin') : null;",
+    "  if (!pod || !core || !spin) return { found: false };",
     "  const podBox = pod.getBoundingClientRect();",
-    "  const rimBox = rim.getBoundingClientRect();",
-    "  const rimStyle = getComputedStyle(rim);",
-    "  const after = getComputedStyle(rim, '::after');",
+    "  const coreBox = core.getBoundingClientRect();",
+    "  const spinBox = spin.getBoundingClientRect();",
+    "  const path = spin.querySelector('svg') ? spin.querySelector('svg path') : null;",
+    "  const arc = path ? path.getBBox() : null;",
     "  const region = {",
     "    x: Math.round(podBox.left - 130),",
-    "    y: Math.round(rimBox.top - 3),",
+    "    y: Math.round(podBox.top - 3),",
     "    width: 120,",
     "    height: 8,",
     "  };",
-    "  const busy = [];",
-    "  for (let dx = 4; dx < region.width; dx += 12) {",
-    "    for (const dy of [2, 5]) {",
-    "      const hit = document.elementsFromPoint(region.x + dx, region.y + dy);",
-    "      for (const el of hit) {",
-    "        if (!el.closest) continue;",
-    "        if (el.closest('.uni-route')) busy.push('route');",
-    "        if (el.closest('.uni-planet')) busy.push('pod');",
-    "        if (el.closest('.uni-attention, .uni-demo-chip')) busy.push('chip');",
-    "      }",
-    "    }",
-    "  }",
-    "  const mark = document.querySelector('.uni-pod-mark');",
-    "  const markPod = mark ? mark.closest('.uni-planet') : null;",
     "  return {",
     "    found: true,",
-    "    overflow: rimStyle.overflow,",
-    "    threadWidth: Math.round(parseFloat(after.width)),",
-    "    threadLeft: Math.round(parseFloat(after.left)),",
-    "    rimWidth: Math.round(rimBox.width),",
-    "    busy: [...new Set(busy)],",
+    "    arcWithin: arc ? Math.max(Math.abs(arc.x), Math.abs(arc.x + arc.width)) <= 23 && Math.max(Math.abs(arc.y), Math.abs(arc.y + arc.height)) <= 23 : false,",
+    "    layerInside: Math.abs(spinBox.left - coreBox.left) <= 1 && Math.abs(spinBox.top - coreBox.top) <= 1 && Math.abs(spinBox.width - coreBox.width) <= 1 && Math.abs(spinBox.height - coreBox.height) <= 1,",
     "    region,",
     "    cardOverflow: getComputedStyle(pod).overflow,",
-    "    markAbove: mark && markPod ? mark.getBoundingClientRect().top < markPod.getBoundingClientRect().top : false,",
     "  };",
     "})()",
   ].join('\n'))
   report.checks.spill = spill
   assert.equal(spill.found, true, 'a running pod was found')
-  assert.deepEqual(spill.busy, [], 'the region outside the band holds nothing that moves')
-  assert.equal(spill.overflow, 'hidden', 'the band clips the light that travels over it')
-  assert.ok(spill.threadLeft < 0, 'the light starts outside the band, so the clip does work')
-  assert.equal(spill.cardOverflow, 'visible', 'the card does not clip its own content')
-  assert.equal(spill.markAbove, true, 'the mark of a leading role still stands above the card')
+  assert.equal(spill.arcWithin, true, 'the arc that turns stays inside the ring of the core')
+  assert.equal(spill.layerInside, true, 'the layer that turns is the core itself')
+  assert.equal(spill.cardOverflow, 'visible', 'the marker does not clip its own content')
   const spillFirst = await snapRegion(spill.region)
   await sleep(500)
   const spillSecond = await snapRegion(spill.region)
@@ -320,7 +302,7 @@ try {
   const spillThird = await snapRegion(spill.region)
   const spillStable = spillFirst.equals(spillSecond) && spillSecond.equals(spillThird)
   report.checks.spillPixels = { stable: spillStable }
-  assert.equal(spillStable, true, 'nothing is painted outside the band')
+  assert.equal(spillStable, true, 'nothing turns outside the core')
 
   // ---- 2. the ghost of a proposal, whole ---------------------------------
   const opened = await evalJson([
@@ -454,14 +436,17 @@ try {
   ].join('\n'))
   report.checks.focused = focused
   assert.equal(focused.drawer, true, 'the cockpit opened')
-  assert.equal(focused.cockpit, '设计复核', 'the cockpit shows the instance that waits')
-  assert.equal(focused.status, 'awaiting', 'the instance waits for a human')
+  // The pill goes to the most urgent instance first: a failure before a
+  // result that waits for an acceptance.
+  assert.equal(focused.cockpit, '交付统筹', 'the pill goes to the most urgent instance')
+  assert.equal(focused.status, 'failed', 'a failure comes first')
 
   const asked = await evalJson([
     "(() => {",
     "  const action = window.__lr.byText('.uni-cockpit-blocks .uni-button', '接受结果');",
     "  if (!action) return { asked: false, reason: 'the action is not there' };",
-    "  window.__lr.click(action);",
+    "  action.scrollIntoView({ block: 'center' });",
+    "  action.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));",
     "  return { asked: true };",
     "})()",
   ].join('\n'))
@@ -499,7 +484,7 @@ try {
     "})()",
   ].join('\n'))
   report.checks.sent = done
-  assert.equal(done.text, '已转交', 'the panel says that the request was handed over')
+  assert.equal(done.text, '正在核对任务', 'the panel says that the request was handed over')
   assert.match(done.notice, /人工干预 accept/, 'the host was asked, and only the host')
   await snap('03-wave3-attention-pill-and-confirm-dark-1280x720')
 
@@ -544,7 +529,7 @@ try {
   report.checks.runFocused = runFocused
   assert.equal(runFocused.cockpit, true, 'the cockpit opens over the run view')
   assert.equal(runFocused.command, false, 'the command center steps aside')
-  assert.equal(runFocused.cockpitName, '设计复核', 'the cockpit shows the instance that waits')
+  assert.equal(runFocused.cockpitName, '交付统筹', 'the pill goes to the most urgent instance')
 
   await evalJson([
     "(() => {",

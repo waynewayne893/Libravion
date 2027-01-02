@@ -56,20 +56,29 @@ impl ProviderDriver for AppServer {
             let registry = || core.registry.try_lock().map_err(|_| json!("Codex 正忙"));
             match command {
                 Command::Discover => {
+                    #[cfg(windows)]
+                    let mut r = registry()?;
+                    #[cfg(windows)]
+                    let changed = crate::windows_runtime::refresh_idle(&mut r).err();
+                    #[cfg(not(windows))]
                     let r = registry()?;
+                    #[cfg(not(windows))]
+                    let changed: Option<String> = None;
                     let status = native::access_status();
                     Ok(json!({
                         "provider":"codex",
                         "macHost":cfg!(target_os="macos"),
                         "macB1Chat":native::personal_mac_b1_chat_enabled() && r.codex.is_some(),
-                        "executable":r.codex.as_ref().map(|_| "codex"),
-                        "warning":status.warning,
-                        "blocked":status.blocked
+                        "executable":r.codex.as_ref().filter(|_| changed.is_none()).map(|_| "codex"),
+                        "blocked":status.blocked || changed.is_some(),
+                        "warning":changed.or(status.warning)
                     }))
                 }
                 Command::Connect => {
                     let events = events.ok_or_else(|| json!(INVALID))?;
                     let mut host = registry()?;
+                    #[cfg(windows)]
+                    crate::windows_runtime::refresh_idle(&mut host).map_err(Value::String)?;
                     let runtime = core.db()?.runtime_id().map_err(|e| json!(e.to_string()))?;
                     host.connect(&core.cwd, Events::new(runtime, move |v| events.emit(v)))
                         .map(|catalog| json!(catalog))

@@ -8,6 +8,7 @@
 
 .lr-md {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--lr-space-3);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -17,6 +18,22 @@
    allowed to shrink, so a long code line scrolls inside its own block
    instead of widening the conversation column. */
 .lr-md > * { min-width: 0; }
+
+/* The body is itself a grid item. Keep the overflow on the focusable
+   code or table surface, even with a single very long unbroken line. */
+.alpha2-message-body.is-markdown { min-width: 0; }
+
+/* Restrict layout containment to the changing reply. Keep its real
+   block height available for scrolling and the enclosing pane's anchor. */
+.alpha2-message.is-streaming .lr-md {
+  contain: inline-size layout;
+}
+
+/* The list has a single column. Avoid measuring its minimum-content
+   width again as later paragraphs arrive in the same reply. */
+.alpha2-message.is-streaming .lr-md-list {
+  grid-template-columns: minmax(0, 1fr);
+}
 
 .lr-md-paragraph {
   margin: 0;

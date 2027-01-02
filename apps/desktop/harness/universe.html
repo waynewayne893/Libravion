@@ -14,7 +14,12 @@
         color: #6E6759; background: #F1EDE3; border-bottom: 1px solid #E7E0D2;
       }
       .harness-tools button { font: inherit; cursor: pointer; }
-      .harness-surface { flex: 1; min-height: 0; }
+      /* The label of the synthetic data is a row of its own; the canvas
+         takes the rest. The floating dock lives 16px above the bottom of
+         the canvas, so the canvas must not run past the window. */
+      .harness-surface { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      .harness-surface .universe { flex: 1; min-height: 0; height: auto; }
+      #notice { margin: 0; }
       #notice { color: #1E1B16; }
     </style>
   </head>

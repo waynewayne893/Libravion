@@ -85,6 +85,9 @@ fn reserve(
             request,
             prompt: p["prompt"].as_str().unwrap(),
             stamp: &hash(("run", 7, "offline", Option::<String>::None))?,
+            destination: Destination {
+                runtime_id: "run".into(), catalog_epoch: Some(7), model: "offline".into(), effort: None,
+            },
         },
         now,
     )
@@ -304,13 +307,24 @@ fn inject(
     prompt: &str,
     reply: Option<&str>,
 ) -> Result<()> {
+    inject_at(st, session, request, prompt, reply, T + 300)
+}
+
+fn inject_at(
+    st: &Store,
+    session: i64,
+    request: &str,
+    prompt: &str,
+    reply: Option<&str>,
+    at: i64,
+) -> Result<()> {
     st.0.execute(
         "UPDATE sessions SET thread='thread-'||id WHERE id=?",
         [session],
     )?;
     st.0.execute(
-        "INSERT INTO turns(session,prompt,reply,runtime_id,request_id,state,native_id)
-        VALUES (?,?,?,'run',?,?,?)",
+        "INSERT INTO turns(session,prompt,reply,runtime_id,request_id,state,native_id,model)
+        VALUES (?,?,?,'run',?,?,?,'offline')",
         params![
             session,
             prompt,
@@ -330,7 +344,7 @@ fn inject(
         session,
         Some(request),
         prompt,
-        T + 300,
+        at,
     )?;
     Ok(())
 }
@@ -570,13 +584,22 @@ pub(crate) fn exercise_transports(registry: crate::native::Registry, root: &Path
         prompt: plan["prompt"].as_str().unwrap().into(),
     };
     assert_eq!(core.send_checked(req("a")).unwrap_err()["notSent"], true);
-    let mut stale = Admission::new(&core, binding(&f, "task", &plan)?);
+    assert_eq!(plan["reviewInputs"], true);
+    let mut unchecked = Admission::new(&core, binding(&f, "task", &plan)?);
+    assert_eq!(core.send_admitted(req("a"), Some(&mut unchecked)).unwrap_err()["notSent"], true);
+    unchecked.finish(None, true)?;
+    let confirmed = || -> Result<Binding> {
+        let mut b = binding(&f, "task", &plan)?;
+        b.reviewed_inputs = Some(b.digest.clone());
+        Ok(b)
+    };
+    let mut stale = Admission::new(&core, confirmed()?);
     assert_eq!(
         core.send_admitted(req("b"), Some(&mut stale)).unwrap_err()["notSent"],
         true
     );
     stale.finish(None, true)?;
-    let mut gate = Admission::new(&core, binding(&f, "task", &plan)?);
+    let mut gate = Admission::new(&core, confirmed()?);
     core.send_admitted(req("a"), Some(&mut gate)).unwrap();
     gate.finish(None, false)?;
     let f = cmd(json!({"op":"read","id":d["id"]}))?;
@@ -887,204 +910,31 @@ pub(crate) fn offline_acp_command(st: &Store, host: &Host, request: Value) -> Re
 mod relay;
 
 mod project_notes;
+mod publications;
+mod follow_up;
+mod budget;
+mod energy;
+mod performance;
+mod durability;
+#[path = "tests/constellation.rs"]
+mod template_tests;
+#[path = "tests/methods.rs"]
+mod method_tests;
+
+#[cfg(target_os = "macos")]
+mod review;
+#[cfg(target_os = "macos")]
+pub(crate) use review::{isolated_review, isolated_space};
+#[cfg(target_os = "macos")]
+mod space;
 
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "Requires separate Human approval for both subscriptions, an idle installed app and a fresh one-use test directory"]
 fn personal_subscription_relay() -> Result<()> {
-    use crate::native_preview::PreviewAgent::Antigravity;
-    use crate::native_preview::Request as Op;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
-    let mut confirmation = String::new();
-    std::io::stdin().read_line(&mut confirmation)?;
-    if confirmation.trim() != "ONE CODEX AND ONE GEMINI SUBSCRIPTION TURN NO CREDITS" {
-        return Err("Missing one-time confirmation".into());
-    }
-    let root = crate::app_data::fixture_dir("personal-relay");
-    println!("Isolated project {}", root.display());
-    let runtime = crate::mac_desktop::exclusive_test_login()?;
-    let mut registry = crate::native::Registry::discover();
-    let counter = Arc::new(AtomicUsize::new(0));
-    let deltas = counter.clone();
-    let events =
-        crate::events::Events::new(format!("relay-{:032x}", rand::random::<u128>()), move |v| {
-            if v["kind"] == "text.delta" {
-                deltas.fetch_add(1, Ordering::Relaxed);
-            }
-        });
-    let cat = registry.connect(&runtime, events)?;
-    let info = registry.read_account_at(crate::agent_account::now_secs());
-    let matched = info["account"]["status"] == "signedIn"
-        && info["account"]["type"] == "chatgpt"
-        && info["quota"]["accountMatched"] == true
-        && info["quota"]["ordinaryUsageAllowed"] == true;
-    println!(
-        "Codex models={} subscriptionConfirmed={matched}",
-        cat.models.len()
-    );
-    if !matched {
-        registry.close("user")?;
-        return Err("Cannot verify included subscription".into());
-    }
-    let model = cat
-        .models
-        .iter()
-        .find(|m| m.id.contains("mini"))
-        .or_else(|| cat.models.first())
-        .ok_or("no model")?;
-    let effort = model
-        .supported_reasoning_efforts
-        .iter()
-        .find(|e| e.value == "low")
-        .map(|e| e.value.clone())
-        .or_else(|| model.default_reasoning_effort.clone());
-    let host = crate::native_preview::mac_personal_acp::relay_test_host(&root)?;
-    let peer = |v: Value| -> Result<Value> { Ok(host.handle(serde_json::from_value(v)?, |_| {})?) };
-    let agent = Antigravity;
-    host.handle(Op::Connect { agent }, |_| {})?;
-    let created = host.handle(
-        Op::NewInProject {
-            agent,
-            project_id: 1,
-        },
-        |_| {},
-    )?;
-    let id = created["createdSessionId"]
-        .as_str()
-        .ok_or("new session")?
-        .to_owned();
-    let config = &created["sessions"][0]["config"];
-    let gemini = config["models"]
-        .as_array()
-        .ok_or("catalog")?
-        .iter()
-        .find_map(|m| m["value"].as_str().filter(|v| v.starts_with("gemini-")))
-        .ok_or("No Gemini model")?;
-    let selected = peer(json!({"op":"select","agent":"antigravity","id":id,
-        "key":config["modelConfigId"].as_str().unwrap_or("model"),"value":gemini}))?;
-    let s = &selected["sessions"][0];
-    let a = &selected["agents"]["antigravity"];
-    assert_eq!(s["model"], gemini);
-    println!("Gemini connected model={gemini}, Codex model={}", model.id);
-    let db_path = root.join("project.sqlite3");
-    let st = Store::open(&db_path)?;
-    st.0.execute_batch("INSERT INTO projects VALUES(1,'Relay');
-    INSERT INTO sessions VALUES(1,1,'A',NULL); UPDATE selection SET project=1,session=1 WHERE id=1;")?;
-    let core = Core {
-        control: Default::default(),
-        db: Mutex::new(st),
-        registry: Arc::new(Mutex::new(registry)),
-        cwd: root.join("runtime"),
-        data_root: root.clone(),
-        updates: crate::updates::test_service(),
-    };
-    let cmd = |v: Value| -> Result<Value> {
-        let st = core.db()?;
-        execute(&st, Some(&host), 1, serde_json::from_value(v)?, now_ms()?)
-    };
-    let mut first = spec("task", "agent", &[]);
-    first["goal"] = json!("无工具。计算 sum([17,24])，只返回十进制整数。");
-    first["acceptance"] = json!("仅整数");
-    first["links"] = json!([]);
-    let mut review = spec("review", "agent", &["task"]);
-    review["agent"] = json!("antigravity");
-    review["role"] = json!("auditor");
-    review["links"] = json!([]);
-    review["goal"] =
-        json!("无工具。独立检查 sum([17,24]) 是否等于前置结果，正确只回复 PASS，否则回复 FAIL。");
-    review["acceptance"] = json!("只回复 PASS 或 FAIL");
-    let d = cmd(
-        json!({"op":"save","definition":graph(vec![first,review,spec("accept","approval",&["review"])]),"prior":null}),
-    )?;
-    let f = cmd(json!({"op":"control","flow":key(&d),"action":"start"}))?;
-    let p = cmd(
-        json!({"op":"preview","nodeId":"task","sessionId":"1","flow":key(&f),
-        "target":{"model":model.id,"effort":effort,"catalogEpoch":cat.epoch,"runtimeId":cat.runtime_id}}),
-    )?;
-    let mut gate = Admission::new(&core, binding(&f, "task", &p)?);
-    let req = crate::runtime::Request {
-        runtime_id: cat.runtime_id.clone(),
-        catalog_epoch: cat.epoch,
-        session: 1,
-        request_id: REQUEST.into(),
-        model: model.id.clone(),
-        effort,
-        prompt: p["prompt"].as_str().ok_or("prompt")?.into(),
-    };
-    println!("Codex dispatch");
-    let sent = core.send_admitted(req, Some(&mut gate));
-    gate.finish(
-        None,
-        sent.as_ref().err().is_some_and(|v| v["notSent"] == true),
-    )?;
-    if let Err(e) = sent {
-        println!("notSent={}, reason={}", e["notSent"], e["reason"]);
-        return Err("Codex dispatch failed".into());
-    }
-    let f = cmd(json!({"op":"read","id":d["id"]}))?;
-    let result = f["nodes"][0]["result"]
-        .as_str()
-        .ok_or("Missing first result")?
-        .trim();
-    if result != "41" {
-        return Err("Unexpected result. Nothing forwarded.".into());
-    }
-    println!(
-        "Codex result=41, text.delta count={}",
-        counter.load(Ordering::Relaxed)
-    );
-    let p = cmd(
-        json!({"op":"preview","nodeId":"review","sessionId":id,"flow":key(&f),
-        "target":{"model":s["model"],"effort":s["effort"],"catalogEpoch":null,"runtimeId":a["runtime"]}}),
-    )?;
-    let prompt = p["prompt"].as_str().ok_or("review prompt")?;
-    assert!(prompt.contains("41"));
-    let mut gate = Admission::new(&core, binding(&f, "review", &p)?);
-    let mut kinds = Vec::new();
-    let op = serde_json::from_value(json!({"op":"send","agent":"antigravity","id":id,
-        "text":prompt,"request":a["next"],"selection":{"model":s["model"],"effort":s["effort"]}}))?;
-    println!("Gemini dispatch");
-    let reply = host.handle_admitted(op, |e| kinds.push(e["kind"].clone()), Some(&mut gate))?;
-    gate.finish(Some(&host), reply["notSent"].is_object())?;
-    if reply["notSent"].is_object() {
-        println!("Not sent: {}", reply["reason"]);
-        return Err("Not sent".into());
-    }
-    let f = cmd(json!({"op":"read","id":d["id"]}))?;
-    println!(
-        "Review deltas={} committed={} turns={} approval={}",
-        kinds.iter().filter(|k| *k == "delta").count(),
-        kinds.iter().any(|k| k == "committed"),
-        f["usedAgentTurns"],
-        f["nodes"][2]["state"]
-    );
-    assert_eq!(f["usedAgentTurns"], 2);
-    assert_eq!(f["nodes"][2]["state"], "waiting");
-    assert_eq!(
-        f["nodes"][1]["result"].as_str().map(str::trim),
-        Some("PASS")
-    );
-    host.handle(Op::Disconnect { agent }, |_| {})?;
-    host.handle(Op::Connect { agent }, |_| {})?;
-    host.handle(Op::Resume { agent, id }, |_| {})?;
-    host.handle(Op::Disconnect { agent }, |_| {})?;
-    assert!(host.close());
-    core.registry.lock().unwrap().close("user")?;
-    drop(core);
-    let st = Store::open(&db_path)?;
-    let reopened = execute(
-        &st,
-        None,
-        1,
-        serde_json::from_value(json!({"op":"read","id":d["id"]}))?,
-        now_ms()?,
-    )?;
-    assert_eq!(reopened["nodes"][1]["result"], f["nodes"][1]["result"]);
-    assert_eq!(reopened["nodes"][2]["state"], "waiting");
-    println!("Review=PASS, resumed, reopened. Human approval remains pending.");
-    Ok(())
+    review::subscription()
 }
+mod collaboration;
 mod dependencies;
 
 pub(crate) fn synthetic_codex_admission(

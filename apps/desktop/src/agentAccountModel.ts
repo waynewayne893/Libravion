@@ -127,6 +127,8 @@ export type CodexAccountSnapshot = {
   }
   usage: TokenUsage
   evidence?: RuntimeQuotaEvidence
+  /** The account view can still render safe fields. Do not rank this read. */
+  incompleteQuotaEvidence?: true
 }
 
 export type PartView = { state: string; label: string; detail: string; tone: Tone }
@@ -414,6 +416,19 @@ export function parseCodexSnapshot(value: unknown): CodexAccountSnapshot | null 
   ) {
     return null
   }
+  const evidence = parseQuotaEvidence(value['evidence'])
+  const parsed = buckets.map(parseBucket)
+  // Preserve only the fact that something was discarded. The raw input may
+  // contain private data and must never be retained in a suggestion.
+  const incomplete = (value['evidence'] !== undefined && !evidence) || parsed.some((b, i) => {
+    const raw = buckets[i]
+    if (!b || !isObject(raw) || (raw['limitId'] != null && !b.limitId)) return true
+    return (['primary', 'secondary'] as const).some(k => {
+      const window = raw[k]
+      return window != null && (!b[k] || !isObject(window) ||
+        (window['resetsAt'] != null && b[k].resetsAt == null))
+    })
+  })
   return {
     schema: 1,
     ...(unsigned(value['catalogEpoch']) !== null ? { catalogEpoch: Number(value['catalogEpoch']) } : {}),
@@ -434,7 +449,7 @@ export function parseCodexSnapshot(value: unknown): CodexAccountSnapshot | null 
       accountMatched: optionalBoolean(quota['accountMatched']),
       spendControlReached: optionalBoolean(quota['spendControlReached']),
       resetCreditsAvailable: unsigned(quota['resetCreditsAvailable']),
-      buckets: buckets.map(parseBucket).filter((bucket): bucket is QuotaBucket => bucket !== null),
+      buckets: parsed.filter((bucket): bucket is QuotaBucket => bucket !== null),
       failure: parseFailure(quota['failure']),
     },
     usage: {
@@ -446,7 +461,8 @@ export function parseCodexSnapshot(value: unknown): CodexAccountSnapshot | null 
       longestStreakDays: unsigned(usage['longestStreakDays']),
       failure: parseFailure(usage['failure']),
     },
-    ...(parseQuotaEvidence(value['evidence']) ? { evidence: parseQuotaEvidence(value['evidence'])! } : {}),
+    ...(evidence ? { evidence } : {}),
+    ...(incomplete ? { incompleteQuotaEvidence: true } : {}),
   }
 }
 

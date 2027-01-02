@@ -1,0 +1,295 @@
+{
+  "pairs": 3,
+  "digest": "1f38741f762287232069ca30d10cce7612784750ba2bf0928a26745dd90f7c2a",
+  "codeDigest": "18ce5307b7f8d1933b291f15126db8e9a2c49c6e2dcb9fe0d5a88c51d8a0c7ca",
+  "trials": [
+    {
+      "version": "before",
+      "pair": 1,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "plainMs": 66,
+      "styledMs": 94,
+      "sizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "terminalSizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "codeMs": 541.081,
+      "codePeakMiB": 499.098
+    },
+    {
+      "version": "before",
+      "pair": 2,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "plainMs": 40,
+      "styledMs": 55,
+      "sizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "terminalSizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "codeMs": 517.07,
+      "codePeakMiB": 469.332
+    },
+    {
+      "version": "before",
+      "pair": 3,
+      "source": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+      "plainMs": 66,
+      "styledMs": 85,
+      "sizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "terminalSizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "codeMs": 515.5,
+      "codePeakMiB": 484.066
+    },
+    {
+      "version": "after",
+      "pair": 1,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "plainMs": 67,
+      "styledMs": 102,
+      "sizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "terminalSizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "codeMs": 529.987,
+      "codePeakMiB": 488.082
+    },
+    {
+      "version": "after",
+      "pair": 2,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "plainMs": 60,
+      "styledMs": 77,
+      "sizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "terminalSizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "codeMs": 513.554,
+      "codePeakMiB": 475.176
+    },
+    {
+      "version": "after",
+      "pair": 3,
+      "source": "6febcb3a7dfdb79bfa02986d543c14b6f67bbe8c",
+      "plainMs": 69,
+      "styledMs": 86,
+      "sizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "terminalSizes": [
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ],
+        [
+          592,
+          256
+        ]
+      ],
+      "codeMs": 512.273,
+      "codePeakMiB": 461.832
+    }
+  ],
+  "stats": {
+    "plainMs": {
+      "before": 66,
+      "after": 67
+    },
+    "styledMs": {
+      "before": 85,
+      "after": 86
+    },
+    "codeMs": {
+      "before": 517.07,
+      "after": 513.554
+    },
+    "codePeakMiB": {
+      "before": 484.066,
+      "after": 475.176
+    }
+  }
+}

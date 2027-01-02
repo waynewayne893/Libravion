@@ -1,11 +1,13 @@
 import { isLegacyGrok } from '../productAgents.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { conversationText } from '../conversationText.ts'
+import { methodTopics, type Topic, type MethodPreview, type OwnedMethod, type MethodPage } from './contract.ts'
 import { agents, roleNames, type Agent, type Command, type Destination, type Definition, type DispatchPreview, type Flow,
-  type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
-import { kinds, layers, limits, policyFields, validNotes } from './model.ts'
+  type BudgetChange, type ProjectBudget, type Proposal, type Ref, type Summary, type NotePage, type NotePick } from './contract.ts'
+import { emptyDraft, isCollaboration, matchesShape, type CollaborationTemplate } from './collaboration.ts'
+import { kinds, layers, limits, policyFields, routable, sameDestination, validDestination, validNotes } from './model.ts'
 
-export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' }>
+export type Mutation = Extract<Command, { op: 'control' | 'node' | 'delegate' | 'isolate' | 'handoff' | 'publish' | 'followUp' }>
 
 const ask = <T>(projectId: number, request: Command) => invoke<T>('workflow_request', { projectId, request })
 const int = (n: number) => Number.isSafeInteger(n) && n >= 0
@@ -13,6 +15,9 @@ const text = (value: unknown) => typeof value === 'string'
 const texts = (value: unknown) => Array.isArray(value) && value.every(text)
 const agent = (value: Agent | null) => value === null || agents.includes(value) || isLegacyGrok(value)
 const runStates = ['draft', 'active', 'paused', 'stopping', 'stopped', 'done', 'failed', 'unknown']
+const known = (values: string[], choices: string[]) => texts(values) && new Set(values).size === values.length &&
+  values.every(value => choices.includes(value))
+const actions = ['complete', 'accept', 'approve', 'revoke', 'reject', 'retry', 'rework', 'assign', 'correct', 'dispatch', 'reconcile', 'stop']
 const nodeStates = ['pending', 'running', 'submitted', 'waiting', 'done', 'failed', 'blocked', 'unknown', 'stopped']
 
 function check(condition: unknown): asserts condition {
@@ -25,12 +30,46 @@ function checkSummary(row: Summary, projectId: number) {
     (row.unavailable === undefined || (row.unavailable === true && row.state === 'unknown')))
 }
 
+function checkedBudget(b: ProjectBudget, projectId: number): ProjectBudget {
+  check(b && b.projectId === projectId && int(b.revision) &&
+    (b.revision === 0 ? b.updatedAt === null && b.limits === null : b.updatedAt !== null && int(b.updatedAt) && b.updatedAt > 0) &&
+    text(b.stamp) && /^[0-9a-f]{64}$/.test(b.stamp) && [b.usedAgentTurns, b.outstanding, b.unknown].every(int) &&
+    b.outstanding <= b.usedAgentTurns && b.unknown <= b.outstanding)
+  const l = b.limits
+  check(l === null || l && int(l.maxAgentTurns) && l.maxAgentTurns <= 4294967295 && int(l.parallel) &&
+    l.parallel >= 1 && l.parallel <= 4)
+  const blocked = l && (b.usedAgentTurns >= l.maxAgentTurns || b.outstanding >= l.parallel)
+  check(blocked ? text(b.blocked) && !!b.blocked.trim() && conversationText(b.blocked) === b.blocked : b.blocked === null)
+  return b
+}
+
+export async function projectBudget(projectId: number) {
+  return checkedBudget(await ask<ProjectBudget>(projectId, { op: 'projectBudget' }), projectId)
+}
+
+export async function setBudget(projectId: number, prior: ProjectBudget, change: BudgetChange) {
+  checkedBudget(prior, projectId)
+  const b = checkedBudget(await ask<ProjectBudget>(projectId, { op: 'setBudget', stamp: prior.stamp, change }), projectId)
+  check(b.revision === prior.revision + 1 && b.stamp !== prior.stamp &&
+    (change.kind === 'remove' ? b.limits === null :
+      b.limits?.maxAgentTurns === change.maxAgentTurns && b.limits.parallel === change.parallel))
+  return b
+}
+
 function checkDefinition(def: Definition) {
   check(def && text(def.name) && text(def.goal) && def.policy &&
     policyFields.every(([key]) => int(def.policy[key])) && Array.isArray(def.nodes) &&
     def.nodes.length && def.nodes.length <= limits.nodes)
   check(def.policy.delegation === undefined || typeof def.policy.delegation === 'boolean')
   for (const node of def.nodes) {
+    if (node?.energy !== undefined) {
+      const x = node.energy
+      const m = x?.candidate
+      check(node.kind === 'agent' && x && ['routine','standard','complex'].includes(x.complexity) &&
+        ['balanced','planning','economy'].includes(x.preference) && (m === undefined ||
+          m && routable(m.agent) && typeof m.model === 'string' && m.model.trim() && m.model.length <= 1024 &&
+          !/[\r\n]/.test(m.model) && conversationText(m.model) === m.model))
+    }
     check(node && text(node.id) && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(node.id) &&
       Object.hasOwn(kinds, node.kind) && agent(node.agent) && texts(node.dependsOn) &&
       text(node.title) && text(node.goal) && text(node.context) && text(node.acceptance) &&
@@ -48,20 +87,59 @@ function checked(flow: Flow, projectId: number, id?: number): Flow {
   check(!flow.unavailable)
   check(id === undefined || flow.id === id)
   checkDefinition(flow.definition)
+  check(flow.requirementsUnavailable === undefined ||
+    flow.requirementsUnavailable === true && !flow.definition.nodes.some(n => n.energy))
+  check(flow.budgetUnavailable === undefined || flow.budgetUnavailable === true && flow.projectBudget === undefined)
+  check(flow.executionUnavailable === undefined || flow.executionUnavailable === true)
+  check(flow.publicationsUnavailable === undefined || flow.publicationsUnavailable === true)
+  if (flow.projectBudget !== undefined) check(checkedBudget(flow.projectBudget, projectId).limits)
   check(Array.isArray(flow.nodes) && flow.nodes.length === flow.definition.nodes.length &&
     int(flow.usedAgentTurns) && (flow.expiresAt === null || int(flow.expiresAt)) &&
-    texts(flow.controls) && Array.isArray(flow.events))
+    known(flow.controls, ['start', 'pause', 'resume', 'stop', 'delete']) && Array.isArray(flow.events))
   const remaining = new Set(flow.definition.nodes.map(node => node.id))
   for (const node of flow.nodes) {
     check(node && remaining.delete(node.id) && nodeStates.includes(node.state) &&
       text(node.detail) && int(node.attempt) && text(node.result) && texts(node.evidence) &&
       (node.requestId === null || text(node.requestId)) && (node.sessionId === null || text(node.sessionId)) &&
-      texts(node.allowed) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
+      known(node.allowed, actions) && (node.isolated === undefined || (node.state === 'unknown' && typeof node.isolated === 'boolean')))
+    if (flow.budgetUnavailable || flow.executionUnavailable || flow.projectBudget?.blocked) check(!node.allowed.includes('dispatch'))
+    if (flow.executionUnavailable) check(node.execution === undefined && !node.allowed.includes('accept'))
+    if (flow.publicationsUnavailable) check(node.publicationCount === undefined)
+    if (node.followUp !== undefined) {
+      const opt = node.followUp
+      const gate = flow.definition.nodes.find(n => n.id === node.id)
+      const source = flow.definition.nodes.find(n => n.id === opt?.sourceId)
+      check(opt && flow.state === 'active' && !flow.suspended && node.allowed.includes('approve') &&
+        node.state === 'waiting' && node.attempt === 0 && gate?.kind === 'approval' &&
+        source?.kind === 'agent' && gate.dependsOn.includes(source.id) &&
+        flow.nodes.find(n => n.id === source.id)?.state === 'done' &&
+        known(opt.auditors, [...agents]) && opt.auditors.every(a => routable(a) && a !== source.agent && a !== source.fallback))
+    }
+    if (node.publicationCount !== undefined) {
+      check(int(node.publicationCount) && node.publicationCount > 0 &&
+        flow.definition.nodes.find(n => n.id === node.id)?.kind === 'agent')
+    }
+    if (node.execution !== undefined) {
+      const x = node.execution
+      const owner = flow.definition.nodes.find(n => n.id === node.id)
+      check(x && owner?.kind === 'agent' && owner.agent && node.requestId && node.sessionId &&
+        x.protocol === (owner.agent === 'codex' ? 'app-server' : 'acp') &&
+        (owner.agent === 'codex' ? x.catalogEpoch !== null && int(x.catalogEpoch) : x.catalogEpoch === null) &&
+        typeof x.instanceId === 'string' && /^[0-9a-f]{64}$/.test(x.instanceId) &&
+        [x.runtimeId, x.model, ...(x.effort === null ? [] : [x.effort])].every(v =>
+          typeof v === 'string' && !!v.trim() && v.length <= 1024 && conversationText(v) === v) &&
+        int(x.registeredAt) && (x.settledAt === null || int(x.settledAt)) &&
+        (node.state === 'running' ? ['dispatched', 'running'].includes(x.phase) :
+          node.state === 'done' ? x.phase === 'accepted' :
+            ['submitted','unknown','stopped','failed'].includes(x.phase) && x.phase === node.state))
+    }
     if (node.routes !== undefined) {
       check(Array.isArray(node.routes) && node.routes.length <= agents.length &&
         new Set(node.routes.map(r => r.agent)).size === node.routes.length)
       for (const r of node.routes) check(r && agents.includes(r.agent) && ['acp','app-server'].includes(r.protocol) &&
         [r.active, r.unknown, r.replies, r.failures].every(int) && r.replies + r.failures <= 32 &&
+        ((r.accepted === undefined && r.reviewed === undefined) || (r.accepted !== undefined && r.reviewed !== undefined &&
+          int(r.accepted) && int(r.reviewed) && r.accepted <= r.reviewed && r.reviewed <= r.replies)) &&
         (r.meanMs === null || int(r.meanMs)) && typeof r.preferred === 'boolean' && (r.blocked === null || text(r.blocked)))
     }
     if (node.rework !== undefined) check(Array.isArray(node.rework) && node.rework.every(r => text(r.source) &&
@@ -93,8 +171,8 @@ export async function read(projectId: number, id: number) {
   return checked(await ask<Flow>(projectId, { op: 'read', id }), projectId, id)
 }
 
-export async function propose(projectId: number, goal: string) {
-  const proposal = await ask<Proposal>(projectId, { op: 'propose', goal })
+export async function propose(projectId: number, goal: string, review = false) {
+  const proposal = await ask<Proposal>(projectId, { op: review ? 'proposeReview' : 'propose', goal })
   checkDefinition(proposal.definition)
   check(texts(proposal.reasons))
   if (proposal.parallelItems !== undefined) {
@@ -108,8 +186,35 @@ export async function propose(projectId: number, goal: string) {
   return proposal
 }
 
+export async function captureTemplate(projectId: number, flow: Flow) {
+  check(flow.projectId === projectId && flow.state === 'done')
+  const ref = { id:flow.id, revision:flow.revision }
+  const packet = await ask<{projectId:number; flow:Ref; template:unknown}>(projectId, { op:'captureTemplate', flow:ref })
+  check(packet?.projectId === projectId && packet.flow?.id === ref.id && packet.flow.revision === ref.revision &&
+    isCollaboration(packet.template) && matchesShape(packet.template,flow.definition))
+  return packet.template
+}
+
+export async function proposeTemplate(projectId: number, template: CollaborationTemplate, goal:string): Promise<Proposal> {
+  check(isCollaboration(template) && goal.trim() && Array.from(goal).length <= limits.goal)
+  const p = await ask<Proposal & {projectId:number}>(projectId, { op:'proposeTemplate',template,goal })
+  check(p?.projectId === projectId && texts(p.reasons))
+  checkDefinition(p.definition)
+  check(emptyDraft(template,goal,p.definition))
+  return { definition:p.definition, reasons:p.reasons }
+}
+
 export async function save(projectId: number, prior: Ref | null, definition: Definition) {
-  const flow = checked(await ask<Flow>(projectId, { op: 'save', prior, definition }), projectId, prior?.id)
+  const requirements = definition.nodes.flatMap(n => n.energy ? [{ nodeId: n.id, ...n.energy }] : [])
+  const nodes = definition.nodes.map(({ energy: _, ...n }) => n)
+  const flow = checked(await ask<Flow>(projectId, { op: 'save', prior, definition: { ...definition, nodes },
+    ...(requirements.length ? { requirements } : {}) }), projectId, prior?.id)
+  check(!flow.requirementsUnavailable && flow.definition.nodes.filter(n => n.energy).length === requirements.length &&
+    requirements.every(req => {
+      const row = flow.definition.nodes.find(n => n.id === req.nodeId)?.energy
+      return row?.complexity === req.complexity && row.preference === req.preference &&
+        row.candidate?.agent === req.candidate?.agent && row.candidate?.model === req.candidate?.model
+    }))
   check(flow.state === 'draft' && (!prior || flow.revision > prior.revision))
   return flow
 }
@@ -134,12 +239,51 @@ export async function readNotes(projectId: number, item: NotePick) {
   return result.text
 }
 
-export async function projectNotes(projectId: number, query: string, offset: number) {
-  const page = await ask<NotePage>(projectId, { op: 'projectNotes', query, offset })
+const fingerprint = (s:string) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
+const publicMethod = (s:string) => typeof s === 'string' && !!s.trim() && s.length <= 2048 && conversationText(s) === s
+const sameRef = (a:Ref,b:Ref) => a?.id === b.id && a.revision === b.revision
+
+export async function methodPreview(projectId:number, flow:Ref) {
+  const p = await ask<MethodPreview>(projectId,{op:'methods',action:{kind:'prepare',flow}})
+  check(p?.projectId === projectId && sameRef(p.flow,flow) && fingerprint(p.stamp) &&
+    Array.isArray(p.items) && p.items.length && known(p.items.map(v=>v.id),[...methodTopics]) &&
+    p.items.every(v=>publicMethod(v.text)))
+  return p
+}
+
+export async function shareMethod(projectId:number, p:MethodPreview, selected:Topic[]) {
+  check(p.projectId === projectId && selected.length && known(selected,p.items.map(v=>v.id)))
+  const result = await ask<{projectId:number;flow:Ref;id:string;selected:Topic[]}>(projectId,
+    {op:'methods',action:{kind:'share',flow:p.flow,stamp:p.stamp,selected}})
+  check(result?.projectId === projectId && sameRef(result.flow,p.flow) && /^[a-f0-9]{32}$/.test(result.id) &&
+    JSON.stringify(result.selected) === JSON.stringify(selected))
+}
+
+export async function ownedMethods(projectId:number, offset:number) {
+  const p=await ask<MethodPage>(projectId,{op:'methods',action:{kind:'owned',offset}})
+  check(p?.projectId === projectId && p.offset === offset && typeof p.more === 'boolean' &&
+    Array.isArray(p.items) && p.items.length <= 12 && (!p.more || p.items.length === 12) &&
+    p.items.every(v=>v && /^[0-9a-f]{32}$/.test(v.id) && fingerprint(v.stamp) &&
+      int(v.flow?.id) && v.flow.id>0 && int(v.flow.revision) && v.flow.revision>0 &&
+      typeof v.active === 'boolean' && publicMethod(v.body)) && new Set(p.items.map(v=>v.id)).size === p.items.length)
+  return p
+}
+
+export async function withdrawMethod(projectId:number, item:OwnedMethod) {
+  const p=await ask<{projectId:number;withdrawn:string}>(projectId,
+    {op:'methods',action:{kind:'withdraw',id:item.id,stamp:item.stamp}})
+  check(p?.projectId === projectId && p.withdrawn === item.id)
+}
+
+export async function projectNotes(projectId: number, query: string, offset: number, methods = false) {
+  const page = await ask<NotePage>(projectId, methods ? {op:'methods', action:{kind:'browse',query,offset}} :
+    { op: 'projectNotes', query, offset })
   check(page && page.projectId === projectId && page.offset === offset && typeof page.more === 'boolean' &&
     Array.isArray(page.items) && page.items.length <= 12 && (!page.more || page.items.length === 12))
   for (const item of page.items) {
-    check(item && int(item.updatedAt) && validNotes([{ id: item.id, version: item.version, stamp: item.stamp, mode: 'full' }]) &&
+    check(item && (methods ? item.updatedAt === undefined && item.category === '协作方法' &&
+      item.source === '本机其他项目 · 已脱敏' && item.version === 1 && item.body === item.extract &&
+      Object.keys(item).length === 7 : item.updatedAt !== undefined && int(item.updatedAt)) && validNotes([{ id: item.id, version: item.version, stamp: item.stamp, mode: 'full' }]) &&
       [item.category, item.source, item.body, item.extract].every(value =>
         typeof value === 'string' && value.trim().length && value.length <= 8192 && conversationText(value) === value))
   }
@@ -148,13 +292,18 @@ export async function projectNotes(projectId: number, query: string, offset: num
 }
 
 export async function preview(projectId: number, flow: Ref, nodeId: string, sessionId: string, agent: Agent, target?: Destination) {
-  const result = await ask<DispatchPreview>(projectId, { op: 'preview', flow, nodeId, sessionId, ...(target && { target }) })
+  check(validDestination(agent, target))
+  const { runtimeId, model, effort, catalogEpoch } = target
+  const destination = { runtimeId, model, effort, catalogEpoch }
+  const result = await ask<DispatchPreview>(projectId, { op: 'preview', flow, nodeId, sessionId, target: destination })
   check(result && result.sessionId === sessionId && result.agent === agent &&
+    (result.target === undefined || (result.target && sameDestination(result.target, destination))) &&
     text(result.digest) && /^[0-9a-f]{64}$/.test(result.digest) && text(result.prompt) && result.prompt.trim() &&
     (result.reviewInputs === undefined || result.reviewInputs === true) &&
     (result.sharedAgentInput === undefined || (result.reviewInputs === true && typeof result.sharedAgentInput === 'boolean')) &&
     conversationText(result.prompt) === result.prompt)
-  return target ? { ...result, target } : result
+  if (result.projectBudget !== undefined) check(checkedBudget(result.projectBudget, projectId).limits && !result.projectBudget.blocked)
+  return { ...result, target: destination }
 }
 
 // Only the host's short public messages may be shown. Transport errors may

@@ -52,11 +52,15 @@ export function reconcileMessages(
   next: readonly UnifiedMessage[],
   previous: readonly UnifiedMessage[] | null,
 ): readonly UnifiedMessage[] {
-  if (!previous || previous.length !== next.length) return next
-  let changed = false
+  if (!previous) return next
+  // History extends the front, a new turn extends the back. Verify content,
+  // state and usage even when ids match.
+  const extra = next.length - previous.length
+  const offset = extra > 0 && next[extra]?.id === previous[0]?.id ? extra : 0
+  let changed = extra !== 0
   const merged = next.map((item, index) => {
-    const old = previous[index]!
-    if (sameMessage(old, item)) return old
+    const old = previous[index - offset]
+    if (old && sameMessage(old, item)) return old
     changed = true
     return item
   })

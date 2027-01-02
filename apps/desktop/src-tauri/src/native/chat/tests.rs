@@ -5679,6 +5679,20 @@ fn mac_b1_workflow_across_two_synthetic_transports() -> Result<()> {
 }
 
 #[test]
+fn mac_b1_workflow_review_with_two_isolated_peers() -> Result<()> {
+    isolated_pair("mac_b1_workflow_review_with_two_isolated_peers", "review-stream", crate::workflow::tests::isolated_review)
+}
+
+#[test]
+#[ignore = "Run from harness/universe-native-check.mjs with the two local Node peers"]
+fn mac_b1_universe_with_two_isolated_peers() -> Result<()> {
+    if std::env::var("LIBRAVION_SYNTHETIC_SPACE").as_deref() != Ok("1") {
+        return Err("Only the local browser harness may run this fixture".into());
+    }
+    isolated_pair("mac_b1_universe_with_two_isolated_peers", "review-stream", crate::workflow::tests::isolated_space)
+}
+
+#[test]
 fn mac_b1_resources_across_two_synthetic_transports() -> Result<()> {
     isolated_pair("mac_b1_resources_across_two_synthetic_transports", "resource-stream", crate::project_context::exercise_resource_transports)
 }
@@ -5687,6 +5701,7 @@ fn isolated_pair(name: &str, mode: &str, exercise: fn(crate::native::Registry, &
     if std::env::var_os("LIBRAVION_TEST_WORKFLOW_PAIR").is_none() {
         let status = Command::new(std::env::current_exe()?)
             .args(["--exact", &format!("native::chat::tests::{name}")])
+            .args(if name == "mac_b1_universe_with_two_isolated_peers" { &["--ignored", "--nocapture"][..] } else { &[] })
             .env("LIBRAVION_TEST_WORKFLOW_PAIR", "1")
             .env("LIBRAVION_PERSONAL_MVP_MAC_CHAT_B1", "1")
             .env_remove("LIBRAVION_GUI_NO_PROVIDER")

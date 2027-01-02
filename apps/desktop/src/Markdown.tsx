@@ -3,24 +3,28 @@
 // exception, and it stays inside its own node: KaTeX fills an element this
 // component owns, and KaTeX escapes the source it is given.
 
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import katex from 'katex'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { copyToClipboard } from './clipboard'
-import { highlightCode } from './markdownHighlight'
-import { inlineText, parseMarkdown, type Block, type Inline } from './markdownParser'
+import type { HighlightToken } from './markdownHighlight'
+import { inlineText, markdownTail, parseMarkdown, type Block, type Inline, type MarkdownCursor } from './markdownParser'
 import { scrollSurfaceProps, useOverflowFocus } from './useOverflowFocus'
 import './markdown.css'
 
 // A formula is typeset by KaTeX into the node this component owns. With the
 // default trust setting KaTeX emits no links or images from the source, and
 // a source it cannot read stays readable as text.
-function MathFormula({ value, display }: { value: string; display: boolean }) {
+const MathFormula = memo(function MathFormula({ value, display }: { value: string; display: boolean }) {
   const ref = useRef<HTMLElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = ref.current
     if (!node) return
-    try {
+    let current = true
+    // Keep the source readable and copyable until the local typesetter loads.
+    const tex = '$' + value + '$'
+    node.textContent = display ? '\n\n' + tex + '\n\n' : tex
+    void import('katex').then(({ default: katex }) => {
+      if (!current) return
       katex.render(value, node, {
         displayMode: display,
         throwOnError: false,
@@ -32,14 +36,15 @@ function MathFormula({ value, display }: { value: string; display: boolean }) {
       if (!(node.textContent || '').trim()) {
         node.textContent = value
       }
-    } catch {
-      node.textContent = value
-    }
+    }).catch(() => {
+      if (current) node.textContent = value
+    })
+    return () => { current = false }
   }, [value, display])
   return display
     ? <div className="lr-md-math lr-md-math-display" ref={ref as React.RefObject<HTMLDivElement>} />
     : <span className="lr-md-math" ref={ref as React.RefObject<HTMLSpanElement>} />
-}
+})
 
 function renderInline(items: Inline[], keyPrefix: string): ReactNode[] {
   return items.map((item, index) => {
@@ -63,10 +68,43 @@ function renderInline(items: Inline[], keyPrefix: string): ReactNode[] {
   })
 }
 
+// Only cache the module here. Always tokenize the current props, even when
+// a fence changes language or is edited while the chunk is loading.
+let loadedSyntax: typeof import('./markdownHighlight') | undefined
+
+// Re-lex the full source (a closing quote can recolor earlier text). Skip
+// rebuilding unchanged spans only after comparing the actual token output.
+const TokenRun = memo(function TokenRun({ tokens }: { tokens: HighlightToken[] }) {
+  return tokens.map((tok, index) => tok.className
+    ? <span key={index} className={tok.className}>{tok.text}</span>
+    : tok.text)
+}, (a, b) => a.tokens.length === b.tokens.length && a.tokens.every((token, i) =>
+  token.text === b.tokens[i]!.text && token.className === b.tokens[i]!.className))
+
+function codeRuns(tokens: HighlightToken[]) {
+  const result: ReactNode[] = []
+  for (let i = 0; i < tokens.length; i += 64) {
+    result.push(<TokenRun key={i} tokens={tokens.slice(i, i + 64)} />)
+  }
+  return result
+}
+
 function CodeBlock({ lang, value }: { lang: string; value: string }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const tokens = useMemo(() => highlightCode(lang, value), [lang, value])
+  const [syntax, setSyntax] = useState(() => loadedSyntax)
+  const needsSyntax = !!lang && !!value
+  useEffect(() => {
+    if (syntax || !needsSyntax) return
+    let current = true
+    void import('./markdownHighlight').then(module => {
+      loadedSyntax = module
+      if (current) setSyntax(module)
+    }).catch(() => { /* Plain code remains readable if the local chunk fails. */ })
+    return () => { current = false }
+  }, [syntax, needsSyntax])
+  const tokens = useMemo<HighlightToken[]>(() =>
+    syntax ? syntax.highlightCode(lang, value) : [{ text: value }], [syntax, lang, value])
   // A code block that is wider than its box has to be readable with the
   // keyboard, and it has to say what it is.
   const preRef = useRef<HTMLPreElement>(null)
@@ -99,11 +137,7 @@ function CodeBlock({ lang, value }: { lang: string; value: string }) {
         ref={preRef}
         {...scrollSurfaceProps(overflows, lang ? `代码块（${lang}）` : '代码块')}
       >
-        <code>{tokens.map((tok, index) => (
-          tok.className
-            ? <span key={index} className={tok.className}>{tok.text}</span>
-            : tok.text
-        ))}</code>
+        <code>{codeRuns(tokens)}</code>
       </pre>
     </figure>
   )
@@ -186,16 +220,33 @@ function renderBlock(block: Block, key: string): ReactNode {
   }
 }
 
-// The parse is the expensive part of an answer, and a long conversation
-// re-renders on every streamed chunk. The result is kept per value, and an
-// answer that did not change is not rendered again at all.
+// React treats nested child arrays as fragments. Keep the same array for
+// each sealed group so an append doesn't reconcile every old block again.
+// Groups always start at the same block index, including the partial tail.
+// Crossing a boundary never remounts a code tool or adds a DOM wrapper.
+const groupSize = 16
+export const StreamingMarkdown = memo(function StreamingMarkdown({ value }: { value: string }) {
+  const last = useRef<{ cursor: MarkdownCursor; groups: ReactNode[][] } | null>(null)
+  const next = useMemo(() => {
+    const { cursor, reused, suffix } = markdownTail(value, last.current?.cursor)
+    const full = Math.floor(reused / groupSize)
+    const groups = last.current?.groups.slice(0, full) ?? []
+    const partial = reused % groupSize
+    if (partial) groups.push(last.current!.groups[full]!.slice(0, partial))
+    let index = reused
+    for (const block of suffix) {
+      if (index % groupSize === 0) groups.push([])
+      groups[groups.length - 1]!.push(renderBlock(block, 'b' + index++))
+    }
+    return { cursor, groups }
+  }, [value])
+  useLayoutEffect(() => { last.current = next }, [next])
+  return <div className="lr-md">{next.groups}</div>
+})
+
 export const Markdown = memo(function Markdown({ value }: { value: string }) {
   const blocks = useMemo(() => parseMarkdown(value), [value])
-  return (
-    <div className="lr-md">
-      {blocks.map((block, index) => renderBlock(block, 'b' + index))}
-    </div>
-  )
+  return <div className="lr-md">{blocks.map((block, index) => renderBlock(block, 'b' + index))}</div>
 })
 
 export { inlineText }

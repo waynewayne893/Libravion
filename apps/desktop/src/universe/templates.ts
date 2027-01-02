@@ -5,7 +5,9 @@
 // result. A template is saved, used to build a space, used to replace one,
 // imported and exported.
 
-import type { Agent, Role } from '../workflow/contract.ts'
+import { agents, roleNames, type Agent, type Requirement, type Role } from '../workflow/contract.ts'
+import { isCollaboration, type CollaborationTemplate } from '../workflow/collaboration.ts'
+import { productForDisplay } from '../productAgents.ts'
 import {
   createPlanet,
   createRoute,
@@ -21,7 +23,9 @@ export const CONSTELLATION_KEY = 'libravion.universe.constellations'
 // The format of the stored record and the version of a template are two
 // different numbers: one describes the record, the other the shape.
 export const CONSTELLATION_FORMAT = 1
-export const CONSTELLATION_VERSION = 1
+export const CONSTELLATION_VERSION = 1 // layout
+export const COLLABORATION_VERSION = 2
+export const MAX_TEMPLATE_TEXT = 128 * 1024
 
 export type ConstellationPlanet = {
   // A key inside the template. It is not an identifier of the space.
@@ -32,8 +36,48 @@ export type ConstellationPlanet = {
   // The model the instance runs on. A template may replace it.
   model: string
   goal: string
+  // What the host declared the instance must deliver. Missing means the
+  // host did not declare it: the view says so and writes no default.
+  acceptance?: string
+  // The agent the host named as the backup of this instance. Missing means
+  // the host did not name one.
+  fallback?: Agent | null
+  // The complexity, the model preference and the model a human marked.
+  // Missing means the host did not declare it.
+  energy?: Requirement
   x: number
   y: number
+}
+
+// The requirement a host declared for an instance. A malformed record is
+// not a requirement: it is read as no requirement at all, and the view
+// then says the host declared none.
+const COMPLEXITIES: Requirement['complexity'][] = ['routine', 'standard', 'complex']
+const PREFERENCES: Requirement['preference'][] = ['balanced', 'planning', 'economy']
+
+function parseRequirement(raw: unknown): Requirement | null {
+  if (!raw || typeof raw !== 'object') return null
+  const item = raw as { complexity?: unknown; preference?: unknown; candidate?: unknown }
+  if (typeof item.complexity !== 'string' ||
+      !COMPLEXITIES.includes(item.complexity as Requirement['complexity'])) return null
+  if (typeof item.preference !== 'string' ||
+      !PREFERENCES.includes(item.preference as Requirement['preference'])) return null
+  const requirement: Requirement = {
+    complexity: item.complexity as Requirement['complexity'],
+    preference: item.preference as Requirement['preference'],
+  }
+  if (item.candidate && typeof item.candidate === 'object') {
+    const candidate = item.candidate as { agent?: unknown; model?: unknown }
+    if (typeof candidate.agent === 'string' &&
+        agents.includes(productForDisplay(candidate.agent) as Agent) &&
+        typeof candidate.model === 'string') {
+      requirement.candidate = {
+        agent: productForDisplay(candidate.agent) as Agent,
+        model: candidate.model,
+      }
+    }
+  }
+  return requirement
 }
 
 export type ConstellationRoute = {
@@ -45,12 +89,16 @@ export type ConstellationRoute = {
 }
 
 export type ConstellationTemplate = {
+  collaboration?: CollaborationTemplate['collaboration']
   id: string
   name: string
   description: string
   version: number
   planets: ConstellationPlanet[]
   routes: ConstellationRoute[]
+  // The goal of the plan, as the proposer stated it. Absent means the
+  // host did not state one.
+  goal?: string
   // Why this shape was proposed. It comes from the agent that suggested the
   // constellation and stays with the template as a note.
   rationale: string
@@ -279,7 +327,51 @@ export function constellationToSpace(
 
 // The import of a template. A record that is not a template is refused with a
 // reason; a shape that carries an unknown type is repaired where it can be.
-export function parseConstellation(raw: unknown): {
+let localCounter = 0
+export function localTemplateId() {
+  return 'constellation-' + Date.now() + '-' + (++localCounter)
+}
+
+// Keep local display metadata separate from the closed v2 wire record.
+// A role is never rendered as a real product until a user assigns it.
+export function collaborationCard(doc: CollaborationTemplate, id = localTemplateId()): ConstellationTemplate {
+  if (!isCollaboration(doc)) throw new Error('协作结构无效。')
+  const { steps } = doc.collaboration
+  return { id, version:2, builtin:false, name:'协作星座 · ' + steps.length + ' 步', description:'',
+    planets:[], routes:[], rationale:'', collaboration:doc.collaboration }
+}
+
+export function collaborationWire(card: ConstellationTemplate): CollaborationTemplate {
+  const doc = { format:1, version:card.version, collaboration:card.collaboration }
+  if (!isCollaboration(doc)) throw new Error('无法核对这份协作结构。')
+  return doc
+}
+
+// Legacy layouts can contain private free-form fields. Only project-local
+// storage retains those labels. Neither public direction accepts them.
+function portableLayout(t: ConstellationTemplate): ConstellationTemplate {
+  const keys = new Map<string,string>()
+  const coordinate = (value:number) => Number.isFinite(value) ? Math.max(-100000,Math.min(100000,Math.round(value))) : 0
+  const planets: ConstellationPlanet[] = []
+  for (const p of t.planets) {
+    const agent = productForDisplay(p.agent) as Agent
+    if (!agents.includes(agent) || keys.has(p.key)) continue
+    const key = 'p' + (planets.length+1)
+    keys.set(p.key,key)
+    const role = p.role && typeof p.role === 'string' && Object.hasOwn(roleNames,p.role) ? p.role : null
+    planets.push({ key, agent, role, name:(role ? roleNames[role] : '实例') + ' ' + (planets.length+1),
+      goal:'', model:'', x:coordinate(p.x), y:coordinate(p.y) })
+  }
+  const routes: ConstellationRoute[] = []
+  for (const r of t.routes) {
+    const sourceKey=keys.get(r.sourceKey), targetKey=keys.get(r.targetKey)
+    if (!sourceKey || !targetKey || sourceKey===targetKey || !ROUTE_KINDS.includes(r.kind)) continue
+    routes.push({key:'r'+(routes.length+1),sourceKey,targetKey,kind:r.kind,label:''})
+  }
+  return { id:'layout',name:'空间',description:'',rationale:'',version:1,builtin:false,planets,routes }
+}
+
+export function parseConstellation(raw: unknown, origin:'public'|'local'|'proposal' = 'public'): {
   template: ConstellationTemplate | null
   issues: string[]
 } {
@@ -288,17 +380,26 @@ export function parseConstellation(raw: unknown): {
     return { template: null, issues: ['模板内容不是对象，无法导入。'] }
   }
   const source = raw as Partial<ConstellationTemplate>
+  if (source.version === COLLABORATION_VERSION || Object.hasOwn(raw,'collaboration')) {
+    if (origin === 'proposal' || !isCollaboration(raw))
+      return { template:null, issues:['协作模板包含额外字段、无效关系、未知任务或不允许的权限，未导入。'] }
+    return { template:collaborationCard(raw), issues:[] }
+  }
   if (typeof source.name !== 'string' || !source.name.trim()) {
     return { template: null, issues: ['模板缺少名称，无法导入。'] }
   }
   const version = typeof source.version === 'number' ? source.version : CONSTELLATION_VERSION
-  if (version > CONSTELLATION_VERSION) {
+  if (version > COLLABORATION_VERSION) {
     return {
       template: null,
-      issues: ['模板版本 ' + version + ' 高于当前支持的 ' + CONSTELLATION_VERSION + '，未导入。'],
+      issues: ['模板版本 ' + version + ' 高于当前支持的 ' + COLLABORATION_VERSION + '，未导入。'],
     }
   }
+  if ((source.version !== undefined && source.version !== 1) ||
+      ('format' in source && source.format !== CONSTELLATION_FORMAT)) return {template:null,issues:['布局模板版本无效，未导入。']}
   const rawPlanets = Array.isArray(source.planets) ? source.planets : []
+  if (rawPlanets.length > 512 || (Array.isArray(source.routes) && source.routes.length > 4096))
+    return { template:null, issues:['模板规模超出支持范围，未导入。'] }
   const planets: ConstellationPlanet[] = []
   rawPlanets.forEach((entry, index) => {
     const item = entry as Partial<ConstellationPlanet> | null
@@ -306,17 +407,31 @@ export function parseConstellation(raw: unknown): {
       issues.push('模板中的第 ' + (index + 1) + ' 个实例已损坏，已忽略。')
       return
     }
-    if (typeof item.agent !== 'string') {
-      issues.push('模板中的实例缺少 Agent 身份，已忽略。')
+    if (typeof item.agent !== 'string' || !agents.includes(productForDisplay(item.agent) as Agent) ||
+        planets.some(p=>p.key === item.key)) {
+      issues.push('模板中的实例身份未知或重复，已忽略。')
       return
     }
+    const energy = parseRequirement(item.energy)
     planets.push({
       key: item.key,
-      agent: item.agent as Agent,
+      agent: productForDisplay(item.agent) as Agent,
       name: typeof item.name === 'string' && item.name.trim() ? item.name : (item.agent as Agent),
-      role: (item.role ?? null) as Role | null,
+      role: typeof item.role === 'string' && Object.hasOwn(roleNames,item.role) ? item.role : null,
       model: typeof item.model === 'string' ? item.model : '',
       goal: typeof item.goal === 'string' ? item.goal : '',
+      // What the host declared. A field it did not declare stays absent.
+      ...(typeof item.acceptance === 'string' && item.acceptance.trim()
+        ? { acceptance: item.acceptance.trim() }
+        : {}),
+      // A backup the host named, or an explicit "no backup". Absent means
+      // the host said nothing about it.
+      ...(item.fallback === null
+        ? { fallback: null }
+        : typeof item.fallback === 'string' && agents.includes(productForDisplay(item.fallback) as Agent)
+        ? { fallback: productForDisplay(item.fallback) as Agent }
+        : {}),
+      ...(energy ? { energy } : {}),
       x: typeof item.x === 'number' && Number.isFinite(item.x) ? item.x : 0,
       y: typeof item.y === 'number' && Number.isFinite(item.y) ? item.y : 0,
     })
@@ -355,19 +470,18 @@ export function parseConstellation(raw: unknown): {
       label: typeof item.label === 'string' ? item.label : '',
     })
   })
-  return {
-    template: {
-      id: typeof source.id === 'string' && source.id ? source.id : 'imported-' + Date.now(),
-      name: source.name.trim(),
-      description: typeof source.description === 'string' ? source.description : '',
-      version: CONSTELLATION_VERSION,
-      planets,
-      routes,
-      rationale: typeof source.rationale === 'string' ? source.rationale : '',
-      builtin: false,
-    },
-    issues,
+  const template:ConstellationTemplate = {
+    id: typeof source.id === 'string' && source.id ? source.id : localTemplateId(),
+    name: source.name.trim(),
+    description: typeof source.description === 'string' ? source.description : '',
+    version: CONSTELLATION_VERSION,
+    planets, routes,
+    goal: typeof source.goal === 'string' ? source.goal : '',
+    rationale: typeof source.rationale === 'string' ? source.rationale : '',
+    builtin: false,
   }
+  if (origin !== 'public') return { template, issues }
+  return { template: { ...portableLayout(template), id:localTemplateId() }, issues }
 }
 
 // A proposal is what an agent suggests: a plan the human still has to accept.
@@ -376,6 +490,8 @@ export function parseConstellation(raw: unknown): {
 export type ConstellationProposal = {
   name: string
   description: string
+  // The goal of the plan, as the proposer states it.
+  goal: string
   // Why the agent proposes this arrangement.
   rationale: string
   planets: ConstellationPlanet[]
@@ -403,12 +519,13 @@ export function parseConstellationProposal(raw: unknown): {
   if (!name) {
     return { proposal: null, issues: ['方案缺少名称与目标，无法读取。'] }
   }
-  const parsed = parseConstellation({ ...source, name })
+  const parsed = parseConstellation({ ...source, name }, 'proposal')
   if (!parsed.template) return { proposal: null, issues: parsed.issues }
   return {
     proposal: {
       name: parsed.template.name,
       description: parsed.template.description,
+      goal,
       rationale: typeof source.rationale === 'string' ? source.rationale : '',
       planets: parsed.template.planets,
       routes: parsed.template.routes,
@@ -430,26 +547,19 @@ export function proposalToTemplate(
     version: CONSTELLATION_VERSION,
     planets: proposal.planets,
     routes: proposal.routes,
+    goal: proposal.goal,
     rationale: proposal.rationale.trim(),
     builtin: false,
   }
 }
 
 export function serializeConstellation(template: ConstellationTemplate): string {
-  return JSON.stringify(
-    {
-      format: CONSTELLATION_FORMAT,
-      version: template.version,
-      id: template.id,
-      name: template.name,
-      description: template.description,
-      rationale: template.rationale,
-      planets: template.planets,
-      routes: template.routes,
-    },
-    null,
-    2,
-  )
+  if (template.version === COLLABORATION_VERSION || template.collaboration)
+    return JSON.stringify(collaborationWire(template), null, 2)
+  if (template.version !== CONSTELLATION_VERSION) throw new Error('未知布局版本。')
+  const shape = portableLayout(template)
+  return JSON.stringify({ format:CONSTELLATION_FORMAT, version:1, name:shape.name,
+    planets:shape.planets, routes:shape.routes },null,2)
 }
 
 // The saved templates of the local store. A record that cannot be read is an
@@ -472,6 +582,7 @@ export function loadConstellations(storage: ConstellationStorage | null | undefi
   } catch {
     return { templates: [], issues: ['本地模板内容无法解析，已忽略。'] }
   }
+  if (!parsed || typeof parsed !== 'object') return { templates:[], issues:['本地模板记录已损坏。'] }
   const record = parsed as { format?: number; templates?: unknown[] }
   if (typeof record.format === 'number' && record.format > CONSTELLATION_FORMAT) {
     return { templates: [], issues: ['本地模板格式高于当前支持，未加载。'] }
@@ -480,12 +591,13 @@ export function loadConstellations(storage: ConstellationStorage | null | undefi
   const templates: ConstellationTemplate[] = []
   const issues: string[] = []
   for (const entry of list) {
-    const parsedTemplate = parseConstellation(entry)
+    const parsedTemplate = parseConstellation(entry,'local')
     if (!parsedTemplate.template) {
       issues.push(...parsedTemplate.issues)
       continue
     }
     issues.push(...parsedTemplate.issues)
+    if (templates.some(t=>t.id===parsedTemplate.template!.id)) parsedTemplate.template.id=localTemplateId()
     templates.push(parsedTemplate.template)
   }
   return { templates, issues }
@@ -502,7 +614,12 @@ export function saveConstellations(
       JSON.stringify({
         format: CONSTELLATION_FORMAT,
         savedAt: Date.now(),
-        templates: templates.filter((template) => !template.builtin),
+        templates: templates.filter((template) => !template.builtin).map(t => {
+          if (t.version === COLLABORATION_VERSION || t.collaboration) return collaborationWire(t)
+          const shape = parseConstellation(t, 'local')
+          if (!shape.template || shape.issues.length) throw new Error('布局字段无法核对。')
+          return shape.template
+        }),
       }),
     )
     return { ok: true, error: null }

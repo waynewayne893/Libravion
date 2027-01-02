@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { parseCodexSnapshot } from '../src/agentAccountModel.ts'
+import { agents } from '../src/workflow/contract.ts'
+import { energyFrame, matching, recommend, status } from '../src/workflow/energy.ts'
+
+// No account, network or provider access. The fixtures deliberately disagree
+// about which family is exhausted so that accidental pooling fails loudly.
+const at = 1_850_000_000, now = at * 1000
+const flash = '["deepseek-account","deepseek-flash"]'
+const models = { codex: ['cx-planner'], antigravity: ['gemini-fast','claude-pro'], 'deepseek-harness': [flash,'premium'],
+  'minimax-code':['mm-local'], 'grok-build':['compat'] }
+const acp = runtime => ({ runtime, connected: true, connecting: false, blocked: false, safeToStart: true, authState: 'verified',
+  hello: { protocolVersion: 1, sessionList: true, loadSession: true }, install: { isolation: { quotaAllowed: true } } })
+const sample = () => parseCodexSnapshot({ schema: 1, readAt: at, catalogEpoch: 3, accountRevision: 5, connection: 'connected',
+  account: { type: 'chatgpt', status:'signedIn', emailMasked:'mask***@private.invalid', workspaceName:'private-name', planType: 'plus' },
+  quota: { status:'ok', ordinaryUsageAllowed: true, accountMatched: true, resetCreditsAvailable: 99,
+    buckets: [{ limitId:'codex', primary:{ windowMinutes:300, usedPercent:20, remainingPercent:80, resetsAt:at+40 },
+      credits: { balance:'121299' }},
+      { limitId:'extra', primary:{ windowMinutes:60, usedPercent:99, remainingPercent:1, resetsAt:at+2000 } }] },
+  usage: {status:'ok',lifetimeTokens:2000000} })
+const host = () => ({
+  activeProjectId: 4, noProviderMode:false, codexDiscovered:true, codexBusy:false,
+  codexRuntime: { connected:true, epoch:3, blocked:false, hasModels:true },
+  manifests: agents.map(agentId => ({ agentId, executionScope:'local', availability:'ready',
+    capabilities:{plainTextChat:true}, models:models[agentId].map(id => ({id})) })),
+  previewSnapshot: { agents: { dsh:acp('dsh-1'), 'cursor-agent':acp('cursor-1'), 'minimax-code':acp('mm-1'),
+    antigravity: { ...acp('agy-1'), quota: { runtimeId:'agy-1', status:'ok', sampledAt:at, detail:'private-detail', buckets:[
+      {group:'Gemini Models',bucketId:'g',window:'5h',disabled:false,remainingPercent:12,usedPercent:88,resetTime:new Date(now+32000).toISOString()},
+      {group:'Claude and GPT models',bucketId:'c',window:'weekly',disabled:false,remainingPercent:0,usedPercent:100},
+    ] } } } }
+})
+const rows = [{projectId:4,agentId:'codex',stopToken:'private-token'}, {projectId:5,agentId:'codex',stopToken:'other'},
+  {projectId:4,agentId:'codex',stopToken:'prior',lifecycle:{archived:true}}]
+const view = (h=host(), s=sample(), auth=null) => energyFrame(h,auth,s,'cx-1',rows,now)
+const slot = (f, agent) => f.slots.find(s => s.agent === agent)
+const choice = (agent, model, runtimeId, catalogEpoch=null) => ({ agent, id:'id-' + model, empty:true, available:true,
+  target:{model,runtimeId,catalogEpoch,effort:null} })
+const cx = choice('codex','cx-planner','cx-1',3), agy = choice('antigravity','gemini-fast','agy-1')
+const alt = choice('antigravity','claude-pro','agy-1'), mm = choice('minimax-code','mm-local','mm-1')
+const route = agent => ({ agent, blocked:null, active:0, unknown:0 })
+function setup() {
+  const node = {id:'job',kind:'agent',agent:'codex',fallback:'antigravity',role:'planner'}
+  const run = {state:'waiting',allowed:['assign'],routes:['codex','antigravity','minimax-code'].map(route)}
+  const flow = {projectId:4, state:'active',expiresAt:null, usedAgentTurns:0, nodes:[run],
+    definition:{nodes:[node],policy:{parallel:1,maxAgentTurns:2}}}
+  return {node,run,flow,suggest:(f=view(),sessions=[cx, agy, alt, mm],t=now) => recommend(flow,node,run,sessions,f,t).suggestion}
+}
+
+test('five scoped capabilities omit private records, unsupported models, tokens and stale cancellation targets', () => {
+  const f = view()
+  assert.deepEqual(f.slots.map(s=>s.agent),agents)
+  assert.equal(f.projectId,4)
+  assert.deepEqual(slot(f,'deepseek-harness').models,[flash])
+  assert.equal(slot(f,'grok-build').ready,false)
+  assert.deepEqual(slot(f,'grok-build').models,[])
+  assert.equal(slot(f,'codex').stoppable,1)
+  assert.equal(slot(f,'antigravity').resume,'acp')
+  assert.doesNotMatch(JSON.stringify(f),/private|121299|2000000|email|balance|resetCredits|Token|premium/)
+  const h=host()
+  h.previewSnapshot.agents.antigravity.hello.sessionList=false
+  assert.equal(slot(view(h),'antigravity').resume,null)
+  h.noProviderMode=true
+  assert.ok(view(h).slots.every(s => !s.ready && !s.samples.length && !s.models.length))
+  assert.equal(view({...h,activeProjectId:null}),undefined)
+})
+
+test('Codex uses only current ordinary subscription decisions and main windows, never credits or a fabricated reset', () => {
+  const read = s => matching(slot(view(host(),s),'codex'),cx.target)
+  const measured=read(sample())
+  assert.equal(status(measured,now),'available')
+  assert.deepEqual(measured.windows,[{name:'5 小时',remaining:80,reset:now+40000}])
+  assert.equal(status(measured,now+40000),'stale')
+  assert.equal(status(measured,now-100),'stale')
+  for (const change of [s=>s.quota.accountMatched=false,s=>s.catalogEpoch=4,s=>s.accountRevision=null,
+    s=>s.account.type='apiKey',s=>s.readAt=at+10,s=>s.quota.buckets.push(s.quota.buckets[0]),
+    s=>s.evidence={observed:false},s=>s.quota.status='failed']) {
+    const s = sample()
+    change(s)
+    assert.equal(read(s),undefined)
+  }
+  const s = sample()
+  s.quota.ordinaryUsageAllowed=null
+  assert.equal(status(read(s),now),'unknown')
+  s.quota.ordinaryUsageAllowed=true
+  s.quota.buckets[0].primary={...s.quota.buckets[0].primary,usedPercent:101,remainingPercent:0}
+  assert.equal(status(read(s),now),'restricted')
+  s.quota.buckets=[]
+  s.quota.spendControlReached=true
+  assert.equal(status(read(s),now),'restricted')
+})
+
+test('Antigravity groups are independent, opt-in and runtime-bound, including exact reset and freshness edges', () => {
+  const read = (h=host(),s=agy) => matching(slot(view(h),'antigravity'),s.target)
+  assert.equal(status(read(),now),'available')
+  assert.equal(status(read(host(),alt),now),'restricted')
+  assert.equal(status(read(),now+32000),'stale')
+  assert.equal(status(read(host(),alt),now+60000),'stale')
+  for (const change of [x=>x.install.isolation.quotaAllowed=false,x=>x.runtime='rotated',x=>x.safeToStart=false,
+    x=>x.quota.buckets[0].usedPercent=50,x=>x.quota.buckets.push(x.quota.buckets[0]),x=>x.quota.sampledAt=0]) {
+    const h=host()
+    change(h.previewSnapshot.agents.antigravity)
+    assert.equal(read(h),undefined)
+  }
+  const h=host(), bucket=h.previewSnapshot.agents.antigravity.quota.buckets[0]
+  Object.assign(bucket,{disabled:true,remainingPercent:null,usedPercent:null})
+  assert.equal(status(read(h),now),'restricted')
+  assert.equal(read(host(),choice('antigravity','mystery','agy-1')),undefined)
+})
+
+test('a supplied receipt cannot fall back to legacy quota when malformed, stale or from another source', () => {
+  const evidence = source => ({
+    revision: 3, observed: true, refreshing: false,
+    runtime: { verified: true }, account: {}, quota: { source, status: 'ok', evidence: 'measured' }, reset: {},
+    updatedAt: { fresh: true, sampledAt: at, evidence: 'measured' },
+  })
+  const quota = raw => {
+    const h = host()
+    h.previewSnapshot.agents.antigravity.quota.evidence = raw
+    return matching(slot(view(h), 'antigravity'), agy.target)
+  }
+  assert.equal(status(quota(evidence('agy/usage')), now), 'available')
+  for (const bad of [{}, null, { observed: true }, evidence('codex/account/read'),
+    { ...evidence('agy/usage'), account: { status: 'signedOut' } },
+    { ...evidence('agy/usage'), quota: { source: 'agy/usage', status: 'stale', evidence: 'measured' } },
+    { ...evidence('agy/usage'), revision: 0 }, { ...evidence('agy/usage'), refreshing: true },
+    { ...evidence('agy/usage'), updatedAt: { fresh: true, sampledAt: at, evidence: 'stale' } }]) {
+    assert.equal(quota(bad), undefined)
+  }
+  const s = sample()
+  const masked = parseCodexSnapshot({ ...s, evidence: { malformed: 'private-detail' } })
+  assert.equal(matching(slot(view(host(), masked), 'codex'), cx.target), undefined)
+  assert.doesNotMatch(JSON.stringify(masked), /private-detail/)
+  const incomplete = parseCodexSnapshot({ ...s, quota: { ...s.quota,
+    buckets: [{ limitId: 'codex', primary: { remainingPercent: 80, usedPercent: 50 } }] } })
+  assert.equal(matching(slot(view(host(), incomplete), 'codex'), cx.target), undefined)
+  s.evidence = evidence('agy/usage')
+  assert.equal(matching(slot(view(host(), s), 'codex'), cx.target), undefined)
+  s.evidence = evidence('codex/account/read')
+  assert.equal(status(matching(slot(view(host(), s), 'codex'), cx.target), now), 'available')
+})
+
+test('an isolated unknown still occupies a slot and a stale or ambiguous model is never recommended', () => {
+  const { flow, suggest } = setup()
+  flow.nodes.push({ state: 'unknown', isolated: true })
+  assert.equal(suggest(), undefined)
+  flow.nodes.pop()
+  assert.equal(suggest(view(), [choice('antigravity', 'gemini-removed', 'agy-1')]), undefined)
+  const h = host()
+  const manifest = h.manifests.find(m => m.agentId === 'codex')
+  manifest.models.push({ id: 'cx-planner' })
+  assert.equal(suggest(view(h), [cx]), undefined)
+  assert.equal(slot(view(h), 'codex').ready, false)
+  assert.equal(suggest(view(h), [agy]).agent, 'antigravity')
+  assert.equal(suggest(view(), [mm], NaN), undefined)
+})
+
+test('recommendation follows human model choice within fresh evidence and native order, then hands over with no dispatch', () => {
+  const {node,flow,suggest}=setup()
+  assert.equal(suggest().agent,'codex')
+  node.energy={complexity:'complex',preference:'planning',candidate:{agent:'antigravity',model:agy.target.model}}
+  assert.equal(suggest().model,'gemini-fast')
+  flow.requirementsUnavailable=true
+  assert.equal(suggest().agent,'codex')
+  delete flow.requirementsUnavailable
+  node.energy.candidate={agent:'minimax-code',model:mm.target.model}
+  assert.equal(suggest().agent,'codex')
+  const s=sample()
+  s.quota.ordinaryUsageAllowed=false
+  assert.equal(suggest(view(host(),s)).agent,'antigravity')
+  assert.equal(suggest(view(host(),s),[cx,alt]),undefined)
+  assert.equal(suggest(view(),[cx,agy,alt],now+40000),undefined)
+  assert.equal(suggest(view(),[mm]).checked,false)
+  assert.equal(node.agent,'codex')
+  assert.equal(flow.usedAgentTurns,0)
+})
+
+test('incomplete destinations cannot be recommended with or without an Energy snapshot', () => {
+  const { flow, node, run } = setup()
+  for (const [session, change] of [[cx, { effort: ' high' }], [cx, { catalogEpoch: null }],
+    [agy, { catalogEpoch: 3 }], [agy, { runtimeId: ' ' }], [agy, { model: ' ' }]]) {
+    const choices = [{ ...session, target: { ...session.target, ...change } }]
+    for (const frame of [view(), undefined]) {
+      assert.equal(recommend(flow, node, run, choices, frame, now).suggestion, undefined)
+    }
+  }
+})
+
+test('unconfirmed outcomes, blocked independence, budget, expired plans, wrong identities and used sessions fail closed', () => {
+  const {node,run,flow,suggest}=setup()
+  const f=view()
+  for(const override of [{projectId:5},{state:'unknown'},{state:'paused'},{suspended:true},{usedAgentTurns:2},
+    {executionUnavailable:true},{budgetUnavailable:true},{projectBudget:{blocked:'预算不足'}},{expiresAt:now},{nodes:[{state:'running'}]}]) {
+    assert.equal(recommend({...flow,...override},node,run,[cx],f,now).suggestion,undefined)
+  }
+  assert.equal(suggest(f,[cx,cx]),undefined)
+  assert.equal(suggest(f,[{...cx,target:{...cx.target,catalogEpoch:7}}]),undefined)
+  assert.equal(suggest(f,[{...agy,target:{...agy.target,runtimeId:'rotated'}}]),undefined)
+  node.role='auditor'
+  assert.equal(suggest(f,[{...cx,empty:false}]),undefined)
+  assert.equal(suggest(f,[{...cx,empty:undefined}]),undefined)
+  run.routes[0].blocked='复核冲突'
+  run.routes[1].unknown=1
+  run.routes[2].active=1
+  assert.equal(suggest(),undefined)
+  run.routes[1].unknown=0
+  run.state=flow.state='failed'
+  assert.equal(suggest(),undefined)
+  run.allowed.push('retry')
+  assert.equal(suggest().agent,'antigravity')
+  assert.equal(suggest(view(host(),sample(),{ agents:{ antigravity:{ auth:{billingSource:'payg_api'},flow:{} } } })),undefined)
+})

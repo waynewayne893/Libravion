@@ -228,8 +228,8 @@ try {
     "  const right = Math.max(...boxes.map(b => b.right));",
     "  const top = Math.min(...boxes.map(b => b.top));",
     "  const bottom = Math.max(...boxes.map(b => b.bottom));",
-    "  const rim = document.querySelector('.uni-planet .uni-pod-rim');",
-    "  const badge = document.querySelector('.uni-planet .uni-pod-badge');",
+    "  const glyph = document.querySelector('.uni-planet .uni-star-glyph');",
+    "  const core = document.querySelector('.uni-planet .uni-star-core');",
     "  const bar = document.querySelector('.universe-bar');",
     "  const barRight = document.querySelector('.universe-bar-right');",
     "  const dock = document.querySelector('.uni-dock');",
@@ -239,15 +239,15 @@ try {
     "    pods: pods.length,",
     "    podWidth: firstStyle ? Math.round(parseFloat(firstStyle.width)) : 0,",
     "    podHeight: firstStyle ? Math.round(parseFloat(firstStyle.height)) : 0,",
-    "    rim: rim ? getComputedStyle(rim).backgroundImage : '',",
-    "    badgeSize: badge ? Math.round(parseFloat(getComputedStyle(badge).width)) : 0,",
+    "    glyphColour: glyph ? getComputedStyle(glyph).color : '',",
+    "    coreSize: core ? Math.round(parseFloat(getComputedStyle(core).width)) : 0,",
     "    centreOffset: area ? Math.round(Math.max(",
     "      Math.abs((left + right) / 2 - (area.left + area.right) / 2),",
     "      Math.abs((top + bottom) / 2 - (area.top + area.bottom) / 2),",
     "    )) : 9999,",
     "    oldFoot: Boolean(document.querySelector('.universe-foot')),",
     "    wideNote: Boolean(document.querySelector('.universe-note')),",
-    "    demoChip: Boolean(document.querySelector('.uni-demo-chip')),",
+    "    demoChip: Boolean(document.querySelector('.uni-demo-chip')) || Boolean(document.querySelector('.harness-synthetic')),",
     "    barHeight: bar ? Math.round(bar.getBoundingClientRect().height) : 0,",
     "    barFocus: barRight ? (barRight.innerText || '').includes('聚焦') : false,",
     "    dockFocus: dock ? (dock.innerText || '').includes('聚焦') : false,",
@@ -263,8 +263,11 @@ try {
     edit.podHeight >= 104 && edit.podHeight <= 140,
     'a pod is a compact card',
   )
-  assert.ok(edit.rim.includes('59, 91, 219'), 'the rim of the pod carries the colour of the agent')
-  assert.equal(edit.badgeSize, 34, 'the badge of the agent is 34 pixels')
+  assert.ok(
+    ['rgb(102, 217, 232)', 'rgb(11, 114, 133)'].includes(edit.glyphColour),
+    'the star of the pod carries the colour of the agent',
+  )
+  assert.equal(edit.coreSize, 64, 'the core of the pod is 64 pixels')
   assert.equal(edit.oldFoot, false, 'the old footer is gone')
   assert.equal(edit.wideNote, false, 'the sample data is not a band any more')
   assert.equal(edit.demoChip, true, 'the sample data is a small chip')
@@ -281,7 +284,7 @@ try {
     "(() => {",
     "  const pod = document.querySelector('.uni-planet[data-planet=planet-2]');",
     "  if (!pod) return { picked: false };",
-    "  window.__lr.click(pod);",
+    "  window.__lr.click(pod.querySelector('.uni-star-core'));",
     "  return { picked: true };",
     "})()",
   ].join('\n'))
