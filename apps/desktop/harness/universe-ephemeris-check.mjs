@@ -248,6 +248,7 @@ try {
     "    cats,",
     "    glyphs,",
     "    flags,",
+    "    platesGone: [...document.querySelectorAll('.uni-star-plate')].every(el => getComputedStyle(el).display === 'none'),",
     "    bodies,",
     "    corePairs: pairs,",
     "    cut: plates.filter(p => p.b > canvas.b + 1 || p.t < canvas.t - 1).length,",
@@ -385,6 +386,7 @@ try {
     distant.flags.every(f => f.text.includes('待验收') || f.text.includes('失败')),
     'only a result that waits and a failure keep a flag',
   )
+  assert.ok(distant.platesGone, 'the far view folds the plate away whole')
   await snap('05-ephemeris-far-triage-1280x720')
 
   // ---- 6. the galaxy switcher -----------------------------------------

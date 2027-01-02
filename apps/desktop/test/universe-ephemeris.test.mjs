@@ -94,6 +94,11 @@ test('the plate is quiet, peeks, and is pinned open', () => {
   const farPin = sheet.match(/\n\.uni-canvas\[data-zoom='far'\] \.uni-planet\[data-pinned='true'\][^}]*\}/)
   assert.ok(farPin, 'the far view has a rule for a pinned plate')
   assert.match(farPin[0], /display: none/, 'the far view reads a pinned plate from far away')
+  // The far view folds the plate away whole: no faint strip is left
+  // beside the core.
+  const farPlate = sheet.match(/\n\.uni-canvas\[data-zoom='far'\][^}]*\.uni-star-plate[^}]*\}/)
+  assert.ok(farPlate, 'the far view has a rule for the plate')
+  assert.match(farPlate[0], /display: none/, 'the far view leaves no plate behind')
 })
 
 test('the far view keeps the stars and drops the ticks', () => {

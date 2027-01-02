@@ -1,7 +1,7 @@
 {
   "label": "run",
   "engine": "WKWebView (WebKit) — the engine the macOS app renders in",
-  "generatedAt": "2027-01-01T20:10:46.627Z",
+  "generatedAt": "2027-01-02T03:03:59.114Z",
   "node": "v24.24.0",
   "platform": "darwin",
   "sizes": [
@@ -65,8 +65,8 @@
       "theme": "dark",
       "themePreference": "dark",
       "title": "Libravion Universe 2.5D 验证页（仅开发用）",
-      "visibilityAtSample": "visible",
-      "visibilityState": "visible",
+      "visibilityAtSample": "hidden",
+      "visibilityState": "hidden",
       "watch": {},
       "attempts": 1
     },

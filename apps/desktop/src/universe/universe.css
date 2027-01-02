@@ -1269,6 +1269,7 @@
 }
 
 /* Semantic zoom: the space shows less the further away it is read. */
+.uni-canvas[data-zoom='far'] .uni-star-plate,
 .uni-canvas[data-zoom='far'] .uni-star-leader,
 .uni-canvas[data-zoom='far'] .uni-star-rail,
 .uni-canvas[data-zoom='far'] .uni-pod-body,

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T20:13:56.817Z",
+  "generatedAt": "2027-01-02T02:58:51.833Z",
   "engine": "Chromium headless (CDP); NOT WKWebView, NOT WebView2",
   "browser": "Chrome/159.0.8154.113",
   "node": "v24.24.0",
@@ -33,6 +33,7 @@
           "shown": false
         }
       ],
+      "platesGone": false,
       "bodies": [
         "none",
         "none",
@@ -119,6 +120,7 @@
           "shown": false
         }
       ],
+      "platesGone": false,
       "bodies": [
         "none",
         "none",
@@ -166,6 +168,7 @@
           "shown": false
         }
       ],
+      "platesGone": false,
       "bodies": [
         "none",
         "none",
@@ -245,6 +248,7 @@
           "shown": true
         }
       ],
+      "platesGone": true,
       "bodies": [
         "none",
         "none",
@@ -268,7 +272,7 @@
         "none"
       ],
       "corePairs": 0,
-      "cut": 0,
+      "cut": 20,
       "covered": [],
       "zoom": "far",
       "stars": "block",
@@ -319,6 +323,7 @@
           "shown": false
         }
       ],
+      "platesGone": false,
       "bodies": [
         "none",
         "none",
