@@ -292,7 +292,7 @@ test('Agent picker, sidebar and settings report the same honest connection state
   assert.match(badge.props.title, /未连接/)
   await act(async () => buttons().find(n => n.props.id === 'agent-dock-profile').props.onClick())
   await act(async () => r.root.findByProps({ id: 'agent-dock-profile-panel' }).findByProps({ 'aria-label': '设置' }).props.onClick())
-  await act(async () => buttons().find(n => textOf(n) === 'Agent 与账户').props.onClick())
+  await act(async () => r.root.findByProps({ className: 'alpha2-settings-nav' }).findAllByType('button').find(n => textOf(n) === 'Agents 与额度').props.onClick())
   const card = r.root.findAllByType('article').find(n => textOf(n).includes('Antigravity'))
   assert.match(textOf(card), /未连接/)
   assert.doesNotMatch(textOf(card), /已连接|未启动|额度/)

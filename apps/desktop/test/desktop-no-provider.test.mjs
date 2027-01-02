@@ -127,7 +127,7 @@ test('Alpha.2 no-provider GUI mode: Codex auto-init is skipped and the host star
   assert.equal(commandCalls.includes('google_identity_start'), false)
   await act(async () => { renderer.root.findByProps({ id: 'agent-dock-profile-panel' }).findByProps({ 'aria-label': '设置' }).props.onClick() })
   await tick(20)
-  await act(async () => { buttonByText(renderer.root, '诊断（开发者）').props.onClick() })
+  await act(async () => { buttonByText(renderer.root, '高级诊断').props.onClick() })
   await tick(30)
   assert.match(textOf(renderer.root), /无 Provider GUI 测试模式：已禁止 Codex 自动初始化/)
   assert.match(textOf(renderer.root), /Provider 启动次数/)

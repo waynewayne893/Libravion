@@ -5,20 +5,24 @@
 // modes is preserved here, but only inside the developer diagnostics tab.
 
 import type { ReactNode } from 'react'
-import { Copy, Cpu, Lock, ShieldCheck, Sliders, Terminal } from 'lucide-react'
+import { Copy, Cpu, Lock, RefreshCw, ShieldCheck, Sliders, Terminal, UserRound } from 'lucide-react'
 import { AppearanceControl, type Appearance } from './appearance'
 import { AgentBadge } from './AgentPicker'
 import { isAgentSelectable, presentAgentStatus, type AgentCapabilityManifest } from './agentCapability'
+import type { GoogleIdentityControls } from './googleIdentity'
 import { isLiveChatAdmitted, type HarnessCapabilityState } from './harness'
 import type { PreviewSnapshot } from './nativePreviewModel'
+import { IdentityPage } from './WorkbenchEntry'
 
-export type SettingsTab = 'general' | 'agents' | 'security' | 'diagnostics'
+export type SettingsTab = 'general' | 'agents' | 'identity' | 'updates' | 'security' | 'diagnostics'
 
 export const SETTINGS_TABS: { id: SettingsTab; label: string; icon: typeof Cpu }[] = [
   { id: 'general', label: '通用', icon: Sliders },
-  { id: 'agents', label: 'Agent 与账户', icon: Cpu },
+  { id: 'agents', label: 'Agents 与额度', icon: Cpu },
+  { id: 'identity', label: '账号与身份', icon: UserRound },
+  { id: 'updates', label: '软件更新', icon: RefreshCw },
   { id: 'security', label: '安全与权限', icon: ShieldCheck },
-  { id: 'diagnostics', label: '诊断（开发者）', icon: Terminal },
+  { id: 'diagnostics', label: '高级诊断', icon: Terminal },
 ]
 
 export type SettingsViewProps = {
@@ -32,6 +36,8 @@ export type SettingsViewProps = {
   manifests: readonly AgentCapabilityManifest[]
   capabilityState: HarnessCapabilityState
   previewSnapshot: PreviewSnapshot | null
+  googleIdentity?: GoogleIdentityControls | undefined
+  offline?: boolean
   agentAccountPanel: ReactNode
   diagnosticsPanel: ReactNode
   updatePanel?: ReactNode
@@ -50,6 +56,8 @@ export function SettingsView({
   manifests,
   capabilityState,
   previewSnapshot,
+  googleIdentity,
+  offline = true,
   agentAccountPanel,
   diagnosticsPanel,
   updatePanel,
@@ -107,14 +115,16 @@ export function SettingsView({
               </div>
             </div>
             {updatePanel && (
-              <div className="alpha2-card software-update-settings-card">
+              <div className="alpha2-card">
                 <div className="alpha2-card-row">
                   <div>
                     <strong>软件更新</strong>
                     <small>查看当前版本及可用的更新渠道。</small>
                   </div>
+                  <button tabIndex={0} type="button" className="control-chip" onClick={() => onTabChange('updates')}>
+                    查看软件更新
+                  </button>
                 </div>
-                {updatePanel}
               </div>
             )}
           </section>
@@ -124,9 +134,13 @@ export function SettingsView({
           <section className="alpha2-settings-section">
             <div className="alpha2-settings-head">
               <div>
-                <h2>Agent 与账户</h2>
+                <h2>Agents 与额度</h2>
                 <p>在本机管理连接，分别核对每个 Agent 的授权与用量。</p>
               </div>
+              <button tabIndex={0} type="button" className="control-chip"
+                onClick={() => window.dispatchEvent(new Event('libravion:open-quota'))}>
+                查看额度中心
+              </button>
             </div>
             {agentAccountPanel ?? <div className="alpha2-agent-cards">
               {manifests.map(manifest => {
@@ -171,6 +185,23 @@ export function SettingsView({
                 )
               })}
             </div>}
+          </section>
+        )}
+
+        {tab === 'identity' && (
+          <section className="alpha2-settings-section">
+            <IdentityPage controls={googleIdentity} offline={offline} />
+          </section>
+        )}
+
+        {tab === 'updates' && (
+          <section className="alpha2-settings-section">
+            <h2>软件更新</h2>
+            {updatePanel ? (
+              <div className="alpha2-card software-update-settings-card">{updatePanel}</div>
+            ) : (
+              <p className="alpha2-settings-note">当前构建未接入软件更新检查面板。</p>
+            )}
           </section>
         )}
 

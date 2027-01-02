@@ -697,7 +697,7 @@ for (const outcome of ['saved', 'edited', 'different turn']) {
       assert.match(textOf(root), /系统不会自动重发/)
       assert.equal(box().value, 'first turn')
       assert.equal(buttonByText(root, '发送').props.disabled, true)
-      await click('新建会话')
+      await click('新建对话')
       assert.equal(box().value, '')
       assert.doesNotMatch(textOf(root), /系统不会自动重发/)
       await click('Unknown turn')
@@ -760,7 +760,7 @@ test('a verified new Codex conversation opens before settlement and cannot redir
     await act(async () => { wait.resolve(); await wait.promise })
     assert.equal(data.session, 2)
     assert.equal(editor().value, 'new draft')
-    await act(async () => buttonByText(root, '新建会话').props.onClick())
+    await act(async () => buttonByText(root, '新建对话').props.onClick())
     assert.equal(editor().value, '')
   } finally {
     wait.resolve()

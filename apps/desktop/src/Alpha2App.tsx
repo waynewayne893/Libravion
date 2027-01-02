@@ -10,7 +10,7 @@ import { lazy, Suspense, useCallback, useLayoutEffect, useEffect, useMemo, useRe
 import { pageScrollProps, useScrollSurface } from './useOverflowFocus'
 import { invoke } from '@tauri-apps/api/core'
 import { imagePreview, nativeMac, type Appearance } from './appearance'
-import { WorkbenchEntry, IdentityPage, EmptyInbox } from './WorkbenchEntry'
+import { WorkbenchEntry, EmptyInbox } from './WorkbenchEntry'
 import { useProjectContext } from './ProjectContext'
 import { discardApproval, type ContextRoute, type ProjectHandoff } from './projectContextModel'
 import { LocalResources } from './LocalResources'
@@ -180,7 +180,7 @@ export type Alpha2AppProps = {
   projectName: string | null
 }
 
-type View = 'home' | 'session' | 'project' | 'settings' | 'agents' | 'resources' | 'identity' | 'updates' | 'diagnostics' | 'universe'
+type View = 'home' | 'session' | 'project' | 'settings' | 'agents' | 'resources' | 'universe'
 
 // Codex can overlap with one preview-host agent; preview-host agents share a
 // single active slot in native_preview.rs and serialize against each other.
@@ -268,14 +268,22 @@ export function Alpha2App(props: Alpha2AppProps) {
   const candidates = useMemo(() => choices.length ? choices : availableAgents, [choices, availableAgents])
   const restored = useMemo(previousChoice, [])
   const last = useRef(restored)
-  const preferredReady = candidates.find(m => m.agentId === (preferredComposerAgent ?? last.current?.agent ?? 'deepseek-harness'))
-  const composerAgentId = preferredReady?.agentId ?? (preferredComposerAgent ? null : candidates[0]?.agentId ?? null)
   const [composerModelId, setComposerModelId] = useState('')
   const [composerThinking, setComposerThinking] = useState('')
   const [composerDrafts, setComposerDrafts] = useState<Record<string, { text: string }>>({})
-  const [unassignedDrafts, setUnassignedDrafts] = useState<Record<string, string>>({})
   const [composerProjectId, setComposerProjectId] = useState<number | null>(null)
   const [requestedProjectId, setRequestedProjectId] = useState<number | null>(null)
+  const projectComposer = view === 'project'
+  const targetProjectId = projectComposer ? requestedProjectId : composerProjectId
+  const draftScope = (agent: AgentId | null, project = targetProjectId) => 'new:' + String(project) + ':' + agent
+  const preferredHasDraft = Boolean(preferredComposerAgent && composerDrafts[draftScope(preferredComposerAgent)]?.text)
+  const lastReady = candidates.find(m => m.agentId === last.current?.agent)
+  const preferredReady = preferredComposerAgent
+    ? candidates.find(m => m.agentId === preferredComposerAgent)
+    : undefined
+  const composerAgentId = preferredComposerAgent
+    ? (preferredReady?.agentId ?? (preferredHasDraft ? null : (lastReady?.agentId ?? candidates.find(m => m.agentId === 'deepseek-harness')?.agentId ?? candidates[0]?.agentId ?? null)))
+    : (lastReady?.agentId ?? candidates.find(m => m.agentId === 'deepseek-harness')?.agentId ?? candidates[0]?.agentId ?? null)
   useLayoutEffect(() => {
     const location = props.destination
     if (!location) return
@@ -313,7 +321,9 @@ export function Alpha2App(props: Alpha2AppProps) {
     if (nativeShell) window.dispatchEvent(new Event('libravion:show-chat'))
     newConversation.current?.()
     setView('home')
-    if (nativeShell) requestAnimationFrame(() => content.current?.querySelector<HTMLTextAreaElement>('.alpha2-composer-input')?.focus())
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => content.current?.querySelector?.<HTMLTextAreaElement>('.alpha2-composer-input')?.focus?.())
+    }
     setComposerProjectId(null)
     setComposerFailure(null)
     setPreferredComposerAgent(null)
@@ -393,8 +403,12 @@ export function Alpha2App(props: Alpha2AppProps) {
     setView(next)
   }
   function openAgents() {
-    if (nativeShell) navigate('agents')
-    else { setSettingsTab('agents'); navigate('settings') }
+    navigate('agents')
+  }
+  function openSettingsTab(tab: SettingsTab) {
+    if (manage) return
+    setSettingsTab(tab)
+    navigate('settings')
   }
   // The identity of this handler reaches the bottom dock, which keeps its
   // window listeners on it. A new function on every render would take the
@@ -417,9 +431,10 @@ export function Alpha2App(props: Alpha2AppProps) {
       setView('settings')
     })
   }, [manage, nativeShell])
-  function openNav(next: 'agents' | 'resources' | 'quota' | 'universe') {
+  function openNav(next: 'agents' | 'resources' | 'quota' | 'universe' | 'settings') {
     if (next === 'quota') window.dispatchEvent(new Event('libravion:open-quota'))
     else if (next === 'agents') openAgents()
+    else if (next === 'settings') openPreferences()
     else if (next === 'universe') {
       if (view === 'universe') return navigate(previousView.current)
       if (nativeShell) window.dispatchEvent(new Event('libravion:show-chat'))
@@ -437,9 +452,9 @@ export function Alpha2App(props: Alpha2AppProps) {
     }
     const routes: Record<string, (event: Event) => void> = {
       'libravion:open-resources': () => navigate('resources'),
-      'libravion:open-updates': () => navigate('updates'),
-      'libravion:open-identity': () => navigate('identity'),
-      'libravion:open-diagnostics': () => navigate('diagnostics'),
+      'libravion:open-updates': () => openSettingsTab('updates'),
+      'libravion:open-identity': () => openSettingsTab('identity'),
+      'libravion:open-diagnostics': () => openSettingsTab('diagnostics'),
       'libravion:new-session': () => { if (!manage) openHome() },
       'libravion:open-quota': (event) => {
         focusAgent((event as CustomEvent<string>).detail)
@@ -489,8 +504,14 @@ export function Alpha2App(props: Alpha2AppProps) {
     setComposerFailure(null)
     const manifest = props.manifests.find(item => item.agentId === agentId)
     const first = manifest?.models[0]
-    setComposerModelId(first?.id ?? '')
-    setComposerThinking(defaultThinkingFor(first))
+    const nextModel = first?.id ?? ''
+    const nextEffort = defaultThinkingFor(first)
+    setComposerModelId(nextModel)
+    setComposerThinking(nextEffort)
+    if (manifest && !composerUnavailable(manifest, props.codexAccountRequired)) {
+      last.current = { agent: agentId, model: nextModel, effort: nextEffort }
+      try { localStorage.setItem(lastComposer, JSON.stringify(last.current)) } catch { /* local preference */ }
+    }
   }
 
   function pickModel(modelId: string) {
@@ -503,13 +524,8 @@ export function Alpha2App(props: Alpha2AppProps) {
 
   // One readiness rule for the button and for Enter: the Agent must be
   // selectable, connected and idle, and the message must not be empty.
-  const projectComposer = view === 'project'
-  const targetProjectId = projectComposer ? requestedProjectId : composerProjectId
   const projectSelectionMatches = !props.switching && !props.navigationError &&
     (!projectComposer || targetProjectId === props.activeProjectId)
-  const draftScope = (agent: AgentId | null, project = targetProjectId) => 'new:' + String(project) + ':' + agent
-  const unassignedScope = draftScope(null)
-  const unassigned = unassignedDrafts[unassignedScope] ?? ''
   const composerScope = draftScope(composerAgentId)
   const composerDraft = composerDrafts[composerScope]
   const composerText = composerDraft?.text ?? ''
@@ -723,15 +739,12 @@ export function Alpha2App(props: Alpha2AppProps) {
   const universeProject = projects.find(project => project.id === props.activeProjectId && !project.archived)
   const title =
     view === 'home'
-      ? '新会话'
+      ? '新对话'
       : view === 'settings'
         ? '设置'
         : view === 'universe' ? '协作空间'
-        : view === 'agents' ? 'Agent 与账户'
-        : view === 'updates' ? '软件更新'
-        : view === 'identity' ? '主账户'
-        : view === 'resources' ? '本机资源'
-        : view === 'diagnostics' ? '开发者诊断'
+        : view === 'agents' ? 'Agents 与额度'
+        : view === 'resources' ? 'Skills 中心'
         : view === 'project'
           ? projects.find(p => p.id === requestedProjectId)?.name ?? props.projectName ?? '项目'
           : (props.codexView?.title ?? previewView?.title ?? '会话')
@@ -756,6 +769,10 @@ export function Alpha2App(props: Alpha2AppProps) {
         }}
         onOpenInbox={openInboxOverlay}
         inboxCount={props.pendingDecisions.length}
+        activityOpen={activityOpen}
+        activityCount={runningSessions.length + props.pendingDecisions.length}
+        onToggleActivity={() => setActivityOpen(value => !value)}
+        onOpenSettings={openPreferences}
         projects={projects}
         activeProjectId={props.activeProjectId}
         onSelectProject={openProject}
@@ -830,10 +847,10 @@ export function Alpha2App(props: Alpha2AppProps) {
               const inSession = view === 'session'
               const editor = props.codexView ?? previewView
               if (inSession ? !editor || editor.streaming : !(view === 'home' || projectComposer)) return false
-              const next = [inSession ? editor?.draft : composerAgentId ? composerText : unassigned, text].filter(Boolean).join('\n\n')
+              if (!inSession && !composerAgentId) return false
+              const next = [inSession ? editor?.draft : composerText, text].filter(Boolean).join('\n\n')
               if (next.length > 10000) return false
               if (inSession) (props.codexView ? props.onCodexDraftChange : props.onPreviewDraftChange)(next)
-              else if (!composerAgentId) setUnassignedDrafts(current => ({...current,[unassignedScope]:next}))
               else {
                 setPreferredComposerAgent(composerAgentId)
                 setComposerDrafts(current => ({ ...current, [composerScope]: { text: next } }))
@@ -844,19 +861,6 @@ export function Alpha2App(props: Alpha2AppProps) {
         <div className="alpha2-body">
           <main className="alpha2-content" ref={content} {...pageScrollProps(workspaceScrolls, '工作区内容')}>
             {props.navigationError && <p className="workspace-notice" role="alert">{props.navigationError}</p>}
-            {nativeShell && (view === 'home' || (projectComposer && projectTargetValid)) && (!composerAgentId || unassigned) &&
-              <section className="pending-composer" aria-label="未发送草稿">
-                <textarea className="alpha2-composer-input" aria-label="未选择 Agent 的草稿" autoFocus
-                  placeholder="输入你的问题或任务，连接 Agent 后再发送…" value={unassigned} maxLength={10000}
-                  onChange={event => {const text=event.target.value;setUnassignedDrafts(current=>({...current,[unassignedScope]:text}))}}/>
-                {composerAgentId && <button tabIndex={0} className="control-chip" type="button"
-                  disabled={composerText.length + unassigned.length + (composerText ? 2 : 0)>10000}
-                  onClick={()=>{
-                    setPreferredComposerAgent(composerAgentId)
-                    setComposerDrafts(current=>({...current,[composerScope]:{text:[composerText,unassigned].filter(Boolean).join('\n\n')}}))
-                    setUnassignedDrafts(current=>({...current,[unassignedScope]:''}))
-                  }}>将草稿加入 {composerManifest?.displayName}</button>}
-              </section>}
             {(view === 'home' || (projectComposer && projectTargetValid)) && !composerAgentId && (
               <WorkbenchEntry project={projectComposer} light={props.light}
                 hasDraft={!!preferredComposerAgent && !!composerDrafts[draftScope(preferredComposerAgent)]?.text}
@@ -950,11 +954,7 @@ export function Alpha2App(props: Alpha2AppProps) {
                 {...(props.codexView.canReconnect && { onReconnect: props.onReconnect })}
                 onOpenDiagnostics={() => {
                   props.onOpenDiagnostics()
-                  if (nativeShell) navigate('diagnostics')
-                  else {
-                    setSettingsTab('diagnostics')
-                    setView('settings')
-                  }
+                  openSettingsTab('diagnostics')
                 }}
               />
             )}
@@ -1066,15 +1066,22 @@ export function Alpha2App(props: Alpha2AppProps) {
                     sessions={props.sessions} openSession={openSession} workflowHost={props.workflowHost} />
                 </Suspense>
             )}
-            {view === 'agents' && <section className="workbench-page workbench-agents">{props.agentAccountPanel}</section>}
+            {view === 'agents' && (
+              <section className="workbench-page workbench-agents">
+                <div className="alpha2-settings-head">
+                  <div>
+                    <h2>Agents 与额度</h2>
+                    <p>在本机管理连接，分别核对每个 Agent 的授权与用量。</p>
+                  </div>
+                  <button tabIndex={0} type="button" className="control-chip"
+                    onClick={() => window.dispatchEvent(new Event('libravion:open-quota'))}>
+                    查看额度中心
+                  </button>
+                </div>
+                {props.agentAccountPanel}
+              </section>
+            )}
             {view === 'resources' && <LocalResources projects={projects} activeProjectId={props.activeProjectId} macHost={props.googleIdentity?.macHost === true} noProviderMode={props.noProviderMode ?? null} />}
-            {view === 'updates' && <section className="workbench-page software-update-settings-card">{props.updatePanel}</section>}
-            {view === 'identity' && <IdentityPage controls={props.googleIdentity} offline={props.noProviderMode !== false} />}
-            {view === 'diagnostics' && <section className="workbench-page">
-              <div className="diagnostic-commands"><button tabIndex={0} type="button" className="control-chip" onClick={props.onCopyDiagnosticBundle}>复制诊断摘要</button>
-                <span role="status">{props.diagnosticCopyState}</span></div>
-              {props.diagnosticsPanel}
-            </section>}
             {view === 'settings' && preferencesFailure && <p role="status">未能打开独立设置窗口，已在当前窗口显示设置。</p>}
             {view === 'settings' && (
               <SettingsView
@@ -1088,6 +1095,8 @@ export function Alpha2App(props: Alpha2AppProps) {
                 manifests={props.manifests}
                 capabilityState={props.capabilityState}
                 previewSnapshot={props.previewSnapshot}
+                googleIdentity={props.googleIdentity}
+                offline={props.noProviderMode !== false}
                 agentAccountPanel={props.agentAccountPanel}
                 diagnosticsPanel={props.diagnosticsPanel}
                 updatePanel={props.updatePanel}
