@@ -34,6 +34,7 @@ export type UpdaterStatus = {
   currentVersionRecorded?: boolean | null
   pendingRestart?: boolean
   mcpInspection?: 'active' | 'unsettled'
+  retryPreviewStatus?: boolean
   updating: boolean
   warning: string | null
   activeTasks: string[]
@@ -175,6 +176,25 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
   const outcome = outcomeLabel(status)
   const signedReady = status?.signingConfigured === true
 
+  // A contended status read is inconclusive. Re-read only that observation.
+  // Never check for a new offer, install or resume an interrupted operation.
+  useEffect(() => {
+    if (!status?.retryPreviewStatus || updating || imagePreview) return
+    let live = true
+    const timer = window.setTimeout(async () => {
+      if (!live || action.current) return
+      try {
+        const next = await api.status()
+        if (!live || action.current) return
+        setStatus(next)
+        setBlockedTasks(next.activeTasks ?? [])
+      } catch {
+        if (live && !action.current) setMessage('暂时无法核对更新状态，请稍后重新检查。')
+      }
+    }, 650)
+    return () => { live = false; window.clearTimeout(timer) }
+  }, [api, status, updating, imagePreview])
+
   async function changeChannel(channel: UpdateChannel) {
     if (!status || updating || channel === status.channel || action.current) return
     action.current = true
@@ -230,7 +250,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
       if (outcome.status === 'blocked_by_active_tasks') {
         setProgress(null)
         setBlockedTasks(outcome.activeTasks ?? [])
-        setMessage(outcome.message || '检测到后台任务，更新已暂停。')
+        setMessage(outcome.message || '更新已暂停，请核对当前状态后重试。')
       }
       await refreshStatus()
     } catch (error) {
@@ -347,7 +367,8 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
             {status?.mcpInspection === 'unsettled'
               ? '上次本地 MCP 检查的进程状态未确认。请在“本地资源”核对上次退出，再回来检查更新。'
               : status?.mcpInspection === 'active' ? '本地 MCP 检查尚未结束，请稍后再检查更新。'
-              : <>有 {activeTasks.length} 个后台任务正在进行，完成后再更新。</>}
+              : <>暂不能安装更新（{activeTasks.length} 项原因）{activeTasks.map(reason =>
+                  <div key={reason}>{reason}</div>)}</>}
           </div>
         )}
         {message && <div className="software-update-banner is-error" role="alert">{message}</div>}
@@ -459,8 +480,8 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
 
       {activeTasks.length > 0 && (
         <div className="software-update-banner is-warning" role="alert">
-          <strong>检测到 {activeTasks.length} 个后台任务，更新已暂停：</strong>
-          <span>{activeTasks.join('；')}。请等待完成或先手动停止；Libravion 不会静默中断 Agent。</span>
+          <strong>暂不能安装更新（{activeTasks.length} 项原因）</strong>
+          {activeTasks.map(reason => <div key={reason}>{reason}</div>)}
         </div>
       )}
 
@@ -515,7 +536,7 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
               type="button"
               className="control-chip primary"
               disabled={installBlocked}
-              title={activeTasks.length ? '请等待后台 Agent 任务完成后再更新' : undefined}
+              title={activeTasks.length ? '请先核对上方的更新阻塞原因' : undefined}
               onClick={() => void runInstall()}
             >
               <ShieldCheck size={13} />
@@ -583,7 +604,8 @@ export function SoftwareUpdatePanel({ api, mode = 'diagnostics', macHost = false
 
       {blockedTasks.length > 0 && activeTasks.length === 0 && (
         <div className="software-update-banner is-warning" role="alert">
-          更新前检测到后台任务：{blockedTasks.join('；')}。请完成或手动停止后再试。
+          上次更新暂停的原因
+          {blockedTasks.map(reason => <div key={reason}>{reason}</div>)}
         </div>
       )}
     </div>
@@ -626,14 +648,14 @@ export function UpdateAvailabilityNotice({ api }: { api: SoftwareUpdateApi }) {
         return
       }
       if (status.activeTasks.length > 0) {
-        setMessage('有后台任务未结束。等任务完成后再试，不会自动中断。')
+        setMessage('暂不能安装更新。' + status.activeTasks.join(' '))
         return
       }
       const outcome = await api.install(offer.channel, offer.update.version, event => {
         if (event.phase === 'failed') setMessage(event.message || '更新失败。')
       }, expectedPackage(offer.update))
       if (outcome.status === 'blocked_by_active_tasks') {
-        setMessage(outcome.message || '有后台任务未结束，稍后可以重试。')
+        setMessage(outcome.message || '安装前状态已变化，请稍后重试。')
         return
       }
       accepted = true

@@ -1,4 +1,6 @@
 // Pure-JS syntax highlighter backed by highlight.js (BSD-3-Clause).
+// The original token adapter used lowlight (MIT). The current emitter reads
+// highlight.js directly. Both licenses are in licenses/RUNTIME-FRONTEND-LICENSES.txt.
 // Produces structured React-safe token nodes instead of HTML strings, so
 // provider output never uses dangerouslySetInnerHTML, WASM, or unsafe-eval.
 

@@ -231,6 +231,68 @@ fn unsettled_busy_quarantined_and_replaced_books_cannot_be_changed() {
 }
 
 #[test]
+fn unconfirmed_exit_is_not_a_settled_offline_history() {
+    let root = tempfile::tempdir().unwrap();
+    let host = super::host_at(root.path(), "normal");
+    super::ok(&host, json!({"op":"connect","agent":"dsh"}));
+    let view = super::ok(
+        &host,
+        json!({"op":"newInProject","agent":"dsh","projectId":7}),
+    );
+    let mut request = archive();
+    request["id"] = view["createdSessionId"].clone();
+    request["expectedTurns"] = json!(0);
+    let bytes = fs::read(&host.book_path).unwrap();
+
+    // Retain the child exactly as a failed handshake would until exit is proved.
+    let mut inner = host.inner.lock().unwrap();
+    let conn = inner.connections.remove("dsh").unwrap();
+    inner.unconfirmed_exits.insert(
+        "dsh".into(),
+        UnconfirmedExit {
+            job: conn.job,
+            agy_lock: conn.agy_lock,
+        },
+    );
+    let pending = host.session_view(&inner, &inner.book.sessions[0]);
+    drop(inner);
+    assert!(!host.update_tasks().is_empty());
+    let result = run(&host, request.clone());
+    assert!(host.close());
+    drop(conn.client);
+    assert!(result.is_err());
+    assert_eq!(pending["lifecycleBlocked"], true);
+    assert_eq!(fs::read(&host.book_path).unwrap(), bytes);
+    let reopened = offline(root.path());
+    assert_eq!(
+        run(&reopened, request).unwrap()["sessions"][0]["archived"],
+        true
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn archived_or_moved_history_cannot_hide_an_unresolved_mac_owner_after_restart() {
+    // The production marker rejects links in every ancestor. Like the Mac
+    // ownership fixtures, resolve the runner's /var or /tmp alias first.
+    let root = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let bytes = save(root.path(), &legacy_book());
+    let agent = PreviewAgent::from_key("dsh").unwrap();
+    drop(mac_personal_acp::acquire_marker(root.path(), agent).unwrap());
+    let host = offline(root.path());
+    assert!(!host.update_tasks().is_empty());
+    assert!(run(&host, archive()).is_err());
+    assert!(run(&host, change("move", json!(7), json!(8), 0)).is_err());
+    assert_eq!(fs::read(&host.book_path).unwrap(), bytes);
+    // An unrelated provider with the same native session ID remains usable.
+    let other = json!({"op":"sessionLifecycle","agent":"antigravity","id":"other",
+        "action":"archive","expectedProjectId":null,"projectId":null,
+        "expectedTurns":0,"expectedRevision":0});
+    assert_eq!(run(&host, other).unwrap()["sessions"][1]["archived"], true);
+    assert!(mac_personal_acp::marker_exists(root.path(), agent));
+}
+
+#[test]
 fn backup_collision_and_write_failures_never_report_success() {
     let root = temp_root("lifecycle-fault");
     let bytes = save(&root, &legacy_book());

@@ -99,28 +99,49 @@ async function serveFixtures() {
 async function withChrome(origin, run) {
   const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
   const dir = await mkdtemp(join(tmpdir(), 'libravion-browser-'))
-  const port = 9300 + Math.floor(Math.random() * 400)
+  const startUrl = `${origin}/synthetic/index.html`
   const child = spawn(chrome, [
     '--headless=new',
     '--disable-gpu',
     '--no-first-run',
-    `--remote-debugging-port=${port}`,
+    '--remote-debugging-port=0',
     `--user-data-dir=${dir}`,
-    `${origin}/synthetic/index.html`,
+    startUrl,
   ], { stdio: 'ignore' })
+  let launchError
+  child.once('error', error => { launchError = error })
   try {
-    let version
-    for (let i = 0; i < 40; i++) {
-      try {
-        version = await fetch(`http://127.0.0.1:${port}/json/version`).then(r => r.json())
-        break
-      } catch {
-        await new Promise(r => setTimeout(r, 100))
+    // Cold launches can outlast four seconds on a busy Mac runner. Wait for
+    // this profile's assigned port and this fixture's tab on the same launch.
+    const deadline = performance.now() + 30_000
+    let page
+    let phase = 'profile'
+    while (performance.now() < deadline) {
+      if (launchError) throw launchError
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error(`Fixture Chrome exited during ${phase}: ${child.exitCode ?? child.signalCode}`)
       }
+      try {
+        const [port, browserPath] = (await readFile(join(dir, 'DevToolsActivePort'), 'utf8')).trim().split(/\r?\n/)
+        if (/^\d+$/.test(port) && browserPath?.startsWith('/devtools/browser/')) {
+          phase = 'browser'
+          const read = endpoint => fetch(`http://127.0.0.1:${port}/json/${endpoint}`, {
+            signal: AbortSignal.timeout(1500), redirect: 'error',
+          }).then(r => r.json())
+          const version = await read('version')
+          if (version.webSocketDebuggerUrl === `ws://127.0.0.1:${port}${browserPath}`) {
+            phase = 'fixture page'
+            page = (await read('list')).find(p => p.type === 'page' && p.url === startUrl &&
+              p.webSocketDebuggerUrl?.startsWith(`ws://127.0.0.1:${port}/devtools/page/`))
+            if (page) break
+          }
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT' && error.name !== 'TimeoutError' && !error.cause?.code) throw error
+      }
+      await new Promise(r => setTimeout(r, 100))
     }
-    if (!version?.webSocketDebuggerUrl) throw new Error('Chrome DevTools 未就绪')
-    const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json())
-    const page = pages.find(p => p.type === 'page') ?? pages[0]
+    if (!page) throw new Error(`Chrome DevTools 未就绪 (${phase})`)
     const ws = new WebSocket(page.webSocketDebuggerUrl)
     await new Promise((resolve, reject) => {
       ws.addEventListener('open', resolve)

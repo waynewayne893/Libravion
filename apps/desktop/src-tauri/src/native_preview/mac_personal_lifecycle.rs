@@ -3,6 +3,22 @@
 use super::*;
 use mac_personal_acp::ownership::{self, Claim};
 
+// Correlate a user-requested disconnect with the next status within this
+// process. This opaque hint may abort a retry. It never authorizes a launch,
+// identifies a login, or exposes the fingerprint or grant timestamp.
+fn binding_revision(agent: PreviewAgent, grant: &mac_personal_acp::OptInEntry) -> String {
+    use std::hash::{BuildHasher, RandomState};
+    use std::sync::OnceLock;
+    static KEY: OnceLock<RandomState> = OnceLock::new();
+    let revision = KEY.get_or_init(RandomState::new).hash_one((
+        agent.key(),
+        &grant.mode,
+        &grant.pinned_fingerprint,
+        grant.authorized_at,
+    ));
+    format!("{revision:016x}")
+}
+
 impl Host {
     pub(super) fn open_mac_personal_connection(
         &self,
@@ -180,13 +196,13 @@ impl Host {
         })
     }
 
-    pub(crate) fn mac_personal_update_blocked(&self) -> bool {
-        self.inner.try_lock().map_or(true, |inner| {
-            inner
-                .connections
-                .values()
-                .any(|c| matches!(c.job, OwnedProcess::MacObserved { .. }))
-        })
+    pub(super) fn holds_mac_process(inner: &Inner) -> bool {
+        inner.connections.values().any(|c| matches!(c.job, OwnedProcess::MacObserved { .. }))
+    }
+
+    #[cfg(test)]
+    fn mac_personal_update_blocked(&self) -> bool {
+        self.inner.try_lock().map_or(true, |inner| Self::holds_mac_process(&inner))
     }
 
     fn unowned_record(&self, agent: PreviewAgent) -> Option<PathBuf> {
@@ -303,6 +319,7 @@ impl Host {
         };
         view["authorized"] = json!(authorized);
         if let Some(grant) = opt.filter(|_| authorized) {
+            view["bindingRevision"] = json!(binding_revision(agent, &grant));
             view["profile"] = json!(grant.mode);
             // Only disclose the public release label, never a path or digest.
             if let Some(version) = mac_personal_acp::pinned_release(agent, &grant.pinned_fingerprint) {
@@ -682,6 +699,40 @@ mod tests {
     }
 
     #[test]
+    fn revision_is_stable_only_for_the_original_program_profile_and_grant() {
+        let (data, host) = isolated();
+        let grant = mac_personal_acp::OptInEntry {
+            enabled: true,
+            mode: "personal".into(),
+            pinned_fingerprint: PIN.into(),
+            authorized_at: 1,
+        };
+        let key = binding_revision(AGENT, &grant);
+        assert_eq!(key.len(), 16);
+        assert_ne!(binding_revision(PreviewAgent::Dsh, &grant), key);
+        write_consent(data.path(), &grant);
+        let lifecycle = || host.mac_lifecycle(&host.inner.lock().unwrap(), AGENT, |_| {
+            panic!("no program check while idle")
+        }).unwrap();
+        let idle = lifecycle();
+        assert_eq!(idle["phase"], "idle");
+        assert_eq!(idle["bindingRevision"], key);
+        assert!(!idle.to_string().contains(PIN));
+        assert!(idle.get("authorizedAt").is_none());
+        assert_eq!(lifecycle(), idle);
+        let mut renewed = grant.clone();
+        renewed.authorized_at += 1;
+        write_consent(data.path(), &renewed);
+        assert_ne!(lifecycle()["bindingRevision"], key);
+        let mut moved = grant.clone();
+        moved.mode = "isolated".into();
+        assert_ne!(binding_revision(AGENT, &moved), key);
+        let mut changed = grant;
+        changed.pinned_fingerprint.push('1');
+        assert_ne!(binding_revision(AGENT, &changed), key);
+    }
+
+    #[test]
     fn live_owner_without_the_original_consent_is_only_available_for_disconnect() {
         let (data, host) = isolated();
         let key = AGENT.key();
@@ -724,6 +775,7 @@ mod tests {
             assert_eq!(row["exitUnconfirmed"], true);
             assert_eq!(row["macLifecycle"]["phase"], "owned");
             assert_eq!(row["macLifecycle"]["authorized"], false);
+            assert!(row["macLifecycle"].get("bindingRevision").is_none());
             for field in [
                 "runtimeId",
                 "version",
@@ -819,6 +871,7 @@ mod tests {
             assert_eq!(live["connected"], true);
         }
         assert!(host.mac_personal_update_blocked());
+        assert!(host.update_tasks().iter().any(|task| task.contains("断开本机 Agent")));
         assert!(
             host.active_tasks().is_empty(),
             "idle connection cannot block Git"

@@ -247,3 +247,54 @@ fn personal_exit_receipt_has_one_host_no_process_arguments_and_requires_admissio
 #[cfg(target_os = "macos")]
 #[path = "status_perf.rs"]
 mod status_perf;
+
+#[path = "session_checks.rs"]
+mod session_checks;
+
+// Exercise the header and drift checks on the Mac test host as well.
+#[cfg(not(windows))]
+#[path = "windows_image.rs"]
+mod windows_image;
+
+#[test]
+fn a_late_peer_exit_withholds_only_its_next_request_and_keeps_the_receipt() {
+    let ready = json!({
+        "connected":true, "blocked":false, "safeToStart":true, "runtime":"live",
+        "jobActive":2, "next":"live-next", "hello":{"protocolVersion":1}
+    });
+    let mut view = json!({"agents":{"dsh":ready,"minimax-code":ready,"antigravity":{
+        "connected":false,"jobActive":null,"safeToStart":true,"next":null
+    }},"sessions":[{"agent":"dsh","history":[{"state":"unknown","request":"old"}]}]});
+    assert_eq!(acp::project_process_state(view.clone()), view);
+    for count in [Value::Null, json!(0), json!(-1), json!("1")] {
+        let peer = &mut view["agents"]["dsh"];
+        peer["jobActive"] = count;
+        peer["runtime"] = json!("old");
+        peer["next"] = json!("old-next");
+        let projected = acp::project_process_state(view.clone());
+        let peer = &projected["agents"]["dsh"];
+        assert_eq!(peer["blocked"], true);
+        assert_eq!(peer["safeToStart"], false);
+        assert!(peer["next"].is_null());
+        assert_eq!(peer["connected"], true);
+        assert_eq!(peer["runtime"], "old");
+        assert_eq!(projected["agents"]["minimax-code"], ready);
+        assert_eq!(
+            projected["agents"]["antigravity"],
+            view["agents"]["antigravity"]
+        );
+        assert_eq!(projected["sessions"], view["sessions"]);
+        assert_eq!(acp::project_process_state(projected.clone()), projected);
+    }
+    view["agents"]["dsh"]["reason"] = json!("existing hold");
+    assert_eq!(
+        acp::project_process_state(view)["agents"]["dsh"]["reason"],
+        "existing hold"
+    );
+    for receipt in [
+        json!({"notSent":{"request":"old"}}),
+        json!({"queued":true,"stopConfirmed":false}),
+    ] {
+        assert_eq!(acp::project_process_state(receipt.clone()), receipt);
+    }
+}

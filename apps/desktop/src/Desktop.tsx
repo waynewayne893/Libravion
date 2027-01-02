@@ -2470,6 +2470,7 @@ export function Desktop() {
         accountReconnectInFlight.current = true
         try { return await disconnect() } finally { accountReconnectInFlight.current = false }
       }}
+      onCodexInstallDetected={access.refreshWindowsProgram}
       onAfterAuthProbe={async () => { await preview.run({ op: 'status' }) }}
     />
   )

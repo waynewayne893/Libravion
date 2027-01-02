@@ -83,6 +83,8 @@ export type AgentAccountCenterProps = AccountHost & {
   onDisconnectAgent?: (agent: AccountAgentId, signal: AbortSignal) => Promise<boolean>
   /** Optional preview snapshot refresh invoked after an explicit auth probe. */
   onAfterAuthProbe?: () => Promise<void>
+  /** Read-only Windows program discovery. Never runs the provider. */
+  onCodexInstallDetected?: (signal: AbortSignal, candidate: boolean) => Promise<void>
 }
 
 function Fact({ title, view }: { title: string; view: PartView }) {
@@ -874,6 +876,8 @@ export function AgentAccountCenter(props: AgentAccountCenterProps) {
 
   const installation = !offline && (mac ? local.report?.personal !== false : !unsupportedHost) &&
     <NativeInstallGuide mac={mac}
+      onCodexInstallDetected={!mac && props.codexRuntime?.connected === false && !props.codexRuntime.hasModels
+        ? props.onCodexInstallDetected : undefined}
       busy={!!macTask || anyWaiting || busyAuth !== null || reading || !!reconnecting ||
         !!props.previewBusy || !!props.codexBusy || !!props.macActivation?.pending}
       onDetected={async () => {

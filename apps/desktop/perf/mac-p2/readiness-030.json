@@ -1,0 +1,822 @@
+{
+  "preflightIds": {
+    "html": {
+      "paced": "40cd990bddf3452abe7250c17ff7fa9f26a5ed2d46c69bb7c530b931570e5f1d",
+      "burst": "a403a86295ccb751ba66bed69f18f0b039d2e9c15b9943f5633dd8413d7576c1",
+      "history": "3774999681f053878067c4c9b4edf254c863dfb082f2b0f080b88e80dfcc2f84"
+    },
+    "ledger": "cdba095e2e41a2f1b487b704c81336b53e12abc3a1f9f0dc268b5854864ba2c4",
+    "beforeSource": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+    "beforeExe": "eb5a025fc5ffc3bc1f5fca4fa78fcdcc19c7e29e4fd650a810b068fddebd1134",
+    "afterSource": "0539ea59c7ca3730ca04a761eec207b1a8d830d6",
+    "afterExe": "89c52d9e749a18d8a4711837f1ce03e97758c0b5b698e7443d3bf1335e3b832f"
+  },
+  "candidateIds": {
+    "html": {
+      "paced": "40cd990bddf3452abe7250c17ff7fa9f26a5ed2d46c69bb7c530b931570e5f1d",
+      "burst": "a403a86295ccb751ba66bed69f18f0b039d2e9c15b9943f5633dd8413d7576c1",
+      "history": "3774999681f053878067c4c9b4edf254c863dfb082f2b0f080b88e80dfcc2f84"
+    },
+    "ledger": "cdba095e2e41a2f1b487b704c81336b53e12abc3a1f9f0dc268b5854864ba2c4",
+    "beforeSource": "bdeb4406759ca678257cbe13e1aa1ecc02c24e2a",
+    "beforeExe": "eb5a025fc5ffc3bc1f5fca4fa78fcdcc19c7e29e4fd650a810b068fddebd1134",
+    "afterSource": "029b0eda5ed03787c25c85a13bf07bdfbfb83edf",
+    "afterExe": "2d3903a900a83d6e2783d8a91c75dd002bf7e98f6cc5a4c3e52b185312a0b03f"
+  },
+  "cohorts": {
+    "preflight": {
+      "visibilityInterruptions": 4,
+      "before": {
+        "samples": {
+          "openMs": [
+            97,
+            116,
+            96,
+            69,
+            53,
+            50,
+            52,
+            48
+          ],
+          "switchMs": [
+            33,
+            38,
+            33,
+            34,
+            33,
+            33,
+            37,
+            33
+          ],
+          "peakFootprintMiB": [
+            419.9098663330078,
+            410.83162689208984,
+            411.6598205566406,
+            392.17535400390625,
+            404.9099349975586,
+            396.7224349975586,
+            412.97229766845703,
+            406.0348434448242
+          ],
+          "idleCpuPct": [
+            1.2237236293144225,
+            1.3696929857295377,
+            1.0747337353580446,
+            0.9894500371509353,
+            0.9302741048393247,
+            0.8476764040073799,
+            1.1330558263646238,
+            1.6103152537010819
+          ],
+          "pacedCpuPct": [
+            44.612644173842966,
+            49.46249892549187,
+            45.74243728296758,
+            45.53217693341708,
+            44.67852871853855,
+            42.45597691125537,
+            48.33510961679044,
+            41.19332364610585
+          ]
+        },
+        "metrics": {
+          "openMs": {
+            "median": 61.0,
+            "low": 48,
+            "high": 116,
+            "limit": 80,
+            "passed": 5,
+            "medianPassed": true
+          },
+          "switchMs": {
+            "median": 33.0,
+            "low": 33,
+            "high": 38,
+            "limit": 60,
+            "passed": 8,
+            "medianPassed": true
+          },
+          "peakFootprintMiB": {
+            "median": 408.43324,
+            "low": 392.17535,
+            "high": 419.90987,
+            "limit": 400,
+            "passed": 2,
+            "medianPassed": false
+          },
+          "idleCpuPct": {
+            "median": 1.10389,
+            "low": 0.84768,
+            "high": 1.61032,
+            "limit": 0.7,
+            "passed": 0,
+            "medianPassed": false
+          },
+          "pacedCpuPct": {
+            "median": 45.10535,
+            "low": 41.19332,
+            "high": 49.4625,
+            "limit": 40,
+            "passed": 0,
+            "medianPassed": false
+          }
+        },
+        "chunks": 10880,
+        "turns": 4096
+      },
+      "after": {
+        "samples": {
+          "openMs": [
+            35,
+            55,
+            63,
+            195,
+            51,
+            127,
+            48,
+            45
+          ],
+          "switchMs": [
+            33,
+            33,
+            33,
+            56,
+            34,
+            32,
+            33,
+            33
+          ],
+          "peakFootprintMiB": [
+            368.67539978027344,
+            382.6442184448242,
+            380.95662689208984,
+            386.4879684448242,
+            380.6130599975586,
+            394.1442413330078,
+            375.98792266845703,
+            383.6286163330078
+          ],
+          "idleCpuPct": [
+            0.4500986772778134,
+            0.6066254724648149,
+            0.9015507311160867,
+            2.239132899714471,
+            1.132255030529124,
+            0.8772153257806904,
+            0.8846616400224858,
+            0.7153309978109521
+          ],
+          "pacedCpuPct": [
+            17.16404402331393,
+            24.024812409576317,
+            26.97493378989325,
+            31.239421179026966,
+            28.242503128312848,
+            27.84140067494544,
+            23.897419322216386,
+            27.530439447600326
+          ]
+        },
+        "metrics": {
+          "openMs": {
+            "median": 53.0,
+            "low": 35,
+            "high": 195,
+            "limit": 80,
+            "passed": 6,
+            "medianPassed": true
+          },
+          "switchMs": {
+            "median": 33.0,
+            "low": 32,
+            "high": 56,
+            "limit": 60,
+            "passed": 8,
+            "medianPassed": true
+          },
+          "peakFootprintMiB": {
+            "median": 381.80042,
+            "low": 368.6754,
+            "high": 394.14424,
+            "limit": 400,
+            "passed": 8,
+            "medianPassed": true
+          },
+          "idleCpuPct": {
+            "median": 0.88094,
+            "low": 0.4501,
+            "high": 2.23913,
+            "limit": 0.7,
+            "passed": 2,
+            "medianPassed": false
+          },
+          "pacedCpuPct": {
+            "median": 27.25269,
+            "low": 17.16404,
+            "high": 31.23942,
+            "limit": 40,
+            "passed": 8,
+            "medianPassed": true
+          }
+        },
+        "chunks": 10880,
+        "turns": 4096
+      }
+    },
+    "primary": {
+      "visibilityInterruptions": 8,
+      "before": {
+        "samples": {
+          "openMs": [
+            117,
+            54,
+            71,
+            86,
+            84,
+            265,
+            107,
+            131
+          ],
+          "switchMs": [
+            38,
+            34,
+            31,
+            46,
+            31,
+            23,
+            33,
+            32
+          ],
+          "peakFootprintMiB": [
+            430.0504913330078,
+            368.9410705566406,
+            389.70664978027344,
+            414.78468322753906,
+            378.5661392211914,
+            414.76910400390625,
+            404.3629684448242,
+            410.128662109375
+          ],
+          "idleCpuPct": [
+            2.4732245287600807,
+            1.6794315829565831,
+            1.3407508314293275,
+            1.460039719890611,
+            0.949971040516188,
+            1.3129753866674305,
+            0.8859306440563381,
+            1.105266221047763
+          ],
+          "pacedCpuPct": [
+            55.27023973275691,
+            36.24576706613792,
+            35.191978612278085,
+            50.538186196555486,
+            45.811395929315886,
+            54.53801020735354,
+            46.18694101311766,
+            51.50667825087634
+          ]
+        },
+        "metrics": {
+          "openMs": {
+            "median": 96.5,
+            "low": 54,
+            "high": 265,
+            "limit": 80,
+            "passed": 2,
+            "medianPassed": false
+          },
+          "switchMs": {
+            "median": 32.5,
+            "low": 23,
+            "high": 46,
+            "limit": 60,
+            "passed": 8,
+            "medianPassed": true
+          },
+          "peakFootprintMiB": {
+            "median": 407.24582,
+            "low": 368.94107,
+            "high": 430.05049,
+            "limit": 400,
+            "passed": 3,
+            "medianPassed": false
+          },
+          "idleCpuPct": {
+            "median": 1.32686,
+            "low": 0.88593,
+            "high": 2.47322,
+            "limit": 0.7,
+            "passed": 0,
+            "medianPassed": false
+          },
+          "pacedCpuPct": {
+            "median": 48.36256,
+            "low": 35.19198,
+            "high": 55.27024,
+            "limit": 40,
+            "passed": 2,
+            "medianPassed": false
+          }
+        },
+        "chunks": 10880,
+        "turns": 4096
+      },
+      "after": {
+        "samples": {
+          "openMs": [
+            78,
+            61,
+            177,
+            52,
+            50,
+            109,
+            205,
+            249
+          ],
+          "switchMs": [
+            33,
+            33,
+            66,
+            33,
+            33,
+            33,
+            34,
+            34
+          ],
+          "peakFootprintMiB": [
+            382.72218322753906,
+            372.36289978027344,
+            427.0036392211914,
+            365.2535705566406,
+            376.62854766845703,
+            394.0035705566406,
+            363.94102478027344,
+            384.8629684448242
+          ],
+          "idleCpuPct": [
+            1.646418334413459,
+            1.9816022755988334,
+            2.6196509040705127,
+            0.7421020144773018,
+            0.5907785394865642,
+            0.8857230901736892,
+            0.9799265695847974,
+            1.0442147966374677
+          ],
+          "pacedCpuPct": [
+            32.74710440722108,
+            23.380735473836232,
+            35.33351811243254,
+            27.220626108626572,
+            26.85871335000359,
+            33.35782600288556,
+            28.61267506117379,
+            30.30908425966313
+          ]
+        },
+        "metrics": {
+          "openMs": {
+            "median": 93.5,
+            "low": 50,
+            "high": 249,
+            "limit": 80,
+            "passed": 4,
+            "medianPassed": false
+          },
+          "switchMs": {
+            "median": 33.0,
+            "low": 33,
+            "high": 66,
+            "limit": 60,
+            "passed": 7,
+            "medianPassed": true
+          },
+          "peakFootprintMiB": {
+            "median": 379.67537,
+            "low": 363.94102,
+            "high": 427.00364,
+            "limit": 400,
+            "passed": 7,
+            "medianPassed": true
+          },
+          "idleCpuPct": {
+            "median": 1.01207,
+            "low": 0.59078,
+            "high": 2.61965,
+            "limit": 0.7,
+            "passed": 1,
+            "medianPassed": false
+          },
+          "pacedCpuPct": {
+            "median": 29.46088,
+            "low": 23.38074,
+            "high": 35.33352,
+            "limit": 40,
+            "passed": 8,
+            "medianPassed": true
+          }
+        },
+        "chunks": 10880,
+        "turns": 4096
+      }
+    },
+    "confirmation": {
+      "visibilityInterruptions": 1,
+      "before": {
+        "samples": {
+          "openMs": [
+            39,
+            47,
+            48,
+            280,
+            57,
+            50,
+            86,
+            90
+          ],
+          "switchMs": [
+            34,
+            33,
+            33,
+            23,
+            33,
+            33,
+            32,
+            32
+          ],
+          "peakFootprintMiB": [
+            400.3004913330078,
+            393.2223434448242,
+            408.2223892211914,
+            409.30042266845703,
+            403.113037109375,
+            381.8629455566406,
+            397.597412109375,
+            428.97222900390625
+          ],
+          "idleCpuPct": [
+            1.2311357964649428,
+            1.0789722700853603,
+            1.4750033579973467,
+            1.6671693440213664,
+            0.6904309956832541,
+            0.6873307149613227,
+            0.9093081190746896,
+            1.5472687332713815
+          ],
+          "pacedCpuPct": [
+            36.996861619452005,
+            31.752196849632046,
+            40.18170401825968,
+            48.53166551972347,
+            30.525913299175336,
+            31.640040497030633,
+            35.484103853308646,
+            37.014116453929326
+          ]
+        },
+        "metrics": {
+          "openMs": {
+            "median": 53.5,
+            "low": 39,
+            "high": 280,
+            "limit": 80,
+            "passed": 5,
+            "medianPassed": true
+          },
+          "switchMs": {
+            "median": 33.0,
+            "low": 23,
+            "high": 34,
+            "limit": 60,
+            "passed": 8,
+            "medianPassed": true
+          },
+          "peakFootprintMiB": {
+            "median": 401.70676,
+            "low": 381.86295,
+            "high": 428.97223,
+            "limit": 400,
+            "passed": 3,
+            "medianPassed": false
+          },
+          "idleCpuPct": {
+            "median": 1.15505,
+            "low": 0.68733,
+            "high": 1.66717,
+            "limit": 0.7,
+            "passed": 2,
+            "medianPassed": false
+          },
+          "pacedCpuPct": {
+            "median": 36.24048,
+            "low": 30.52591,
+            "high": 48.53167,
+            "limit": 40,
+            "passed": 6,
+            "medianPassed": true
+          }
+        },
+        "chunks": 10880,
+        "turns": 4096
+      },
+      "after": {
+        "samples": {
+          "openMs": [
+            69,
+            50,
+            41,
+            63,
+            59,
+            155,
+            92,
+            95
+          ],
+          "switchMs": [
+            34,
+            33,
+            32,
+            33,
+            34,
+            33,
+            33,
+            32
+          ],
+          "peakFootprintMiB": [
+            369.31604766845703,
+            381.8629455566406,
+            384.81597900390625,
+            377.44102478027344,
+            368.62847900390625,
+            395.05042266845703,
+            384.14417266845703,
+            393.34729766845703
+          ],
+          "idleCpuPct": [
+            1.1962226110123015,
+            0.7716536778697755,
+            0.5577663673443585,
+            0.6213827705291455,
+            1.2894113535135452,
+            0.8034475614838508,
+            1.4488314985852127,
+            1.7198779488269347
+          ],
+          "pacedCpuPct": [
+            31.13484940475274,
+            21.161069305713,
+            25.01998123845998,
+            25.466845691498314,
+            31.59151344827502,
+            29.347682696721147,
+            29.01378231393875,
+            23.516532020958117
+          ]
+        },
+        "metrics": {
+          "openMs": {
+            "median": 66.0,
+            "low": 41,
+            "high": 155,
+            "limit": 80,
+            "passed": 5,
+            "medianPassed": true
+          },
+          "switchMs": {
+            "median": 33.0,
+            "low": 32,
+            "high": 34,
+            "limit": 60,
+            "passed": 8,
+            "medianPassed": true
+          },
+          "peakFootprintMiB": {
+            "median": 383.00356,
+            "low": 368.62848,
+            "high": 395.05042,
+            "limit": 400,
+            "passed": 8,
+            "medianPassed": true
+          },
+          "idleCpuPct": {
+            "median": 0.99984,
+            "low": 0.55777,
+            "high": 1.71988,
+            "limit": 0.7,
+            "passed": 2,
+            "medianPassed": false
+          },
+          "pacedCpuPct": {
+            "median": 27.24031,
+            "low": 21.16107,
+            "high": 31.59151,
+            "limit": 40,
+            "passed": 8,
+            "medianPassed": true
+          }
+        },
+        "chunks": 10880,
+        "turns": 4096
+      }
+    }
+  },
+  "idle": [
+    {
+      "idleCpuPct": 0.6597,
+      "reads": 12,
+      "elapsedMs": 36204.676
+    },
+    {
+      "idleCpuPct": 0.6944,
+      "reads": 12,
+      "elapsedMs": 36201.842
+    },
+    {
+      "idleCpuPct": 0.47879,
+      "reads": 12,
+      "elapsedMs": 36203.281
+    }
+  ],
+  "rich": [
+    {
+      "plainMs": 82,
+      "styledMs": 120,
+      "codeMs": 584.98,
+      "codePeakMiB": 537.535
+    },
+    {
+      "plainMs": 68,
+      "styledMs": 83,
+      "codeMs": 505.147,
+      "codePeakMiB": 486.379
+    },
+    {
+      "plainMs": 50,
+      "styledMs": 70,
+      "codeMs": 511.21,
+      "codePeakMiB": 487.879
+    }
+  ],
+  "history": [
+    {
+      "previousMs": 49.5,
+      "homeMs": 34.0,
+      "endMs": 33.0,
+      "maxDriftPx": 0.625
+    },
+    {
+      "previousMs": 49.5,
+      "homeMs": 33.0,
+      "endMs": 33.0,
+      "maxDriftPx": 0.625
+    },
+    {
+      "previousMs": 49.0,
+      "homeMs": 34.0,
+      "endMs": 33.5,
+      "maxDriftPx": 0.625
+    },
+    {
+      "previousMs": 50.0,
+      "homeMs": 33.5,
+      "endMs": 33.5,
+      "maxDriftPx": 0.625
+    },
+    {
+      "previousMs": 49.5,
+      "homeMs": 33.5,
+      "endMs": 33.5,
+      "maxDriftPx": 0.625
+    },
+    {
+      "previousMs": 48.5,
+      "homeMs": 34.0,
+      "endMs": 33.0,
+      "maxDriftPx": 0.625
+    },
+    {
+      "previousMs": 49.5,
+      "homeMs": 34.0,
+      "endMs": 33.0,
+      "maxDriftPx": 0.625
+    },
+    {
+      "previousMs": 50.0,
+      "homeMs": 33.0,
+      "endMs": 33.5,
+      "maxDriftPx": 0.625
+    }
+  ],
+  "repeat": [
+    {
+      "recoveryCpuPct": 1.58733,
+      "recoveryMiB": 237.8162,
+      "cycles": [
+        {
+          "cycle": 1,
+          "peakMiB": 400.3942,
+          "restMiB": 251.363,
+          "outputCpuPct": 23.61243
+        },
+        {
+          "cycle": 2,
+          "peakMiB": 372.9255,
+          "restMiB": 237.8943,
+          "outputCpuPct": 38.26131
+        },
+        {
+          "cycle": 3,
+          "peakMiB": 345.863,
+          "restMiB": 232.9255,
+          "outputCpuPct": 35.93392
+        },
+        {
+          "cycle": 4,
+          "peakMiB": 349.3318,
+          "restMiB": 238.3787,
+          "outputCpuPct": 37.01352
+        },
+        {
+          "cycle": 5,
+          "peakMiB": 382.0349,
+          "restMiB": 245.1287,
+          "outputCpuPct": 34.54479
+        }
+      ]
+    },
+    {
+      "recoveryCpuPct": 0.42693,
+      "recoveryMiB": 235.535,
+      "cycles": [
+        {
+          "cycle": 1,
+          "peakMiB": 393.8943,
+          "restMiB": 245.035,
+          "outputCpuPct": 34.44235
+        },
+        {
+          "cycle": 2,
+          "peakMiB": 320.9881,
+          "restMiB": 223.1912,
+          "outputCpuPct": 30.29706
+        },
+        {
+          "cycle": 3,
+          "peakMiB": 299.0975,
+          "restMiB": 221.0819,
+          "outputCpuPct": 26.50603
+        },
+        {
+          "cycle": 4,
+          "peakMiB": 306.0663,
+          "restMiB": 220.3631,
+          "outputCpuPct": 25.79486
+        },
+        {
+          "cycle": 5,
+          "peakMiB": 304.0038,
+          "restMiB": 217.9881,
+          "outputCpuPct": 31.41118
+        }
+      ]
+    },
+    {
+      "recoveryCpuPct": 0.78926,
+      "recoveryMiB": 248.8631,
+      "cycles": [
+        {
+          "cycle": 1,
+          "peakMiB": 402.4411,
+          "restMiB": 257.0974,
+          "outputCpuPct": 35.0406
+        },
+        {
+          "cycle": 2,
+          "peakMiB": 348.0818,
+          "restMiB": 247.4724,
+          "outputCpuPct": 23.3678
+        },
+        {
+          "cycle": 3,
+          "peakMiB": 336.5193,
+          "restMiB": 232.988,
+          "outputCpuPct": 25.00632
+        },
+        {
+          "cycle": 4,
+          "peakMiB": 300.8943,
+          "restMiB": 232.0193,
+          "outputCpuPct": 21.57352
+        },
+        {
+          "cycle": 5,
+          "peakMiB": 319.9724,
+          "restMiB": 246.1443,
+          "outputCpuPct": 23.36581
+        }
+      ]
+    }
+  ]
+}

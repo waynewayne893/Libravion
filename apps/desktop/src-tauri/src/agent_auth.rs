@@ -66,6 +66,16 @@ pub enum AuthAgent {
     CursorAgent,
 }
 
+#[cfg(windows)]
+fn login_runtime(agent: AuthAgent) -> Option<crate::native_preview::PreviewAgent> {
+    use crate::native_preview::PreviewAgent;
+    match agent {
+        AuthAgent::Antigravity => Some(PreviewAgent::Antigravity),
+        AuthAgent::MiniMaxCode => Some(PreviewAgent::MiniMaxCode),
+        _ => None,
+    }
+}
+
 pub const ALL_AUTH_AGENTS: [AuthAgent; 5] = [
     AuthAgent::Codex,
     AuthAgent::DeepSeekHarness,
@@ -191,11 +201,28 @@ struct Inner {
     // Local attempt number only. Never expose the vendor's login identifier.
     codex_attempt: u64,
     codex_readback: Option<Value>,
+    // Never publish a probe begun under an older executable or login.
+    minimax_revision: u64,
     closed: bool,
     update_holds: usize,
     records: BTreeMap<String, AuthRecord>,
     flows: BTreeMap<String, LoginFlowState>,
     jobs: BTreeMap<String, ActiveLogin>,
+}
+
+impl Inner {
+    fn withdraw_minimax(&mut self) -> Result<u64, String> {
+        self.minimax_revision = self.minimax_revision.checked_add(1).ok_or("请重新打开工作台")?;
+        self.records.insert(AuthAgent::MiniMaxCode.key().into(), AuthRecord::initial());
+        Ok(self.minimax_revision)
+    }
+
+    fn allow_minimax_probe(&self) -> Result<(), String> {
+        if self.closed || self.update_holds > 0 || self.jobs.contains_key(AuthAgent::MiniMaxCode.key()) {
+            return Err("MiniMax 登录或应用状态正在变化，请稍后重新核对。".into());
+        }
+        Ok(())
+    }
 }
 
 #[allow(dead_code)]
@@ -256,6 +283,7 @@ impl Host {
                 snapshot_seq: 0,
                 codex_attempt: 0,
                 codex_readback: None,
+                minimax_revision: 0,
                 closed: false,
                 update_holds: 0,
                 records,
@@ -494,6 +522,10 @@ impl Host {
         }
         match request {
             Request::Status {} => self.snapshot(),
+            Request::Probe { agent: AuthAgent::MiniMaxCode } if !self.no_provider => {
+                self.refresh_minimax(None, || self.probe_minimax())?;
+                self.snapshot()
+            }
             Request::Probe { agent } => {
                 let record = self.probe(agent)?;
                 {
@@ -540,29 +572,56 @@ impl Host {
     /// connection thread when no fresh record exists yet. Never runs in
     /// `noProvider` mode or while an update hold is active.
     pub(crate) fn ensure_minimax_probe(&self, max_age: Duration) -> Result<AuthRecord, String> {
+        self.refresh_minimax(Some(max_age), || self.probe_minimax())
+    }
+
+    // Called only for a newly confirmed Windows program, before publishing
+    // its choice. No credential or vendor configuration is changed.
+    #[cfg(any(windows, test))]
+    pub(crate) fn changing_minimax_program(&self) -> Result<(), String> {
+        let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+        inner.allow_minimax_probe()?;
+        inner.withdraw_minimax()?;
+        inner.flows.insert(AuthAgent::MiniMaxCode.key().into(), LoginFlowState::default());
+        Ok(())
+    }
+
+    fn refresh_minimax(
+        &self,
+        max_age: Option<Duration>,
+        read: impl FnOnce() -> Result<AuthRecord, String>,
+    ) -> Result<AuthRecord, String> {
         if self.no_provider {
             return Ok(AuthRecord::blocked("noProvider", None));
         }
-        {
-            let inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
-            if inner.update_holds > 0 {
-                return Err("应用正在更新，暂停探测授权状态".into());
-            }
-            if let Some(existing) = inner.records.get(AuthAgent::MiniMaxCode.key()) {
+        let key = AuthAgent::MiniMaxCode.key();
+        let revision = {
+            let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
+            inner.allow_minimax_probe()?;
+            if let (Some(max_age), Some(existing)) = (max_age, inner.records.get(key)) {
                 let fresh = existing.reason.as_deref() != Some("notChecked")
                     && existing.checked_at.is_some_and(|checked_at| {
                         let now = now_secs();
                         checked_at <= now.saturating_add(60)
                             && now.saturating_sub(checked_at) <= max_age.as_secs()
                     });
-                if fresh && existing.status != "unconfirmed" {
+                if fresh && existing.status != "unconfirmed"
+                    && existing.reason.as_deref() != Some("programUnconfirmed")
+                {
                     return Ok(existing.clone());
                 }
             }
-        }
-        let record = self.probe_minimax()?;
+            inner.withdraw_minimax()?
+        };
+        // No lock across the external command. A newer explicit refresh,
+        // login or runtime change invalidates this result even on success.
+        let record = read()?;
         let mut inner = self.inner.lock().map_err(|_| "授权状态暂不可用".to_owned())?;
-        inner.records.insert(AuthAgent::MiniMaxCode.key().into(), record.clone());
+        inner.allow_minimax_probe()?;
+        if revision != inner.minimax_revision {
+            return Err("核对期间 MiniMax 账户或程序已变化，请重新核对。".into());
+        }
+        inner.records.insert(key.into(), record.clone());
         Ok(record)
     }
 
@@ -579,6 +638,12 @@ impl Host {
         let mut cmd = Command::new(agy);
         cmd.args(["login", "--status"]);
         cmd.env_clear().envs(auth_env());
+        #[cfg(windows)]
+        let Ok(_files) = crate::windows_runtime::pin_acp_launch(
+            crate::native_preview::PreviewAgent::Antigravity, &cmd,
+        ) else {
+            return Ok(AuthRecord::blocked("programUnconfirmed", None));
+        };
         match run_bounded(cmd, PROBE_TIMEOUT) {
             Ok((exit_code, stdout, _)) => Ok(parse_agy_login_status(exit_code, &stdout)),
             Err(reason) => Ok(AuthRecord::unconfirmed(reason)),
@@ -592,6 +657,12 @@ impl Host {
         let mut cmd = Command::new(node_bin);
         cmd.arg(cli_js).args(["provider", "list", "--json"]);
         cmd.env_clear().envs(auth_env());
+        #[cfg(windows)]
+        let Ok(_files) = crate::windows_runtime::pin_acp_launch(
+            crate::native_preview::PreviewAgent::MiniMaxCode, &cmd,
+        ) else {
+            return Ok(AuthRecord::blocked("programUnconfirmed", None));
+        };
         match run_bounded(cmd, MINIMAX_PROBE_TIMEOUT) {
             Ok((Some(0), stdout, _)) => Ok(parse_minimax_provider_list(&stdout)),
             Ok((_code, _, _)) => Ok(AuthRecord::unconfirmed("probeFailed")),
@@ -678,6 +749,10 @@ impl Host {
                     }
                 };
             }
+            if agent == AuthAgent::MiniMaxCode {
+                // A cancelled login cannot certify that the previous account survived.
+                inner.withdraw_minimax()?;
+            }
             if agent == AuthAgent::Codex { inner.codex_readback = None; }
             inner.ticket_seq = inner.ticket_seq.saturating_add(1);
             let ticket = inner.ticket_seq;
@@ -730,6 +805,18 @@ impl Host {
         }
     }
 
+    // Keep the reviewed image and entry script pinned until spawn returns.
+    // Approval failures take the normal pre-spawn path that releases the ticket.
+    fn checked_login_command(&self, agent: AuthAgent) -> Result<(Command, Vec<std::fs::File>), String> {
+        let command = self.login_command(agent)?;
+        #[cfg(windows)]
+        if let Some(runtime) = login_runtime(agent) {
+            let held = crate::windows_runtime::pin_acp_launch(runtime, &command)?;
+            return Ok((command, held));
+        }
+        Ok((command, Vec::new()))
+    }
+
     fn start_login(&self, agent: AuthAgent) -> Result<(), String> {
         let key = agent.key().to_owned();
         let (ticket, previous_flow) = self.reserve_login(agent)?;
@@ -742,8 +829,8 @@ impl Host {
             if let Some(spawner) = custom {
                 spawner(agent).map_err(|err| (false, err))
             } else {
-                match self.login_command(agent) {
-                    Ok(mut cmd) => {
+                match self.checked_login_command(agent) {
+                    Ok((mut cmd, _files)) => {
                         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
                         crate::provider_stats::note_auth_flow_start();
                         ProcessTree::spawn(&mut cmd, |_host, _root| true)
@@ -755,8 +842,8 @@ impl Host {
             #[cfg(not(test))]
             {
                 let _ = custom;
-                match self.login_command(agent) {
-                    Ok(mut cmd) => {
+                match self.checked_login_command(agent) {
+                    Ok((mut cmd, _files)) => {
                         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
                         crate::provider_stats::note_auth_flow_start();
                         ProcessTree::spawn(&mut cmd, |host, root| {
@@ -1335,20 +1422,38 @@ pub(crate) async fn dispatch(
         crate::provider_stats::note_auth_flow_start();
         let registry = core.registry.clone();
         let cwd = core.cwd.clone();
+        #[cfg(windows)]
+        let app = tauri::Manager::app_handle(&window).clone();
         let worker = host.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let _guard = guard;
             let outcome = match registry.try_lock() {
-                Ok(mut registry) => registry.login_chatgpt(
-                    &cwd, || worker.codex_cancelled(ticket), Instant::now() + LOGIN_TIMEOUT),
+                Ok(mut registry) => (|| {
+                    let cancelled = || worker.codex_cancelled(ticket);
+                    // Browser login may launch its own temporary App Server.
+                    #[cfg(windows)]
+                    let _image = crate::windows_runtime::confirm_codex(&app, &mut registry, cancelled)
+                        .map_err(|reason| if reason == crate::windows_runtime::PROGRAM_CANCELLED {
+                            "cancelled"
+                        } else { "runtimeBlocked" })?;
+                    registry.login_chatgpt(&cwd, cancelled, Instant::now() + LOGIN_TIMEOUT)
+                })(),
                 Err(_) => Err("runtimeBusy"),
             };
             worker.finish_codex(ticket, outcome);
         });
         return host.snapshot();
     }
+    #[cfg(windows)]
+    let app = tauri::Manager::app_handle(&window).clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = guard;
+        #[cfg(windows)]
+        if let Request::StartLogin { agent } = &request {
+            if let Some(runtime) = login_runtime(*agent) {
+                crate::windows_runtime::confirm_acp(&app, runtime)?;
+            }
+        }
         host.handle(request)
     })
         .await
@@ -1553,6 +1658,71 @@ mod tests {
             final_snap["agents"]["antigravity"]["auth"]["reason"],
             "loginCompletedReconnectToVerify"
         );
+    }
+
+    fn subscription_record() -> AuthRecord {
+        AuthRecord { status: "signedIn".into(), billing_source: "subscription".into(),
+            reason: None, checked_at: Some(now_secs()), ..AuthRecord::initial() }
+    }
+
+    #[test]
+    fn a_minimax_login_cannot_keep_the_previous_accounts_subscription() {
+        let host = Host::new(false, false);
+        let agent = AuthAgent::MiniMaxCode;
+        host.set_record_for_test(agent, subscription_record());
+        host.reserve_login(agent).unwrap();
+        assert_eq!(host.auth_record(agent).unwrap().billing_source, "unknown");
+        assert_eq!(host.snapshot().unwrap()["agents"][agent.key()]["auth"]["status"], "unconfirmed");
+    }
+
+    #[test]
+    fn minimax_probe_cannot_publish_after_program_replacement_or_login() {
+        let agent = AuthAgent::MiniMaxCode;
+        for change_program in [true, false] {
+            let host = Host::new(false, false);
+            host.set_record_for_test(agent, subscription_record());
+            let stale = host.refresh_minimax(None, || {
+                assert_eq!(host.auth_record(agent).unwrap().billing_source, "unknown");
+                if change_program {
+                    host.changing_minimax_program()?;
+                } else {
+                    let (ticket, previous) = host.reserve_login(agent)?;
+                    assert!(host.refresh_minimax(None, || panic!("probe during login")).is_err());
+                    assert!(host.changing_minimax_program().is_err());
+                    // Simulate a failed spawn releasing its ticket before the old probe returns.
+                    let mut inner = host.inner.lock().unwrap();
+                    assert_eq!(inner.jobs.remove(agent.key()).unwrap().ticket(), ticket);
+                    inner.flows.insert(agent.key().into(), previous);
+                }
+                Ok(subscription_record())
+            });
+            assert!(stale.is_err());
+            assert_eq!(host.auth_record(agent).unwrap().status, "unconfirmed");
+            let current = host.refresh_minimax(Some(Duration::from_secs(300)), || {
+                Ok(AuthRecord::blocked("probeFailed", None))
+            }).unwrap();
+            assert_eq!(current.billing_source, "unknown");
+        }
+    }
+
+    #[test]
+    fn late_minimax_probe_does_not_replace_a_newer_billing_result() {
+        let host = Host::new(false, false);
+        let current = AuthRecord::unconfirmed("billingTierNotReported");
+        let stale = host.refresh_minimax(None, || {
+            host.refresh_minimax(None, || Ok(current.clone()))?;
+            Ok(subscription_record())
+        });
+        assert!(stale.is_err());
+        assert_eq!(host.auth_record(AuthAgent::MiniMaxCode).unwrap(), current);
+        host.set_record_for_test(AuthAgent::MiniMaxCode, subscription_record());
+        host.changing_minimax_program().unwrap();
+        assert_eq!(host.auth_record(AuthAgent::MiniMaxCode).unwrap().billing_source, "unknown");
+        let hold = host.acquire_update_hold().unwrap();
+        assert!(host.refresh_minimax(None, || panic!("probe during update")).is_err());
+        assert!(host.changing_minimax_program().is_err());
+        drop(hold);
+        assert_eq!(host.refresh_minimax(None, || Ok(subscription_record())).unwrap().status, "signedIn");
     }
 
     #[test]

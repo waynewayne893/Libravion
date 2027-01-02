@@ -31,6 +31,25 @@ async fn run(
     .map_err(Value::String)
 }
 
+// A peer may exit between the host's last sweep and the final job count.
+// Keep ownership visible for disconnect, but never advertise a new prompt
+// from a stale snapshot. No I/O, lifecycle transition or receipt rewrite.
+pub(super) fn project_process_state(mut view: Value) -> Value {
+    if let Some(agents) = view.get_mut("agents").and_then(Value::as_object_mut) {
+        for state in agents.values_mut() {
+            if state["connected"] == true && !matches!(state["jobActive"].as_u64(), Some(1..)) {
+                state["next"] = Value::Null;
+                state["blocked"] = json!(true);
+                state["safeToStart"] = json!(false);
+                if state["reason"].is_null() {
+                    state["reason"] = json!("原进程状态待确认，请先核对连接。不会自动重发消息。");
+                }
+            }
+        }
+    }
+    view
+}
+
 pub(super) async fn reconnect_lost(app: AppHandle) -> Reply {
     // The same update service as every other admission, acquired and held
     // on the blocking worker even if the webview drops the response.
@@ -38,6 +57,7 @@ pub(super) async fn reconnect_lost(app: AppHandle) -> Reply {
         let core = app.state::<Core>();
         app.state::<native_preview::Host>()
             .reconnect_lost(&core.updates)
+            .map(project_process_state)
             .map_err(Value::String)
     })
     .await
@@ -75,6 +95,10 @@ impl ProviderDriver for Acp {
                 let core = app.state::<Core>();
                 let host = app.state::<native_preview::Host>();
                 match &command {
+                    #[cfg(windows)]
+                    Command::Connect { agent } => {
+                        crate::windows_runtime::confirm_acp(app, *agent)?;
+                    }
                     #[cfg(target_os = "macos")]
                     Command::Connect { agent: native_preview::PreviewAgent::Antigravity } => {
                         require_mac_antigravity_connect(&core, &host)?;
@@ -91,6 +115,7 @@ impl ProviderDriver for Acp {
                     _ => {}
                 }
                 host.handle_checked(&core, command, |event| stream.emit(event))
+                    .map(project_process_state)
             },
         )
         .await
@@ -118,7 +143,7 @@ pub(super) async fn send_workflow(
         let not_sent = result.as_ref().is_ok_and(is_not_sent_receipt);
         gate.finish(Some(&host), not_sent)
             .map_err(|_| crate::workflow::UNCONFIRMED)?;
-        result
+        result.map(project_process_state)
     })
     .await
 }

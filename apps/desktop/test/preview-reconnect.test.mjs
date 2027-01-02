@@ -64,3 +64,19 @@ test('status stays observable through a denied retry and stale recovery cannot o
   assert.deepEqual(operations().slice(-7), ['status', 'reconnectLost', 'status', 'reconnectLost',
     'status', 'status', 'reconnectLost'])
 })
+
+test('a slow observation cannot queue more polls or starve the next idle window', async t => {
+  status = idle
+  let root
+  await act(async () => { root = TestRenderer.create(React.createElement(Fixture)) })
+  t.after(async () => { await act(async () => root.unmount()) })
+  const start = calls.length
+  let finish
+  status = new Promise(resolve => { finish = resolve })
+  for (let i = 0; i < 10; i++) await tick()
+  assert.deepEqual(operations().slice(start), ['status'])
+  await act(async () => finish(idle))
+  status = idle
+  await tick()
+  assert.deepEqual(operations().slice(start), ['status', 'status'])
+})
