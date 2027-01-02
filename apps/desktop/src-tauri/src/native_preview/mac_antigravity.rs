@@ -6,7 +6,7 @@ use crate::agent_auth::{
     mac_antigravity::{Access, Identity},
     Host as Accounts,
 };
-use crate::mac_environment::antigravity::is_known_version;
+use crate::mac_environment::antigravity::is_supported_version;
 use std::fs::{File, OpenOptions};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
@@ -84,7 +84,7 @@ pub(super) fn handshake(
     hello: &AcpInitialize,
 ) -> Result<PreviewAuthState, String> {
     if hello.agent_name != "Antigravity ACP Server"
-        || !is_known_version(&hello.agent_version)
+        || !is_supported_version(&hello.agent_version)
         || hello.protocol_version != 1
         || !hello.session_close
         || !client.supports_agent_auth("oauth-personal")

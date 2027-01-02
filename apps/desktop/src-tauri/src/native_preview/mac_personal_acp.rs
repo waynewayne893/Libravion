@@ -278,23 +278,11 @@ pub(crate) fn verify_runtime(agent: PreviewAgent) -> Result<(String, String)> {
     match agent {
         PreviewAgent::Antigravity => {
             let exe = home.join(".local/bin/agy");
-            let hex = sha256_file_hex(&exe)?;
-            if mac_environment::antigravity::version_for_digest(&hex).is_none() {
-                return Err("Antigravity 程序摘要未匹配已核验版本（1.6.2–1.6.7）".into());
-            }
-            let ok = Command::new("/usr/bin/codesign")
-                .env_clear()
-                .args([
-                    "--verify",
-                    "--strict",
-                    r#"-R=anchor apple generic and identifier "cli" and certificate leaf[subject.OU] = "EQHXZ8M8AV""#,
-                ])
-                .arg(&exe)
-                .status()
-                .is_ok_and(|s| s.success());
-            if !ok {
-                return Err("Antigravity Apple 签名核验失败".into());
-            }
+            let (hex, _pref_fingerprint) = crate::native::chat::standalone_publisher_identity(
+                &exe,
+                mac_environment::antigravity::REQUIREMENT,
+            )
+            .map_err(|_| "Antigravity 官方签名、路径或 ARM64 程序核验失败")?;
             Ok((hex, exe.display().to_string()))
         }
         PreviewAgent::Dsh => {
@@ -346,7 +334,7 @@ const QUOTA_IDENTITY: &str = "Antigravity 本机版本、授权或连接已变�
 fn quota_identity(consent: &OptInEntry, digest: &str) -> bool {
     consent.enabled && consent.mode == "personal"
         && digest == consent.pinned_fingerprint
-        && pinned_release(PreviewAgent::Antigravity, digest).is_some()
+        && mac_environment::antigravity::is_valid_digest(digest)
 }
 
 pub(super) fn read_agy_quota_json(
@@ -666,7 +654,11 @@ pub(crate) async fn enable_mac_agent_runtime(
         let expected = host.while_mac_idle(agent, || Ok(opted_in_entry(&core.data_root, agent)))?;
         let (fingerprint, path_label) = verify_runtime(agent).map_err(|e| e.to_string())?;
         let mode = if personal_profile { "personal" } else { "isolated" };
-        let release = pinned_release(agent, &fingerprint).unwrap_or("未知版本");
+        let release = pinned_release(agent, &fingerprint).unwrap_or(if agent == PreviewAgent::Antigravity {
+            "Google 官方签名版"
+        } else {
+            "未知版本"
+        });
         let disclosure = match agent {
             PreviewAgent::Antigravity => format!(
                 "将启用 Antigravity {release} 本机 ACP 运行。\n路径：{path_label}\n摘要：{}\n模式：{}\n保护：发送前实时校验额度分组，0% 或受限分组硬拦截，禁止动用 AI credits；工具权限默认自动拒绝。",

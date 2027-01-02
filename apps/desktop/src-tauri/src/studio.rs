@@ -224,10 +224,8 @@ fn program(tool: Tool, home: &Path) -> Ipc<(PathBuf, Vec<String>)> {
             };
             let (digest, p) = acp::verify_runtime(agent).map_err(|e| e.to_string())?;
             if tool == Remote
-                && !matches!(
-                    mac_environment::antigravity::version_for_digest(&digest),
-                    Some("1.6.5" | "1.6.6")
-                )
+                && !mac_environment::antigravity::version_for_digest(&digest)
+                    .map_or(true, |v| !matches!(v, "1.6.2" | "1.6.3" | "1.6.4"))
             {
                 return Err("当前版本未核验远程参数".into());
             }

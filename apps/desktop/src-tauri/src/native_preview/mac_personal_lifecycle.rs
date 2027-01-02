@@ -118,8 +118,10 @@ impl Host {
         // or product must not supply its session list or model catalog.
         if agent == PreviewAgent::Antigravity
             && (hello.agent_name != "Antigravity ACP Server"
-                || crate::mac_environment::antigravity::version_for_digest(&opt.pinned_fingerprint)
-                    != Some(hello.agent_version.as_str()))
+                || !crate::mac_environment::antigravity::matches_bound_version(
+                    &opt.pinned_fingerprint,
+                    &hello.agent_version,
+                ))
         {
             return Err(fail_mac(
                 client,

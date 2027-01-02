@@ -225,6 +225,20 @@ pub(crate) fn standalone_identity(
     sha256: &'static str,
     requirement: &'static str,
 ) -> Result<String> {
+    let (actual_sha, fingerprint) = standalone_publisher_identity(path, requirement)?;
+    if actual_sha != sha256 {
+        return Err("发行文件摘要不符".into());
+    }
+    Ok(fingerprint)
+}
+
+/// Verifies canonical absolute path, exclusive ancestor chain, ARM64 Mach-O
+/// header, strict Apple designated requirement (publisher Team ID / leaf),
+/// and TOCTOU identity stability before returning `(sha256_hex, preference_fingerprint)`.
+pub(crate) fn standalone_publisher_identity(
+    path: &Path,
+    requirement: &'static str,
+) -> Result<(String, String)> {
     if !path.is_absolute() || path.canonicalize()?.as_os_str() != path.as_os_str() {
         return Err("需要规范绝对路径".into());
     }
@@ -247,7 +261,7 @@ pub(crate) fn standalone_identity(
         return Err("可执行文件类型或权限不符".into());
     }
     let anchor = volume_anchor(&file)?;
-    check_arm64_program(&file, meta.len(), sha256)?;
+    let sha256 = hash_arm64_program(&file, meta.len())?;
     entry_unchanged(&file, path, &meta)?;
     let signature = std::process::Command::new("/usr/bin/codesign")
         .env_clear()
@@ -261,12 +275,13 @@ pub(crate) fn standalone_identity(
     check_uniform(meta.dev(), current.metadata()?.dev(), &anchor, &volume_anchor(&current)?)?;
     entry_unchanged(&current, path, &meta)?;
     entry_unchanged(&file, path, &meta)?;
-    Ok(hex(&Sha256::digest(serde_json::to_vec(&json!([
-        path, sha256, requirement, identity(&meta, &anchor)
-    ]))?)))
+    let fingerprint = hex(&Sha256::digest(serde_json::to_vec(&json!([
+        path, &sha256, requirement, identity(&meta, &anchor)
+    ]))?));
+    Ok((sha256, fingerprint))
 }
 
-fn check_arm64_program(mut input: impl Read, size: u64, sha256: &str) -> Result<()> {
+fn hash_arm64_program(mut input: impl Read, size: u64) -> Result<String> {
     if !(32..=512 * 1024 * 1024).contains(&size) { return Err("文件长度不符".into()); }
     let mut header = [0; 32];
     input.read_exact(&mut header)?;
@@ -282,7 +297,11 @@ fn check_arm64_program(mut input: impl Read, size: u64, sha256: &str) -> Result<
         if n == 0 { return Err("文件长度已变更".into()); }
         hash.update(&buf[..n]);
     }
-    if hex(&hash.finalize()) != sha256 { return Err("发行文件摘要不符".into()); }
+    Ok(hex(&hash.finalize()))
+}
+
+fn check_arm64_program(input: impl Read, size: u64, sha256: &str) -> Result<()> {
+    if hash_arm64_program(input, size)? != sha256 { return Err("发行文件摘要不符".into()); }
     Ok(())
 }
 
@@ -304,6 +323,8 @@ fn standalone_arm64_program_rejects_wrappers_other_architectures_and_byte_change
     }
     data[69999] = 1;
     assert!(check_arm64_program(&data[..], size, &digest).is_err());
+    assert_eq!(hash_arm64_program(&data[..], size).unwrap(), hex(&Sha256::digest(&data)));
+    assert!(hash_arm64_program(&b"#!/bin/sh\necho hi\n"[..], 18).is_err());
 }
 
 // Raw metadata keeps the device and inode numbers. It drives every
